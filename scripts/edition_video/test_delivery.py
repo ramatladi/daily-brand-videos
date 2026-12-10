@@ -146,6 +146,7 @@ class StagingDeliveryTest(unittest.TestCase):
 
     def test_recovers_pending_assets_from_previous_day(self):
         staging = Mock()
+        staging.find_presentation.return_value = None
         staging.find_tickets.side_effect = lambda date, _, publishing=False: (
             {SOURCE: {}} if date == "2026-12-09" and publishing else {}
         )
@@ -170,6 +171,7 @@ class StagingDeliveryTest(unittest.TestCase):
              patch("scripts.edition_video.dispatch.verify_media"), \
              patch("scripts.edition_video.dispatch.file_digest", return_value="sha256:" + DIGEST), \
              patch("scripts.edition_video.dispatch.package_label", return_value="mocked"), \
+             patch("scripts.edition_video.dispatch.save_checkpoint"), \
              patch("scripts.edition_video.dispatch.video_snippet"), \
              patch("scripts.edition_video.dispatch.publish", return_value={"video": VIDEO, "short": SHORT}), \
              patch("scripts.edition_video.dispatch.delivery_rows", return_value={VIDEO: video(), SHORT: video("short")}), \

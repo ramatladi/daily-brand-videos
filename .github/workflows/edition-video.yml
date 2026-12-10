@@ -100,7 +100,7 @@ jobs:
       - name: Test edition selection and media retention
         run: >-
           python -m unittest scripts.edition_video.test_workflow scripts.edition_video.test_sources
-          scripts.edition_video.test_editorial scripts.edition_video.test_delivery
+          scripts.edition_video.test_editorial scripts.edition_video.test_delivery scripts.edition_video.test_presentation
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: voice-assets

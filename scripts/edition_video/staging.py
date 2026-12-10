@@ -17,6 +17,7 @@ DIGEST = re.compile(r"sha256:([a-f0-9]{64})\Z")
 EDITION_TAG = re.compile(r"gnf-edition-([a-z]{2})-(\d{4})(\d{2})(\d{2})-(video|short)\Z")
 SOURCE_TAG = re.compile(r"gnf-source-([a-f0-9]{16})\Z")
 PACKAGE_LABEL = re.compile(r"gnf-package-sha256:([a-f0-9]{64})\Z")
+PRESENTATION_NAME = re.compile(r"globalnewsflix-[a-z]{2}-publish-presentation\.json\Z")
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -115,6 +116,15 @@ class Staging:
                 digest_tag(tickets[match[2]])
         return result
 
+    def find_presentation(self, day, name):
+        if not PRESENTATION_NAME.fullmatch(name):
+            raise ValueError("Invalid edition presentation filename")
+        release = self.lookup_release(day)
+        for asset in (release or {}).get("assets", []):
+            if asset["name"] == name and asset.get("state") == "uploaded":
+                return self.receipt(asset, name, day)
+        return None
+
     @staticmethod
     def receipt(asset, name, day):
         return {"id": asset["id"], "name": name, "day": day, "digest": asset["digest"],
@@ -153,10 +163,18 @@ class Staging:
             raise ValueError("Invalid staging filename")
         if label is not None and not PACKAGE_LABEL.fullmatch(label):
             raise ValueError("Invalid staging package label")
+        if not 0 < path.stat().st_size < 2 * 1024 ** 3:
+            raise ValueError("The video does not meet the GitHub Release asset size limit")
+        return self._stage_asset(day, name, path, "video/mp4", label)
+
+    def stage_presentation(self, day, name, path):
+        if not PRESENTATION_NAME.fullmatch(name) or not 0 < path.stat().st_size <= 7 * 1024 ** 2:
+            raise ValueError("Invalid edition presentation asset")
+        return self._stage_asset(day, name, path, "application/json", None)
+
+    def _stage_asset(self, day, name, path, content_type, label):
         digest = file_digest(path)
         size = path.stat().st_size
-        if not 0 < size < 2 * 1024 ** 3:
-            raise ValueError("The video does not meet the GitHub Release asset size limit")
         release = self.daily_release(day)
         asset = next((row for row in release.get("assets", []) if row["name"] == name), None)
         if asset is None:
@@ -166,7 +184,7 @@ class Staging:
                     if label:
                         params["label"] = label
                     url = f"{RELEASE_UPLOAD}/{int(release['id'])}/assets?{urlencode(params)}"
-                    asset = self.request(url, "POST", source, "video/mp4", size)
+                    asset = self.request(url, "POST", source, content_type, size)
             except HTTPError as error:
                 if error.code != 422:
                     raise
@@ -201,6 +219,14 @@ class Staging:
     def remove_verified(self, ticket, video, channel_id):
         if video.get("snippet", {}).get("channelId") != channel_id or video.get("status", {}).get("uploadStatus") != "processed":
             return False
+        return self._remove_asset(ticket)
+
+    def remove_presentation(self, ticket):
+        if not PRESENTATION_NAME.fullmatch(ticket.get("name", "")):
+            raise ValueError("Invalid edition presentation receipt")
+        return self._remove_asset(ticket)
+
+    def _remove_asset(self, ticket):
         url = f"{API}/releases/assets/{int(ticket['id'])}"
         try:
             asset = self.request(url)

@@ -1,7 +1,6 @@
 """Stage an edition pair, or stage and publish it with edition-specific authorization."""
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -10,6 +9,8 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .presentation import (PRESENTATION_LIMIT, build_presentation, package_label, presentation_name,
+                           read_presentation, restore_presentation, verify_receipts)
 from .publish import (FORMATS, TIMEZONE, VIDEO_ID, authorized_target, daily_tags, delivery_match,
                       delivery_rows, find_existing, finish_uploads, load_api, load_manifest, processed,
                       publish, upload_native_captions, upload_source, verify_media, verify_source,
@@ -37,7 +38,18 @@ def clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id):
         raise ValueError("GitHub MP4s remain staged until their exact uploads are confirmed: " + ", ".join(pending))
 
 
-def recover_published(staging, api, channel, edition, now, staged, *, legacy=None):
+def read_checkpoint(staging, checkpoint, day, edition, story_id, channel):
+    if (checkpoint["day"] != day or checkpoint["name"] != presentation_name(edition)
+            or not 0 < checkpoint["size"] <= PRESENTATION_LIMIT):
+        raise ValueError("The saved presentation receipt does not match this edition and day")
+    with tempfile.TemporaryDirectory(prefix="edition-presentation-") as temporary:
+        path = Path(temporary) / "presentation.json"
+        staging.download_verified(checkpoint, path)
+        return read_presentation(path.read_bytes(), day=day, edition=edition,
+                                 article_id=story_id, channel_id=channel, digest=checkpoint["digest"])
+
+
+def recover_published(staging, api, channel, edition, now, staged, *, legacy=None, checkpoint=None):
     day, tags = daily_tags(edition, now)
     playlist = authorized_target(api, edition, channel)
     found = find_existing(api, playlist, channel, tags, day)
@@ -54,6 +66,13 @@ def recover_published(staging, api, channel, edition, now, staged, *, legacy=Non
         expected = {tags[kind], f"gnf-source-{story_id}"}
         if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
             raise ValueError("The existing publication is not yet confirmed")
+    if checkpoint:
+        presentation = read_checkpoint(staging, checkpoint, day.date().isoformat(), edition, story_id, channel)
+        verify_receipts(presentation, staged.get(story_id, {}), require_complete=False)
+        for kind, video_id in ids.items():
+            marker = digest_tag({"digest": presentation.cuts[kind].digest})
+            if marker not in videos[video_id]["snippet"]["tags"]:
+                raise ValueError("The published pair does not match its saved GitHub presentation")
     print(json.dumps(publication_links(ids), indent=2))
     tickets = dict(staged.get(story_id, {}))
     # A legacy receipt is only eligible when a matching public upload already exists.
@@ -62,6 +81,8 @@ def recover_published(staging, api, channel, edition, now, staged, *, legacy=Non
         if kind not in tickets and digest_tag(ticket) in video_tags:
             tickets[kind] = ticket
     clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
+    if checkpoint:
+        staging.remove_presentation(checkpoint)
     return story_id, True
 
 
@@ -72,21 +93,13 @@ def recover_recent_releases(staging, api, channel, edition, now):
         date = prior.date().isoformat()
         staged = staging.find_tickets(date, edition, publishing=True)
         legacy = staging.find_tickets(date, edition)
-        if staged or legacy:
+        checkpoint = staging.find_presentation(date, presentation_name(edition))
+        if staged or legacy or checkpoint:
             print(f"Checking pending GitHub assets for {edition} on {prior:%Y-%m-%d}")
             try:
-                recover_published(staging, api, channel, edition, prior, staged, legacy=legacy)
+                recover_published(staging, api, channel, edition, prior, staged, legacy=legacy, checkpoint=checkpoint)
             except ValueError as failure:
                 print(f"Prior assets remain staged: {failure}")
-
-
-def package_label(manifest, directory, kind):
-    # Pin the metadata and both presentation files, independently of an encoder's MP4 output.
-    presentation = [manifest["article_url"], manifest["image_url"], manifest["image_credit"],
-                    manifest["metadata"][kind], file_digest(directory / kind / "thumbnail.jpg"),
-                    file_digest(directory / kind / "captions.srt")]
-    payload = json.dumps(presentation, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return "gnf-package-sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def confirm_delivery(staging, api, ids, tickets, channel, tags, story_id):
@@ -98,6 +111,15 @@ def confirm_delivery(staging, api, ids, tickets, channel, tags, story_id):
             raise ValueError("YouTube has not confirmed both public uploads; the GitHub assets remain staged")
     print(json.dumps(publication_links(ids), indent=2))
     clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
+
+
+def save_checkpoint(staging, directory, day, edition, story_id, channel, tickets):
+    payload = build_presentation(directory, day=day, edition=edition, channel_id=channel)
+    presentation = read_presentation(payload, day=day, edition=edition, article_id=story_id, channel_id=channel)
+    verify_receipts(presentation, tickets)
+    snapshot = directory / "presentation.json"
+    snapshot.write_bytes(payload)
+    return staging.stage_presentation(day, presentation_name(edition), snapshot)
 
 
 def confirmed_existing_pair(api, channel, edition, now, staged, ids):
@@ -174,8 +196,10 @@ def stage_prepared(directory, staging, now, api, channel):
     if not publishing:
         print(json.dumps({kind: ticket["url"] for kind, ticket in tickets.items()}, indent=2))
         return
+    checkpoint = save_checkpoint(staging, directory, date, edition, story_id, channel, tickets)
     ids = publish(api, directory, channel, now, tickets)
     confirm_delivery(staging, api, ids, tickets, channel, tags, story_id)
+    staging.remove_presentation(checkpoint)
 
 
 def main():
@@ -194,11 +218,16 @@ def main():
     staging = Staging(os.environ.get("GH_TOKEN", ""))
     api = load_api() if args.publish else None
     now = datetime.now(TIMEZONE)
-    staged = staging.find_tickets(now.date().isoformat(), args.edition, publishing=args.publish)
+    day = now.date().isoformat()
+    staged = staging.find_tickets(day, args.edition, publishing=args.publish)
+    checkpoint = staging.find_presentation(day, presentation_name(args.edition)) if args.publish else None
     if recovery_ids:
+        if checkpoint:
+            parser.error("Run standard publication recovery when the original presentation is available")
         story_id, _, _, _ = confirmed_existing_pair(api, channel, args.edition, now, staged, recovery_ids)
     elif args.publish:
-        story_id, complete = recover_published(staging, api, channel, args.edition, now, staged)
+        story_id, complete = recover_published(staging, api, channel, args.edition, now, staged,
+                                               checkpoint=checkpoint)
         recover_recent_releases(staging, api, channel, args.edition, now)
         if complete:
             return
@@ -208,6 +237,15 @@ def main():
         story_id = next(iter(staged), None)
     with tempfile.TemporaryDirectory(prefix="edition-video-") as temp:
         directory = Path(temp)
+        if checkpoint:
+            presentation = read_checkpoint(staging, checkpoint, day, args.edition, story_id, channel)
+            tickets = staged.get(presentation.article_id, {})
+            verify_receipts(presentation, tickets)
+            restore_presentation(presentation, directory)
+            for kind, ticket in tickets.items():
+                staging.download_verified(ticket, directory / kind / "video.mp4")
+            stage_prepared(directory, staging, now, api, channel)
+            return
         command = [sys.executable, "-m", "scripts.edition_video.render", args.edition, str(directory)]
         if args.english_script:
             command.extend(["--english-script", str(args.english_script)])
