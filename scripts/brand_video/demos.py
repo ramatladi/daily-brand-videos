@@ -285,7 +285,7 @@ def finish_frontier_setup(page, action):
             available.wait_for(state="visible", timeout=180_000)
         if download.is_visible() and download.is_enabled():
             download.click()
-        expect(editor).to_be_visible(timeout=180_000)
+        expect(editor).to_be_visible(timeout=300_000)
     except (AssertionError, PlaywrightTimeout) as error:
         detail = " ".join(setup.inner_text(timeout=1_000).split())[:320] if setup.is_visible() else page.title()
         raise DemoError(f"Frontier36 did not finish its normal setup: {detail}") from error
@@ -329,10 +329,14 @@ def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executa
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     configured_browser = chromium_executable or os.environ.get("CHROME")
+    launch_options = {"headless": headless, "executable_path": configured_browser}
+    if brand == "frontier36":
+        # Its normal setup uses Chrome's official on-device language downloads.
+        launch_options["ignore_default_args"] = ["--disable-background-networking", "--disable-component-update"]
     with tempfile.TemporaryDirectory(prefix="capture-", dir=output) as workspace:
         folder = Path(workspace)
         with sync_playwright() as runner:
-            browser = runner.chromium.launch(headless=headless, executable_path=configured_browser)
+            browser = runner.chromium.launch(**launch_options)
             context = browser.new_context(viewport=viewport, record_video_size=viewport,
                                           record_video_dir=folder / "raw", locale="en-US",
                                           timezone_id="Africa/Johannesburg", accept_downloads=True)
