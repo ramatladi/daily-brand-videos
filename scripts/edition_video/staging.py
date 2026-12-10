@@ -47,6 +47,11 @@ def digest_tag(ticket):
     return "gnf-sha256-" + match[1]
 
 
+def edition_asset_name(edition, story_id, kind, *, publishing=False):
+    namespace = "-publish" if publishing else ""
+    return f"globalnewsflix-{edition.lower()}-{story_id}{namespace}-{kind}.mp4"
+
+
 class Staging:
     def __init__(self, token):
         if not token:
@@ -92,12 +97,13 @@ class Staging:
                 raise
             return self.request(f"{API}/releases/tags/{tag}")
 
-    def find_tickets(self, day, edition):
-        """Discover only fully uploaded releases for a known daily edition."""
+    def find_tickets(self, day, edition, *, publishing=False):
+        """Discover either publication assets or previews for a known daily edition."""
         if not re.fullmatch(r"[A-Z]{2}", edition):
             raise ValueError("Expected a two-character edition code")
         release = self.lookup_release(day)
-        pattern = re.compile(rf"globalnewsflix-{edition.lower()}-([a-f0-9]{{16}})-(video|short)\.mp4\Z")
+        namespace = "-publish" if publishing else ""
+        pattern = re.compile(rf"globalnewsflix-{edition.lower()}-([a-f0-9]{{16}}){namespace}-(video|short)\.mp4\Z")
         result = {}
         for asset in (release or {}).get("assets", []):
             match = pattern.fullmatch(asset["name"])
@@ -176,9 +182,9 @@ class Staging:
         source = SOURCE_TAG.fullmatch(source_tag)
         if not edition or not source:
             raise ValueError("Invalid daily edition or source tag for GitHub cleanup")
-        name = f"globalnewsflix-{edition[1]}-{source[1]}-{edition[5]}.mp4"
         day = f"{edition[2]}-{edition[3]}-{edition[4]}"
-        if ticket.get("name") != name or ticket.get("day") != day:
+        names = {edition_asset_name(edition[1], source[1], edition[5], publishing=mode) for mode in (False, True)}
+        if ticket.get("name") not in names or ticket.get("day") != day:
             return False
         status = video.get("status", {})
         tags = set(video.get("snippet", {}).get("tags", []))
