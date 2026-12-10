@@ -14,7 +14,7 @@ from .publish import (FORMATS, TIMEZONE, authorized_target, daily_tags, delivery
                       delivery_rows, find_existing, load_api, load_manifest, processed,
                       publish, upload_source, verify_media, verify_source, video_snippet)
 from .source import EDITION_NAMES
-from .staging import Staging, digest_tag, file_digest
+from .staging import Staging, digest_tag, edition_asset_name, file_digest
 
 
 def publication_links(ids):
@@ -36,7 +36,7 @@ def clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id):
         raise ValueError("GitHub MP4s remain staged until their exact uploads are confirmed: " + ", ".join(pending))
 
 
-def recover_published(staging, api, channel, edition, now, staged):
+def recover_published(staging, api, channel, edition, now, staged, *, legacy=None):
     day, tags = daily_tags(edition, now)
     playlist = authorized_target(api, edition, channel)
     found = find_existing(api, playlist, channel, tags, day)
@@ -54,7 +54,13 @@ def recover_published(staging, api, channel, edition, now, staged):
         if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
             raise ValueError("The existing publication is not yet confirmed")
     print(json.dumps(publication_links(ids), indent=2))
-    clear_confirmed(staging, videos, ids, staged.get(story_id, {}), channel, tags, story_id)
+    tickets = dict(staged.get(story_id, {}))
+    # A legacy receipt is only eligible when a matching public upload already exists.
+    for kind, ticket in (legacy or {}).get(story_id, {}).items():
+        video_tags = videos[ids[kind]]["snippet"]["tags"]
+        if kind not in tickets and digest_tag(ticket) in video_tags:
+            tickets[kind] = ticket
+    clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
     return story_id, True
 
 
@@ -62,11 +68,13 @@ def recover_recent_releases(staging, api, channel, edition, now):
     """Retry verified cleanup when yesterday's publication outlived its job."""
     for offset in range(1, 8):
         prior = now - timedelta(days=offset)
-        staged = staging.find_tickets(prior.date().isoformat(), edition)
-        if staged:
+        date = prior.date().isoformat()
+        staged = staging.find_tickets(date, edition, publishing=True)
+        legacy = staging.find_tickets(date, edition)
+        if staged or legacy:
             print(f"Checking pending GitHub assets for {edition} on {prior:%Y-%m-%d}")
             try:
-                recover_published(staging, api, channel, edition, prior, staged)
+                recover_published(staging, api, channel, edition, prior, staged, legacy=legacy)
             except ValueError as failure:
                 print(f"Prior assets remain staged: {failure}")
 
@@ -86,8 +94,9 @@ def stage_prepared(directory, staging, now, api, channel):
     story_id = manifest["article_id"]
     day, tags = daily_tags(edition, now)
     date = day.date().isoformat()
-    staged = staging.find_tickets(date, edition)
-    if api:
+    publishing = api is not None
+    staged = staging.find_tickets(date, edition, publishing=publishing)
+    if publishing:
         original_story, already_published = recover_published(staging, api, channel, edition, now, staged)
         if already_published:
             return
@@ -96,7 +105,6 @@ def stage_prepared(directory, staging, now, api, channel):
     if set(staged).difference({story_id}):
         raise ValueError("Another story is already staged for this edition and date")
     verify_source(manifest, now)
-    stem = f"globalnewsflix-{edition.lower()}-{story_id}"
     # Finish QA for both cuts before making either staged file publicly downloadable.
     labels = {}
     for kind in FORMATS:
@@ -108,9 +116,10 @@ def stage_prepared(directory, staging, now, api, channel):
         if prior and prior["digest"] != ticket["digest"]:
             staging.restore(prior, directory / kind / "video.mp4", labels[kind])
             verify_media(directory / kind, kind)
-    tickets = {kind: staging.stage(date, f"{stem}-{kind}.mp4", directory / kind / "video.mp4", labels[kind])
+    tickets = {kind: staging.stage(date, edition_asset_name(edition, story_id, kind, publishing=publishing),
+                                   directory / kind / "video.mp4", labels[kind])
                for kind in FORMATS}
-    if not api:
+    if not publishing:
         print(json.dumps({kind: ticket["url"] for kind, ticket in tickets.items()}, indent=2))
         return
     ids = publish(api, directory, channel, now, tickets)
@@ -134,8 +143,8 @@ def main():
     staging = Staging(os.environ.get("GH_TOKEN", ""))
     api = load_api() if args.publish else None
     now = datetime.now(TIMEZONE)
-    staged = staging.find_tickets(now.date().isoformat(), args.edition)
-    if api:
+    staged = staging.find_tickets(now.date().isoformat(), args.edition, publishing=args.publish)
+    if args.publish:
         story_id, complete = recover_published(staging, api, channel, args.edition, now, staged)
         recover_recent_releases(staging, api, channel, args.edition, now)
         if complete:
