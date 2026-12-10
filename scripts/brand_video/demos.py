@@ -266,9 +266,36 @@ def play_game(page, proof, *, title, sensor):
     return {"mode": "free play", "scored_moves": len(samples), "peak_score": points, "inputs": pressed}
 
 
+def finish_frontier_setup(page, action):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
+
+    setup = page.get_by_role("dialog", name="Setting Up", exact=True)
+    download = setup.get_by_role("button", name=re.compile(r"^Download language tools\b"))
+    retry = setup.get_by_role("button", name="Try again", exact=True)
+    if action == "audio-studio":
+        editor = page.get_by_role("textbox", name="Text to convert", exact=True)
+    else:
+        editor = page.get_by_role("button", name="Link", exact=True)
+    available = editor.or_(download).or_(retry).first
+    try:
+        available.wait_for(state="visible", timeout=180_000)
+        if retry.is_visible():
+            retry.click()
+            expect(retry).to_be_hidden(timeout=5_000)
+            available.wait_for(state="visible", timeout=180_000)
+        if download.is_visible() and download.is_enabled():
+            download.click()
+        expect(editor).to_be_visible(timeout=180_000)
+    except (AssertionError, PlaywrightTimeout) as error:
+        detail = " ".join(setup.inner_text(timeout=1_000).split())[:320] if setup.is_visible() else page.title()
+        raise DemoError(f"Frontier36 did not finish its normal setup: {detail}") from error
+
+
 def run_offering(page, proof, plan):
     day = date.fromisoformat(plan["date"])
     action = plan["offering"]
+    if action in {"audio-studio", "qr-studio"}:
+        finish_frontier_setup(page, action)
     if action in {"hijri-converter", "ethiopian-calendar"}:
         return calendar_converter(page, proof, day, ethiopian=action == "ethiopian-calendar")
     if action in {"pulse-orchard", "orbit-snap"}:
