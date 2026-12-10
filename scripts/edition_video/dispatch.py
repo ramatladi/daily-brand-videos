@@ -10,9 +10,10 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .publish import (FORMATS, TIMEZONE, authorized_target, daily_tags, delivery_match,
-                      delivery_rows, find_existing, load_api, load_manifest, processed,
-                      publish, upload_source, verify_media, verify_source, video_snippet)
+from .publish import (FORMATS, TIMEZONE, VIDEO_ID, authorized_target, daily_tags, delivery_match,
+                      delivery_rows, find_existing, finish_uploads, load_api, load_manifest, processed,
+                      publish, upload_native_captions, upload_source, verify_media, verify_source,
+                      video_snippet, wait_for_videos)
 from .source import EDITION_NAMES
 from .staging import Staging, digest_tag, edition_asset_name, file_digest
 
@@ -88,6 +89,57 @@ def package_label(manifest, directory, kind):
     return "gnf-package-sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def confirm_delivery(staging, api, ids, tickets, channel, tags, story_id):
+    videos = delivery_rows(api, ids)
+    for kind, video_id in ids.items():
+        item = videos.get(video_id, {})
+        expected = {tags[kind], f"gnf-source-{story_id}", digest_tag(tickets[kind])}
+        if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
+            raise ValueError("YouTube has not confirmed both public uploads; the GitHub assets remain staged")
+    print(json.dumps(publication_links(ids), indent=2))
+    clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
+
+
+def confirmed_existing_pair(api, channel, edition, now, staged, ids):
+    day, tags = daily_tags(edition, now)
+    playlist = authorized_target(api, edition, channel)
+    found = find_existing(api, playlist, channel, tags, day)
+    if {kind: item["id"] for kind, item in found.items()} != ids:
+        raise ValueError("The chosen IDs do not match today's uploads on the authorized channel")
+    sources = {upload_source(item) for item in found.values()}
+    if len(sources) != 1 or sources != set(staged):
+        raise ValueError("The existing uploads and staging receipts must identify the same original story")
+    story_id = next(iter(sources))
+    tickets = staged[story_id]
+    if set(tickets) != set(FORMATS):
+        raise ValueError("Both original GitHub files are required to finish the existing pair")
+    expected = {kind: {tag, f"gnf-source-{story_id}", digest_tag(tickets[kind])}
+                for kind, tag in tags.items()}
+    videos = wait_for_videos(api, ids, channel, expected)
+    return story_id, tickets, tags, {kind: videos[video_id] for kind, video_id in ids.items()}
+
+
+def finish_existing_pair(directory, staging, api, channel, edition, now, staged, ids):
+    from .recover_legacy import verify_legacy_pair
+
+    if upload_native_captions():
+        raise ValueError("The original timed caption package is required to finish this pair")
+    story_id, tickets, tags, found = confirmed_existing_pair(api, channel, edition, now, staged, ids)
+    manifest = load_manifest(directory)
+    if (manifest["edition"], manifest["article_id"]) != (edition, story_id):
+        raise ValueError("The prepared pair does not match the original uploads")
+    verify_source(manifest, now)
+    staged_paths = {}
+    for kind in FORMATS:
+        verify_media(directory / kind, kind)
+        staged_paths[kind] = directory / kind / "original.mp4"
+        staging.download_verified(tickets[kind], staged_paths[kind])
+    verify_legacy_pair(directory, staged_paths, found, manifest)
+    print("Verified both original staged uploads and their source against the current presentation")
+    finish_uploads(api, directory, ids, {ids[kind]: item for kind, item in found.items()}, manifest)
+    confirm_delivery(staging, api, ids, tickets, channel, tags, story_id)
+
+
 def stage_prepared(directory, staging, now, api, channel):
     manifest = load_manifest(directory)
     edition = manifest["edition"]
@@ -123,14 +175,7 @@ def stage_prepared(directory, staging, now, api, channel):
         print(json.dumps({kind: ticket["url"] for kind, ticket in tickets.items()}, indent=2))
         return
     ids = publish(api, directory, channel, now, tickets)
-    videos = delivery_rows(api, ids)
-    for kind, video_id in ids.items():
-        item = videos.get(video_id, {})
-        expected = {tags[kind], f"gnf-source-{story_id}", digest_tag(tickets[kind])}
-        if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
-            raise ValueError("YouTube has not confirmed both public uploads; the GitHub assets remain staged")
-    print(json.dumps(publication_links(ids), indent=2))
-    clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
+    confirm_delivery(staging, api, ids, tickets, channel, tags, story_id)
 
 
 def main():
@@ -138,13 +183,21 @@ def main():
     parser.add_argument("edition", choices=EDITION_NAMES)
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--english-script", type=Path)
+    parser.add_argument("--recover-existing", nargs=2, metavar=("VIDEO_ID", "SHORT_ID"))
     args = parser.parse_args()
+    recover = args.recover_existing
+    if recover and (not args.publish or len(set(recover)) != len(FORMATS)
+                    or any(not VIDEO_ID.fullmatch(video_id) for video_id in recover)):
+        parser.error("--recover-existing requires --publish and two distinct YouTube video IDs")
+    recovery_ids = dict(zip(FORMATS, recover)) if recover else {}
     channel = os.environ.get("YT_CHANNEL_ID", "")
     staging = Staging(os.environ.get("GH_TOKEN", ""))
     api = load_api() if args.publish else None
     now = datetime.now(TIMEZONE)
     staged = staging.find_tickets(now.date().isoformat(), args.edition, publishing=args.publish)
-    if args.publish:
+    if recovery_ids:
+        story_id, _, _, _ = confirmed_existing_pair(api, channel, args.edition, now, staged, recovery_ids)
+    elif args.publish:
         story_id, complete = recover_published(staging, api, channel, args.edition, now, staged)
         recover_recent_releases(staging, api, channel, args.edition, now)
         if complete:
@@ -161,7 +214,10 @@ def main():
         if story_id:
             command.extend(["--resume-article-id", story_id])
         subprocess.run(command, check=True)
-        stage_prepared(directory, staging, now, api, channel)
+        if recovery_ids:
+            finish_existing_pair(directory, staging, api, channel, args.edition, now, staged, recovery_ids)
+        else:
+            stage_prepared(directory, staging, now, api, channel)
 
 
 if __name__ == "__main__":

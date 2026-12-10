@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from .dispatch import recover_published, recover_recent_releases, stage_prepared
+from .dispatch import confirmed_existing_pair, recover_published, recover_recent_releases, stage_prepared
 from .editorial import source_fingerprint
 from .publish import daily_tags, video_snippet, verify_source, verify_timing, wait_for_videos
 from .source import Story
@@ -84,6 +84,21 @@ class StagingDeliveryTest(unittest.TestCase):
         self.assertIn("/shorts/" + SHORT, logged.getvalue())
         self.assertEqual((ticket("short"), videos[SHORT], CHANNEL, SHORT),
                          staging.remove_processed_upload.call_args.args[:4])
+
+    def test_existing_pair_is_bound_to_the_requested_ids_and_staged_digests(self):
+        ids = {"video": VIDEO, "short": SHORT}
+        found = {kind: video(kind, privacy="private") for kind in ids}
+        staged = {SOURCE: {kind: ticket(kind) for kind in ids}}
+        with patch("scripts.edition_video.dispatch.authorized_target", return_value="playlist"), \
+             patch("scripts.edition_video.dispatch.find_existing", return_value=found), \
+             patch("scripts.edition_video.publish.delivery_rows",
+                   return_value={item["id"]: item for item in found.values()}):
+            self.assertEqual(SOURCE, confirmed_existing_pair(Mock(), CHANNEL, "US", NOW, staged, ids)[0])
+            with self.assertRaisesRegex(ValueError, "chosen IDs"):
+                confirmed_existing_pair(Mock(), CHANNEL, "US", NOW, staged, {"video": SHORT, "short": VIDEO})
+            staged[SOURCE]["short"]["digest"] = "sha256:" + "e" * 64
+            with self.assertRaisesRegex(ValueError, "staged-media verification"):
+                confirmed_existing_pair(Mock(), CHANNEL, "US", NOW, staged, ids)
 
     def test_processing_wait_requires_exact_channel_and_both_success_fields(self):
         _, tags = daily_tags("US", NOW)

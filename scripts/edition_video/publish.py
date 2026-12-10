@@ -256,6 +256,35 @@ def verify_source(data, now):
         raise ValueError("The original article image changed after the video was rendered")
 
 
+def upload_native_captions():
+    return os.environ.get("YT_UPLOAD_CAPTIONS", "").lower() in {"1", "true"}
+
+
+def finish_uploads(api, folder, ids, videos, edition_data):
+    from googleapiclient.http import MediaFileUpload
+
+    for kind, video_id in ids.items():
+        if videos[video_id]["status"]["privacyStatus"] == "public":
+            continue
+        thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
+        applied = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
+        if not applied.get("items"):
+            raise ValueError(f"YouTube did not acknowledge the {kind} thumbnail")
+        if upload_native_captions():
+            verify_captions(api, video_id, folder / kind / "captions.srt", MediaFileUpload)
+        print(f"YouTube confirmed the {kind} thumbnail: {video_id}")
+    verify_source(edition_data, datetime.now(TIMEZONE))
+    for kind, video_id in ids.items():
+        status = videos[video_id]["status"]
+        if status["privacyStatus"] == "public":
+            continue
+        settings = {key: status[key] for key in ("license", "embeddable", "publicStatsViewable") if key in status}
+        settings.update(privacyStatus="public", selfDeclaredMadeForKids=False)
+        published = api.videos().update(part="status", body={"id": video_id, "status": settings}).execute(num_retries=3)
+        if published.get("status", {}).get("privacyStatus") != "public":
+            raise ValueError(f"YouTube did not make the {kind} public")
+
+
 def publish(api, folder, channel_id, now, tickets):
     from googleapiclient.http import MediaFileUpload
 
@@ -294,25 +323,7 @@ def publish(api, folder, channel_id, now, tickets):
             raise ValueError(f"YouTube did not acknowledge the {kind} upload")
         ids[kind] = response["id"]
     videos = wait_for_videos(api, ids, channel_id, required_tags)
-    for kind, video_id in ids.items():
-        if videos[video_id]["status"]["privacyStatus"] == "public":
-            continue
-        thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
-        applied = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
-        if not applied.get("items"):
-            raise ValueError(f"YouTube did not acknowledge the {kind} thumbnail")
-        if os.environ.get("YT_UPLOAD_CAPTIONS", "").lower() in {"1", "true"}:
-            verify_captions(api, video_id, folder / kind / "captions.srt", MediaFileUpload)
-    verify_source(edition_data, datetime.now(TIMEZONE))
-    for kind, video_id in ids.items():
-        status = videos[video_id]["status"]
-        if status["privacyStatus"] == "public":
-            continue
-        settings = {key: status[key] for key in ("license", "embeddable", "publicStatsViewable") if key in status}
-        settings.update(privacyStatus="public", selfDeclaredMadeForKids=False)
-        published = api.videos().update(part="status", body={"id": video_id, "status": settings}).execute(num_retries=3)
-        if published.get("status", {}).get("privacyStatus") != "public":
-            raise ValueError(f"YouTube did not make the {kind} public")
+    finish_uploads(api, folder, ids, videos, edition_data)
     return ids
 
 

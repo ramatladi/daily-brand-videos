@@ -123,6 +123,9 @@ class Staging:
     def restore(self, ticket, path, label):
         if not PACKAGE_LABEL.fullmatch(label) or ticket.get("label") != label:
             raise ValueError("The prepared captions, thumbnail or metadata changed after staging")
+        self.download_verified(ticket, path)
+
+    def download_verified(self, ticket, path):
         target = urlsplit(ticket["url"])
         expected = f"/{REPO}/releases/download/staging-{ticket['day']}/{ticket['name']}"
         if target.scheme != "https" or target.netloc != "github.com" or target.path != expected or target.query or target.fragment:
