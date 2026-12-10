@@ -2,6 +2,8 @@
 
 from datetime import date
 
+from .contifield_extra import EXTRA_CAPTURES, extra_catalog
+
 
 BRAND_NAMES = {
     "contifield": "Contifield",
@@ -10,7 +12,7 @@ BRAND_NAMES = {
 }
 
 ROTATION = {
-    "contifield": ("prayer-calculator", "hijri-converter", "ethiopian-calendar"),
+    "contifield": ("prayer-calculator", "hijri-converter", "ethiopian-calendar", *EXTRA_CAPTURES),
     "frontier36": ("audio-studio", "qr-studio"),
     "nunagaming": ("pulse-orchard", "orbit-snap"),
 }
@@ -124,6 +126,9 @@ CATALOG = {
                 ("result", "Watch where the arc moves after a successful snap. Follow the white spark until it reaches the next window before pressing again.")),
         )),
 }
+
+
+CATALOG.update(extra_catalog(cut))
 
 
 def select_demo(brand, day, *, offering=None):

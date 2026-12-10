@@ -1,10 +1,13 @@
 import array
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 import wave
 
-from .demos import DemoError, wav_evidence
+from .contifield_extra import EXTRA_CAPTURES
+from .demos import DemoError, run_offering, wav_evidence
 from .demos_catalog import ROTATION, select_demo
 
 
@@ -24,6 +27,19 @@ class DemoPlanTest(unittest.TestCase):
     def test_reject_cross_brand_offering(self):
         with self.assertRaises(ValueError):
             select_demo("nunagaming", "2026-12-10", offering="audio-studio")
+
+    def test_contifield_file_offerings_use_their_capture_adapters(self):
+        day = date(2026, 12, 10)
+        page, proof = object(), object()
+        for offering in ("jsonl-to-csv", "json-flatten", "csv-delimiter-converter"):
+            with self.subTest(offering=offering):
+                plan = select_demo("contifield", day, offering=offering)
+                self.assertEqual(plan["source"]["url"], f"https://contifield.com/tools/{offering}")
+                result = {"verified_download": offering}
+                capture = Mock(return_value=result)
+                with patch.dict(EXTRA_CAPTURES, {offering: capture}):
+                    self.assertIs(run_offering(page, proof, plan), result)
+                capture.assert_called_once_with(page, proof, day)
 
     def test_changing_one_plans_beats_does_not_contaminate_the_next(self):
         plan = select_demo("nunagaming", "2026-12-10")
