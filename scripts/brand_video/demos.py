@@ -60,14 +60,16 @@ def prayer_calculator(page, proof, day):
         page.get_by_label(re.compile("IANA time zone", re.I)).fill(zone)
         page.get_by_label("Local date", exact=True).fill(chosen_day.isoformat())
         page.get_by_label("Calculation method", exact=True).select_option(label=method)
-    page.get_by_role("button", name="Calculate times", exact=True).click()
+    submit = page.get_by_role("button", name="Calculate times", exact=True)
     result = page.locator("[data-live-result]")
-    expect(result).to_contain_text(zone)
-    expect(result).to_contain_text(method)
-    expect(result).to_contain_text(re.compile(rf"\b{chosen_day.day} {chosen_day:%B %Y}\b"))
-    expect(result).to_contain_text(re.compile(r"\bCoordinates:\s*-26\.2041,\s*28\.0473"))
     times = {}
-    with proof.frame("result", result):
+    with proof.frame("result", submit):
+        submit.click()
+        result.scroll_into_view_if_needed()
+        expect(result.get_by_role("heading", name=re.compile(rf"\b{chosen_day.day} {chosen_day:%B %Y}\b"))).to_be_visible()
+        expect(result).to_contain_text(zone)
+        expect(result).to_contain_text(method)
+        expect(result).to_contain_text(re.compile(r"\bCoordinates:\s*-26\.2041,\s*28\.0473"))
         observed = result.inner_text()
         for prayer in ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"):
             match = re.search(rf"\b{prayer}\s+([0-2]\d:[0-5]\d)\b", observed)
