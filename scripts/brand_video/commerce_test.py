@@ -1,6 +1,7 @@
 import unittest
 
 from .commerce import FEATURED, extract_facts, product_url, review_plan
+from .editorial import verify_brand_editorial
 
 
 class CommerceTests(unittest.TestCase):
@@ -10,10 +11,12 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual([fact["value"] for fact in facts], ["Intel Core Ultra 5 236V", "16GB RAM", "512GB SSD"])
         self.assertTrue(all(fact["evidence"] == "Product title" for fact in facts))
         plan = review_plan({"url": FEATURED, "title": title, "facts": facts, "mpn": "BTO201_PB16250_EMEA"})
+        verify_brand_editorial(plan)
         self.assertEqual(plan["qa"]["observed_substantive_spec_count"], 3)
         self.assertEqual(plan["qa"]["review_method"], "Published specifications")
         self.assertNotEqual(plan["short"]["title"], plan["video"]["title"])
         self.assertNotIn("we tested", str(plan).lower())
+        self.assertIn("BTO201_PB16250_EMEA", plan["video"]["description"])
 
     def test_identity_condition_and_warranty_are_not_technical_specs(self):
         with self.assertRaisesRegex(ValueError, "three substantive"):

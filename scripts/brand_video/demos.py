@@ -322,7 +322,7 @@ def video_properties(path, size):
 
 def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executable=None):
     """Capture a continuous, unmodified browser recording and the visible evidence for a demo."""
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
     brand, day, offering = (plan[key] for key in ("brand", "date", "offering"))
     trusted = select_demo(brand, day, offering=offering)
@@ -358,6 +358,11 @@ def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executa
                     raise DemoError(f"The public demo page did not load successfully ({response.status if response else 'no response'})")
                 if urlsplit(page.url).hostname != urlsplit(url).hostname:
                     raise DemoError("The public demo redirected to an unexpected site")
+                if brand == "contifield":
+                    try:
+                        page.get_by_role("button", name="Reject analytics", exact=True).click(timeout=1800)
+                    except PlaywrightTimeout:
+                        pass
                 observed = run_offering(page, proof, trusted)
                 if urlsplit(page.url).hostname != urlsplit(url).hostname:
                     raise DemoError("The result appeared on a different site from the demo")

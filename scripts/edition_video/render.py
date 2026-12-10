@@ -14,9 +14,10 @@ from urllib.request import urlopen
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from .editorial import make_metadata, plan_story, source_fingerprint, verify_plan, words
+from .editorial import (METADATA_VERSION, READ_FULL_REPORT, make_metadata, plan_story, source_fingerprint,
+                        verify_plan, with_briefing, words)
 from .publish import TIMEZONE
-from .source import ARTICLE_ID, EDITION_NAMES, base_language, fetch, get_story_by_id, iter_stories
+from .source import ARTICLE_ID, EDITION_NAMES, base_language, edition_url, fetch, get_story_by_id, iter_stories
 
 
 VOICE = "af_heart"
@@ -126,7 +127,7 @@ def select_issue(edition, *, reviewed=None, article_id=None, now=None, review_ro
             if not story:
                 raise ValueError(f"Article {selected_id} is no longer a current illustrated report in {edition}")
             _, synopsis, paragraphs = copy_for(story, reviewed)
-            verify_plan(plan_story(synopsis, paragraphs))
+            verify_plan(plan_story(synopsis, paragraphs, edition=EDITION_NAMES[edition]))
             return story, reviewed
         except ValueError as error:
             if pinned:
@@ -135,7 +136,7 @@ def select_issue(edition, *, reviewed=None, article_id=None, now=None, review_ro
 
     for story in iter_stories(edition, now=now, language="en"):
         try:
-            verify_plan(plan_story(story.synopsis, story.paragraphs))
+            verify_plan(plan_story(story.synopsis, story.paragraphs, edition=EDITION_NAMES[edition]))
             return story, None
         except ValueError as error:
             print(f"Skipped article {story.id} for {edition}. {error}", file=sys.stderr)
@@ -145,7 +146,7 @@ def select_issue(edition, *, reviewed=None, article_id=None, now=None, review_ro
 def scripts(title, synopsis, paragraphs, edition):
     """Return the reporting lines underlying each cut."""
     return {kind: [scene.narration for scene in scenes]
-            for kind, scenes in plan_story(synopsis, paragraphs).items()}
+            for kind, scenes in plan_story(synopsis, paragraphs, edition=edition).items()}
 
 
 def wrap(draw, content, typeface, width):
@@ -255,7 +256,7 @@ def write_captions(path, timings):
 def video_chapters(timings, duration):
     chapters = []
     for scene, start, _ in timings:
-        if not chapters or chapters[-1]["title"] != scene.section:
+        if scene.section != READ_FULL_REPORT and (not chapters or chapters[-1]["title"] != scene.section):
             chapters.append({"start_seconds": int(start), "title": scene.section})
     boundaries = [entry["start_seconds"] for entry in chapters] + [duration]
     if len(chapters) < 3 or any(end - start < 10 for start, end in zip(boundaries, boundaries[1:])):
@@ -277,7 +278,7 @@ def render_cut(photo, story, title, scenes, format_, folder, speak):
         frame = folder / f"frame-{index}.jpg"
         wav = folder / f"voice-{index}.wav"
         clip = folder / f"clip-{index}.mp4"
-        card(photo, edition, scene.narration, credit, format_, scene=scene).save(frame, quality=90)
+        card(photo, edition, scene.on_screen or scene.narration, credit, format_, scene=scene).save(frame, quality=90)
         seconds += speak(scene.narration, wav)
         parts.append((scene, frame, wav, clip))
     if format_ == "short" and seconds > 59.0:
@@ -317,7 +318,9 @@ def render_cut(photo, story, title, scenes, format_, folder, speak):
 
 def build_pair(story, reviewed, output, speak):
     title, synopsis, paragraphs = copy_for(story, reviewed)
-    plan = plan_story(synopsis, paragraphs)
+    edition = EDITION_NAMES[story.country]
+    landing = edition_url(story.country)
+    plan = plan_story(synopsis, paragraphs, edition=edition)
     fact_words = verify_plan(plan)
     photo_bytes = fetch(story.image, limit=8_000_000)
     with Image.open(io.BytesIO(photo_bytes)) as raw:
@@ -327,12 +330,13 @@ def build_pair(story, reviewed, output, speak):
     metadata = {}
     seconds = {}
     for kind, scenes in plan.items():
-        seconds[kind], chapters = render_cut(photo, story, title, scenes, kind, output / kind, speak)
-        metadata[kind] = make_metadata(story, EDITION_NAMES[story.country], title, scenes, kind, chapters)
+        briefing = with_briefing(scenes, edition, kind, landing)
+        seconds[kind], chapters = render_cut(photo, story, title, briefing, kind, output / kind, speak)
+        metadata[kind] = make_metadata(story, edition, title, scenes, kind, chapters)
     manifest = {"edition": story.country, "article_id": story.id, "title": title,
                 "synopsis": synopsis, "article_url": story.canonical, "image_url": story.image,
                 "image_credit": story.credit, "sources": story.sources, "source_content_sha256": source_fingerprint(story),
-                "seconds": seconds, "metadata": metadata,
+                "seconds": seconds, "metadata_version": METADATA_VERSION, "metadata": metadata,
                 "editorial": {"source_language": story.language, "voice": VOICE, "reporting_words": fact_words,
                               "photo_sha256": hashlib.sha256(photo_bytes).hexdigest(),
                               "published_at": story.published_at, "section": story.section}}

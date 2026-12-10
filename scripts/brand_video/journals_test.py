@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .editorial import verify_brand_editorial
 from .journals import JournalImageUnavailable, SITES, capture_journal, select_journal
 
 
@@ -42,6 +43,7 @@ class JournalsTests(unittest.TestCase):
             return bytes_ if media else page()
 
         plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        verify_brand_editorial(plan)
         self.assertTrue(plan["qa"]["exact_article_image"])
         self.assertIn("10.1177/02654075221075264", plan["video"]["description"])
         self.assertNotEqual(plan["video"]["beats"][0]["narration"], plan["short"]["beats"][0]["narration"])

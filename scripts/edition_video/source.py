@@ -30,6 +30,12 @@ MAX_CANDIDATES = 16
 NEWS_WINDOW_MS = 48 * 60 * 60 * 1000  # The publisher's news-freshness.js window.
 
 
+def edition_url(edition):
+    if edition not in EDITION_NAMES:
+        raise ValueError(f"Unknown Global Newsflix edition {edition}")
+    return SITE + ("/?global=1" if edition == "WW" else f"/{edition.lower()}/")
+
+
 def site_url(value):
     if not isinstance(value, str) or not value.strip():
         return None
@@ -308,12 +314,10 @@ def edition_feed(edition, download, now, *, language=None):
 
 def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None):
     """Read the edition's front page once, then try its article feed if needed."""
-    if edition not in EDITION_NAMES:
-        raise ValueError(f"Unknown Global Newsflix edition {edition}")
+    front_page = edition_url(edition)
     now = now or datetime.now(timezone.utc)
-    path = "/?global=1" if edition == "WW" else f"/{edition.lower()}/"
     page = EditionPage()
-    page.feed(download(SITE + path).decode("utf-8"))
+    page.feed(download(front_page).decode("utf-8"))
     page.close()
     inspected = set(exclude)
     now_ms = int(now.timestamp() * 1000)

@@ -139,6 +139,20 @@ class StagingDeliveryTest(unittest.TestCase):
             self.assertEqual(ready, wait_for_videos(Mock(), ids, CHANNEL, required, attempts=3, interval=0))
         self.assertEqual(3, read_rows.call_count)
 
+    def test_processing_wait_requires_both_prepared_copy_fields_when_provided(self):
+        expected = {"video": {"title": "What changed", "description": "Full source and edition links"}}
+        incomplete = video(privacy="private")
+        ready = video(privacy="private")
+        ready["snippet"].update(expected["video"])
+        required = {"video": set(ready["snippet"]["tags"])}
+        with patch("scripts.edition_video.publish.delivery_rows", side_effect=[{VIDEO: incomplete}, {VIDEO: ready}]):
+            self.assertEqual({VIDEO: ready}, wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL, required,
+                                                             expected_copy=expected, attempts=2, interval=0))
+        with patch("scripts.edition_video.publish.delivery_rows", return_value={VIDEO: incomplete}), \
+                self.assertRaisesRegex(ValueError, "prepared title and description"):
+            wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL, required,
+                            expected_copy=expected, attempts=1, interval=0)
+
     def test_pair_fails_before_staging_if_second_cut_fails_qa(self):
         staging = Mock()
         staging.find_tickets.return_value = {}
@@ -287,6 +301,27 @@ class MetadataTest(unittest.TestCase):
         self.assertNotIn("gnf-source-overwrite", snippet["tags"])
         self.assertLessEqual(sum(len(tag.encode("utf-8")) + (2 if " " in tag else 0) for tag in snippet["tags"])
                              + len(snippet["tags"]) - 1, 500)
+
+    def test_new_metadata_requires_the_full_source_and_matching_edition_urls(self):
+        from .editorial import METADATA_VERSION
+        from .source import edition_url
+
+        _, tags = daily_tags("US", NOW)
+        article = f"https://globalnewsflix.com/a/{SOURCE}/the-complete-story"
+        landing = edition_url("US")
+        copy = {"title": "What changed", "description": f"Read the report\n{article}\n\nVisit the edition\n{landing}"}
+        data = {"article_url": article, "edition": "US", "metadata_version": METADATA_VERSION,
+                "metadata": {"video": copy}}
+        valid_description = copy["description"]
+        snippet = video_snippet(data, "video", tags["video"], SOURCE_TAG, ticket())
+        self.assertEqual(snippet["description"], valid_description)
+        for malformed in (valid_description.replace(article, article[:-4] + "..."),
+                          valid_description.replace(landing, edition_url("GB")),
+                          valid_description + "\nhttps://example.org/trunc..."):
+            with self.subTest(description=malformed):
+                copy["description"] = malformed
+                with self.assertRaises(ValueError):
+                    video_snippet(data, "video", tags["video"], SOURCE_TAG, ticket())
 
     def test_caption_timestamps_must_be_sequential_and_within_video(self):
         with tempfile.TemporaryDirectory() as temp:

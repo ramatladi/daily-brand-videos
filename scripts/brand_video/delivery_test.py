@@ -12,6 +12,7 @@ from .delivery import (
     DEMO_BRANDS, HANDLES, asset_name, authorize_brand, deliver_brand,
     recent_brand_sources, recover_brand, verify_capture,
 )
+from .editorial import BRAND_NAMES, editorial_cut
 from .presentation import presentation_name, source_key
 from scripts.edition_video.staging import file_digest
 
@@ -32,15 +33,19 @@ def fixture(folder, brand):
     recording.write_bytes(b"source capture")
     frame = {"start": 1, "end": 2}
     cuts = {}
+    publisher = BRAND_NAMES[brand]
     for kind in IDS:
         path = folder / kind
         path.mkdir()
         (path / "video.mp4").write_bytes(kind.encode())
         (path / "thumbnail.jpg").write_bytes(b"\xff\xd8" + kind.encode() + b" thumbnail\xff\xd9")
         (path / "captions.srt").write_bytes(b"timed captions")
-        cuts[kind] = (recording, [frame], hero)
-        plan[kind] = {"title": f"{brand} {kind}", "description": f"See actual usage.\n\n{source_url}",
-                      "tags": [brand], "beats": [{"evidence": "result"}]}
+        cuts[kind] = (recording, [frame, frame], hero)
+        beats = [{"evidence": "result", "narration": f"See the {publisher} {kind} walkthrough."},
+                 {"evidence": "result", "narration": "Check the result."}]
+        plan[kind] = editorial_cut(brand, f"Offering walkthrough {kind}", f"See actual {kind} usage.", source_url,
+                                   "Try the offering", f"Try it on {publisher} dot com.", beats, [brand],
+                                   details=("Follow the example step by step.",))
     if brand in DEMO_BRANDS:
         proof = {kind: {"brand": brand, "date": DAY, "qa": {"capture_verified": True},
                         "source": {"url": source_url, "image": hero.name, "observed": {"scored_moves": 2, "peak_score": 100}},
@@ -54,7 +59,7 @@ def fixture(folder, brand):
         image_url = f"https://{brand}.com/published-photo.jpg"
         plan["source"].update(image=image_url, image_details={"sha256": sha})
         proof = {"verified": True, "source_url": image_url, "sha256": sha, "image": str(hero)}
-        cuts = {kind: (None, [None], hero) for kind in IDS}
+        cuts = {kind: (None, [None, None], hero) for kind in IDS}
     return plan, cuts, proof
 
 
@@ -284,6 +289,29 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(2, api.videos().insert.call_count)
             self.assertIn(IDS["short"], links["short"])
             self.assertEqual({}, staging.assets)
+
+    def test_private_legacy_checkpoint_holds_uploads_and_assets_for_rerender(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            del plan["video"]["framing"]
+            events = []
+            api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                  patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "true"})):
+                with patch("scripts.brand_video.delivery.verify_brand_editorial"):
+                    with self.assertRaisesRegex(ValueError, "thumbnail"):
+                        deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                saved = dict(staging.assets)
+                api.thumbnail_success = True
+                with self.assertRaisesRegex(ValueError, "retained for an editorial rerender"):
+                    recover_brand(staging, api, "contifield", CHANNEL, NOW)
+            self.assertEqual(3, len(saved))
+            self.assertEqual(saved, staging.assets)
+            self.assertEqual(2, api.videos().insert.call_count)
+            api.videos().update.assert_not_called()
+            staging.remove_verified.assert_not_called()
 
     def test_corrupted_snapshot_preserves_private_uploads_and_staging(self):
         with tempfile.TemporaryDirectory() as temp:
