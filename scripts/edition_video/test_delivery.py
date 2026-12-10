@@ -100,7 +100,8 @@ class StagingDeliveryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "chosen IDs"):
                 confirmed_existing_pair(Mock(), CHANNEL, "US", NOW, staged, {"video": SHORT, "short": VIDEO})
             staged[SOURCE]["short"]["digest"] = "sha256:" + "e" * 64
-            with self.assertRaisesRegex(ValueError, "staged-media verification"):
+            with patch("scripts.edition_video.publish.time.sleep"), \
+                 self.assertRaisesRegex(ValueError, "staged-media verification"):
                 confirmed_existing_pair(Mock(), CHANNEL, "US", NOW, staged, ids)
 
     def test_processing_wait_requires_exact_channel_and_both_success_fields(self):
@@ -110,9 +111,33 @@ class StagingDeliveryTest(unittest.TestCase):
             {VIDEO: video(upload="processed", process="processing")}, {VIDEO: video()}]):
             self.assertEqual({VIDEO: video()}, wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL,
                                                                required, attempts=2, interval=0))
-        with patch("scripts.edition_video.publish.delivery_rows", return_value={VIDEO: video(channel=OTHER_CHANNEL)}):
-            with self.assertRaisesRegex(ValueError, "channel or staged-media"):
-                wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL, required, attempts=1)
+        for rows, reason in (
+            ({VIDEO: video(channel=OTHER_CHANNEL)}, "channel or staged-media"),
+            ({VIDEO: video("short")}, "channel or staged-media"),
+            ({SHORT: video("short")}, "unexpected video ID"),
+            ({VIDEO: video(upload="rejected")}, "could not process"),
+            ({VIDEO: video(process="terminated")}, "could not process"),
+        ):
+            with self.subTest(rows=rows), \
+                 patch("scripts.edition_video.publish.delivery_rows", return_value=rows) as read_rows:
+                with self.assertRaisesRegex(ValueError, reason):
+                    wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL, required, attempts=2, interval=0)
+                read_rows.assert_called_once()
+
+    def test_processing_wait_allows_incomplete_identity_metadata_to_settle(self):
+        ids = {"video": VIDEO, "short": SHORT}
+        ready = {video_id: video(kind, privacy="private") for kind, video_id in ids.items()}
+        required = {kind: set(ready[video_id]["snippet"]["tags"]) for kind, video_id in ids.items()}
+        untagged = video(privacy="private")
+        del untagged["snippet"]["tags"]
+        del untagged["snippet"]["channelId"]
+        partially_tagged = video("short", privacy="private")
+        partially_tagged["snippet"]["tags"].pop()
+        with patch("scripts.edition_video.publish.delivery_rows", side_effect=[
+            {**ready, VIDEO: untagged}, {**ready, SHORT: partially_tagged}, ready,
+        ]) as read_rows:
+            self.assertEqual(ready, wait_for_videos(Mock(), ids, CHANNEL, required, attempts=3, interval=0))
+        self.assertEqual(3, read_rows.call_count)
 
     def test_pair_fails_before_staging_if_second_cut_fails_qa(self):
         staging = Mock()

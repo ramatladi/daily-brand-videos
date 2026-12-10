@@ -180,7 +180,7 @@ def video_snippet(data, kind, episode_tag, source_tag, ticket):
 def delivery_match(item, video_id, channel_id, required_tags):
     snippet = item.get("snippet", {})
     return (item.get("id") == video_id and snippet.get("channelId") == channel_id
-            and required_tags.issubset(snippet.get("tags", [])))
+            and required_tags.issubset(snippet.get("tags") or ()))
 
 
 def processed(item):
@@ -197,22 +197,29 @@ def delivery_rows(api, ids):
 
 
 def wait_for_videos(api, ids, channel_id, required_tags, *, attempts=24, interval=15):
+    expected_ids = set(ids.values())
     for attempt in range(attempts):
         videos = delivery_rows(api, ids)
+        if videos.keys() - expected_ids:
+            raise ValueError("YouTube returned an unexpected video ID during staged-media verification")
+        confirmed = 0
         for kind, video_id in ids.items():
             if video_id not in videos:
                 continue
             video = videos[video_id]
-            if not delivery_match(video, video_id, channel_id, required_tags[kind]):
+            reported_channel = video.get("snippet", {}).get("channelId")
+            if video.get("id") != video_id or (reported_channel and reported_channel != channel_id):
                 raise ValueError(f"The {kind} failed YouTube channel or staged-media verification")
-            if (video["status"]["uploadStatus"] in {"deleted", "failed", "rejected"}
+            if (video.get("status", {}).get("uploadStatus") in {"deleted", "failed", "rejected"}
                     or video.get("processingDetails", {}).get("processingStatus") in {"failed", "terminated"}):
                 raise ValueError(f"YouTube could not process the {kind}; its GitHub asset remains staged")
-        if len(videos) == len(ids) and all(processed(video) for video in videos.values()):
+            if processed(video) and delivery_match(video, video_id, channel_id, required_tags[kind]):
+                confirmed += 1
+        if confirmed == len(videos) == len(ids):
             return videos
         if attempt + 1 < attempts:
             time.sleep(interval)
-    raise ValueError("YouTube is still processing the edition; its GitHub assets remain staged")
+    raise ValueError("YouTube did not complete processing and staged-media verification. Its GitHub assets remain staged")
 
 
 def caption_track(api, video_id):
