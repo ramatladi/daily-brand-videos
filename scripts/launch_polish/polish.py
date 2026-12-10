@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from googleapiclient.errors import HttpError
+
 from scripts.edition_video.publish import load_api
 from scripts.edition_video.source import EDITION_NAMES, edition_url
 
@@ -96,6 +98,38 @@ def metadata_update(snippet, name, site, cta):
     return updated, changes
 
 
+def polish_playlist(api, report, name, cta):
+    title = report["playlist"]
+    apply = report["applied"]
+    playlist = next((item for page in pages(api.playlists(), part="snippet", mine=True, maxResults=50)
+                     for item in page if item["snippet"]["title"] == title), None)
+    listed = set()
+    if playlist is None:
+        report["playlist_needed"] = True
+        if apply:
+            playlist = api.playlists().insert(part="snippet,status", body={
+                "snippet": {"title": title, "defaultLanguage": "en",
+                            "description": f"{cta}\n\nVideos and Shorts from {name}."},
+                "status": {"privacyStatus": "public"},
+            }).execute(num_retries=3)
+            report["playlist_created"] = playlist["id"]
+    else:
+        listed = {item["contentDetails"]["videoId"]
+                  for page in pages(api.playlistItems(), part="contentDetails", playlistId=playlist["id"], maxResults=50)
+                  for item in page}
+
+    for change in report["changes"].values():
+        video_id = change["id"]
+        if video_id in listed:
+            continue
+        if apply:
+            api.playlistItems().insert(part="snippet", body={"snippet": {
+                "playlistId": playlist["id"],
+                "resourceId": {"kind": "youtube#video", "videoId": video_id},
+            }}).execute(num_retries=3)
+        change["done" if apply else "planned"].append("added to playlist")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=("edition", "brand"))
@@ -123,24 +157,6 @@ def main():
         print("POLISH_REPORT " + json.dumps(report, ensure_ascii=False))
         return
 
-    playlist = next((item for page in pages(api.playlists(), part="snippet", mine=True, maxResults=50)
-                     for item in page if item["snippet"]["title"] == playlist_title), None)
-    if playlist is None:
-        report["playlist_needed"] = True
-        if args.apply:
-            playlist = api.playlists().insert(part="snippet,status", body={
-                "snippet": {"title": playlist_title, "defaultLanguage": "en",
-                            "description": f"{cta}\n\nVideos and Shorts from {name}."},
-                "status": {"privacyStatus": "public"},
-            }).execute(num_retries=3)
-            report["playlist_created"] = playlist["id"]
-
-    listed = set()
-    if playlist is not None:
-        listed = {item["contentDetails"]["videoId"]
-                  for page in pages(api.playlistItems(), part="contentDetails", playlistId=playlist["id"], maxResults=50)
-                  for item in page}
-
     for kind, video in launch.items():
         video_id = video["id"]
         snippet, changes = metadata_update(video["snippet"], name, site, cta)
@@ -148,18 +164,19 @@ def main():
             result = api.videos().update(part="snippet", body={"id": video_id, "snippet": snippet}).execute(num_retries=3)
             if result.get("id") != video_id:
                 raise ValueError(f"YouTube did not confirm the metadata change for {video_id}")
-        if video_id not in listed:
-            changes.append("added to playlist")
-            if args.apply:
-                api.playlistItems().insert(part="snippet", body={"snippet": {
-                    "playlistId": playlist["id"],
-                    "resourceId": {"kind": "youtube#video", "videoId": video_id},
-                }}).execute(num_retries=3)
         url = f"https://www.youtube.com/shorts/{video_id}" if kind == "short" else f"https://www.youtube.com/watch?v={video_id}"
         report["changes"][kind] = {"id": video_id, "title": snippet["title"], "url": url,
                                    "seconds": iso_seconds(video["contentDetails"]["duration"]),
                                    "done": changes if args.apply else [], "planned": [] if args.apply else changes}
-    print("POLISH_REPORT " + json.dumps(report, ensure_ascii=False))
+
+    try:
+        polish_playlist(api, report, name, cta)
+    except HttpError as error:
+        if error.resp.status != 404:
+            raise
+        report["playlist_pending"] = "YouTube could not find the playlist during verification or insertion."
+    finally:
+        print("POLISH_REPORT " + json.dumps(report, ensure_ascii=False))
 
 
 if __name__ == "__main__":
