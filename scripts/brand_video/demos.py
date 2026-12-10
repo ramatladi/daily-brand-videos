@@ -329,14 +329,18 @@ def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executa
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     configured_browser = chromium_executable or os.environ.get("CHROME")
+    use_firefox = brand == "frontier36" and os.environ.get("FRONTIER_CAPTURE_BROWSER") == "firefox" and not chromium_executable
     launch_options = {"headless": headless, "executable_path": configured_browser}
-    if brand == "frontier36":
+    if use_firefox:
+        launch_options.pop("executable_path")
+    elif brand == "frontier36":
         # Its normal setup uses Chrome's official on-device language downloads.
         launch_options["ignore_default_args"] = ["--disable-background-networking", "--disable-component-update"]
     with tempfile.TemporaryDirectory(prefix="capture-", dir=output) as workspace:
         folder = Path(workspace)
         with sync_playwright() as runner:
-            browser = runner.chromium.launch(**launch_options)
+            browser_engine = runner.firefox if use_firefox else runner.chromium
+            browser = browser_engine.launch(**launch_options)
             context = browser.new_context(viewport=viewport, record_video_size=viewport,
                                           record_video_dir=folder / "raw", locale="en-US",
                                           timezone_id="Africa/Johannesburg", accept_downloads=True)
