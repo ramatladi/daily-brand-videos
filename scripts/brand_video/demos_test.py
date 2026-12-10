@@ -9,6 +9,7 @@ import wave
 from .contifield_extra import EXTRA_CAPTURES
 from .demos import DemoError, run_offering, wav_evidence
 from .demos_catalog import ROTATION, select_demo
+from .editorial import verify_brand_editorial
 
 
 class DemoPlanTest(unittest.TestCase):
@@ -17,12 +18,24 @@ class DemoPlanTest(unittest.TestCase):
             plans = [select_demo(brand, f"2026-12-{10 + n}") for n in range(len(offerings))]
             self.assertEqual(tuple(p["offering"] for p in plans), offerings)
             for plan in plans:
+                verify_brand_editorial(plan)
                 self.assertFalse(plan["qa"]["capture_verified"])
                 self.assertIsNone(plan["source"]["image"])
                 self.assertNotEqual(plan["video"]["beats"], plan["short"]["beats"])
                 for name in ("video", "short"):
                     self.assertLessEqual(len(plan[name]["title"]), 100)
-                    self.assertIn(plan["source"]["url"], plan[name]["description"])
+                    self.assertIn(plan["source"]["url"], plan[name]["description"].splitlines())
+
+    def test_does_not_publish_truncated_primary_or_secondary_links(self):
+        for broken in ("https://contifield.com/prayer-times/calcul...", "https://contifield.com/prayer-times/…"):
+            plan = select_demo("contifield", "2026-12-10", offering="prayer-calculator")
+            plan["video"]["description"] += "\n\nFollow the incomplete link\n" + broken
+            with self.assertRaisesRegex(ValueError, "complete offering link"):
+                verify_brand_editorial(plan)
+        plan = select_demo("contifield", "2026-12-10", offering="prayer-calculator")
+        plan["short"]["description"] = plan["short"]["description"].replace("\nhttps://", " https://")
+        with self.assertRaisesRegex(ValueError, "complete offering link"):
+            verify_brand_editorial(plan)
 
     def test_reject_cross_brand_offering(self):
         with self.assertRaises(ValueError):

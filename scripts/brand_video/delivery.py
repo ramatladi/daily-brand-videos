@@ -16,6 +16,7 @@ from scripts.edition_video.publish import (
 )
 from scripts.edition_video.staging import digest_tag, file_digest
 
+from .editorial import verify_brand_editorial
 from .presentation import build_presentation, presentation_name, read_presentation, restore_presentation
 
 
@@ -312,6 +313,7 @@ def deliver_brand(plan, folder, captures, proof, *, staging, now, api=None, chan
     start, tags = daily_identity(brand, now)
     day = start.date().isoformat()
     verify_capture(plan, captures, proof, day)
+    verify_brand_editorial(plan)
     key = hashlib.sha256(plan["source"]["url"].encode()).hexdigest()[:16]
     metadata = {"article_url": plan["source"]["url"], "metadata": {kind: plan[kind] for kind in FORMATS}}
     stage_only = api is None
@@ -353,6 +355,10 @@ def send_presentation(staging, api, folder, presentation, checkpoint, tags, tick
     from googleapiclient.http import MediaFileUpload
 
     brand, key, channel_id, plan = presentation.brand, presentation.key, presentation.channel_id, presentation.plan
+    try:
+        verify_brand_editorial(plan)
+    except ValueError as error:
+        raise ValueError(f"Saved {brand} presentation retained for an editorial rerender before publication. {error}") from error
     metadata = {"article_url": plan["source"]["url"], "metadata": {kind: plan[kind] for kind in FORMATS}}
     verify_receipts(presentation, tickets)
     snippets = {}
@@ -379,7 +385,9 @@ def send_presentation(staging, api, folder, presentation, checkpoint, tags, tick
     if len(set(ids.values())) != len(FORMATS):
         raise ValueError("YouTube did not identify two separate daily brand uploads")
     expected = {kind: set(snippets[kind]["tags"][:4]) for kind in FORMATS}
-    confirmed = wait_for_videos(api, ids, channel_id, expected)
+    expected_copy = {kind: {field: snippet[field] for field in ("title", "description")}
+                     for kind, snippet in snippets.items()}
+    confirmed = wait_for_videos(api, ids, channel_id, expected, expected_copy=expected_copy)
     if upload_custom_thumbnails():
         for kind, video_id in ids.items():
             if confirmed[video_id]["status"]["privacyStatus"] != "public":

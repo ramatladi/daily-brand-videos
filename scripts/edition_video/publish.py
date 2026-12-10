@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from .editorial import METADATA_VERSION, source_fingerprint, verify_discovery_links
 from .source import ARTICLE, EDITION_NAMES, fetch, read_story, site_url
 from .staging import digest_tag, file_digest
 
@@ -161,8 +162,14 @@ def video_snippet(data, kind, episode_tag, source_tag, ticket):
     metadata = data.get("metadata", {}).get(kind, {})
     title = clean_text(metadata.get("title"))
     description = clean_text(metadata.get("description"))
-    if not title or len(title) > 100 or not description or data["article_url"] not in description or len(description) > 5000:
+    if (not title or len(title) > 100 or not description or data["article_url"] not in description
+            or len(description.encode("utf-8")) > 5000):
         raise ValueError(f"Missing valid source-linked editorial metadata for the {kind}")
+    version = data.get("metadata_version")
+    if version is not None:
+        if type(version) is not int or version != METADATA_VERSION:
+            raise ValueError("Unknown edition metadata version")
+        verify_discovery_links(metadata["description"], data["article_url"], data["edition"])
     tags = [episode_tag, source_tag, digest_tag(ticket)]
     used = set(tags)
     total = sum(len(tag) for tag in tags) + len(tags) - 1
@@ -196,7 +203,7 @@ def delivery_rows(api, ids):
     return {item["id"]: item for item in result.get("items", [])}
 
 
-def wait_for_videos(api, ids, channel_id, required_tags, *, attempts=24, interval=15):
+def wait_for_videos(api, ids, channel_id, required_tags, *, expected_copy=None, attempts=24, interval=15):
     expected_ids = set(ids.values())
     for attempt in range(attempts):
         videos = delivery_rows(api, ids)
@@ -207,19 +214,25 @@ def wait_for_videos(api, ids, channel_id, required_tags, *, attempts=24, interva
             if video_id not in videos:
                 continue
             video = videos[video_id]
-            reported_channel = video.get("snippet", {}).get("channelId")
+            snippet = video.get("snippet", {})
+            reported_channel = snippet.get("channelId")
             if video.get("id") != video_id or (reported_channel and reported_channel != channel_id):
                 raise ValueError(f"The {kind} failed YouTube channel or staged-media verification")
             if (video.get("status", {}).get("uploadStatus") in {"deleted", "failed", "rejected"}
                     or video.get("processingDetails", {}).get("processingStatus") in {"failed", "terminated"}):
                 raise ValueError(f"YouTube could not process the {kind}; its GitHub asset remains staged")
-            if processed(video) and delivery_match(video, video_id, channel_id, required_tags[kind]):
+            expected = expected_copy[kind] if expected_copy is not None else {}
+            if (processed(video) and delivery_match(video, video_id, channel_id, required_tags[kind])
+                    and all(snippet.get(field) == value for field, value in expected.items())):
                 confirmed += 1
         if confirmed == len(videos) == len(ids):
             return videos
         if attempt + 1 < attempts:
             time.sleep(interval)
-    raise ValueError("YouTube did not complete processing and staged-media verification. Its GitHub assets remain staged")
+    verification = "processing and staged-media verification"
+    if expected_copy is not None:
+        verification += " with the prepared title and description"
+    raise ValueError(f"YouTube did not complete {verification}. Its GitHub assets remain staged")
 
 
 def caption_track(api, video_id):
@@ -250,8 +263,6 @@ def verify_captions(api, video_id, caption_file, media_upload, *, attempts=12, i
 
 
 def verify_source(data, now):
-    from .editorial import source_fingerprint
-
     raw = fetch(data["article_url"]).decode("utf-8")
     story = read_story(raw, data["article_id"], data["edition"], int(now.timestamp() * 1000))
     if (not story or story.canonical != data["article_url"] or story.image != data["image_url"]
@@ -334,7 +345,11 @@ def publish(api, folder, channel_id, now, tickets):
         if not VIDEO_ID.fullmatch(response.get("id", "")):
             raise ValueError(f"YouTube did not acknowledge the {kind} upload")
         ids[kind] = response["id"]
-    videos = wait_for_videos(api, ids, channel_id, required_tags)
+    expected_copy = None
+    if edition_data.get("metadata_version") == METADATA_VERSION:
+        expected_copy = {kind: {field: snippet[field] for field in ("title", "description")}
+                         for kind, snippet in snippets.items()}
+    videos = wait_for_videos(api, ids, channel_id, required_tags, expected_copy=expected_copy)
     finish_uploads(api, folder, ids, videos, edition_data)
     return ids
 

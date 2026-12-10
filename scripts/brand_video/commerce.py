@@ -10,6 +10,8 @@ from pathlib import Path
 from textwrap import shorten
 from urllib.parse import urljoin, urlsplit
 
+from .editorial import editorial_cut
+
 
 SITE = "https://tenthcommerce.com"
 PRODUCT = re.compile(r"/p/[a-z\d]+(?:-[a-z\d]+)*/?\Z")
@@ -148,16 +150,17 @@ def product_detail(page, expected_url):
 
 def review_plan(source):
     headline = source["title"]
-    name = shorten(headline, width=68, placeholder="…")
+    model = headline.split(",", 1)[0]
+    name = shorten(model, width=60, placeholder="") or model[:60]
     facts = source["facts"]
     listing = source["url"]
     if product_url(listing) != listing or len({fact["label"] for fact in facts}) < 3:
         raise ValueError("Review requires one exact listing and three distinct observed specifications")
-    title_labels = ", ".join(fact["label"] for fact in facts[:3])
-    listed_values = ", ".join(fact["value"] for fact in facts[:3])
+    first_three = facts[:3]
+    listed_values = ", ".join(fact["value"] for fact in first_three)
     beats = [{
         "heading": "Find the exact listing",
-        "narration": f"Shopping for the {name}? Before you compare two prices, open the exact product listing and check the configuration. On this TenthCommerce page, we’ll look at what the listed specs mean for your own work. This is a review of the listing's specifications.",
+        "narration": f"Same model name, different specs. If you’re comparing the {name}, this TenthCommerce walkthrough shows what to check on the exact listing before you shop.",
         "action": "show_live_product_page", "evidence": listing,
     }]
     for fact in facts[:5]:
@@ -169,22 +172,31 @@ def review_plan(source):
     identity = f" Use part number {source['mpn']} when you compare configurations." if source.get("mpn") else ""
     beats.append({
         "heading": "Compare like with like",
-        "narration": "Make a shortlist with one row for each configuration. Check which specs change before you compare prices." + identity + " The TenthCommerce link below takes you to the configuration shown in this video. Check that page for the current details before buying.",
+        "narration": "Make a shortlist with one row for each configuration. Check which specs change before you compare prices." + identity,
         "action": "show_live_product_page", "evidence": listing,
     })
     short_beats = [
         {"heading": "Check the configuration", "narration": f"Comparing the {name}? Check the exact configuration on its TenthCommerce listing before you make a shortlist.", "action": "show_live_product_page", "evidence": listing},
-        {"heading": "Three listed specs", "narration": f"This listing shows {listed_values}. {USE_CASE[facts[0]['label']]} The link below opens this exact listing.", "action": "show_live_specifications", "evidence": {"url": listing, "facts": facts[:3]}},
+        {"heading": "Three listed specs", "narration": f"This listing shows {listed_values}. {USE_CASE[facts[0]['label']]}", "action": "show_live_specifications", "evidence": {"url": listing, "facts": first_three}},
     ]
-    tags = ["TenthCommerce", "specs-based tech review", shorten(headline, width=70), *[fact["label"] for fact in facts[:3]]]
+    tags = [name, "TenthCommerce", "tech specs review", *(fact["label"] for fact in first_three)]
+    video_facts = "Listed configuration\n" + "\n".join(f"• {fact['label']}: {fact['value']}" for fact in facts[:5])
+    short_facts = "Three specs from the listing\n" + "\n".join(f"• {fact['label']}: {fact['value']}" for fact in first_three)
+    comparison = "Use these details to compare the configuration with your software, workspace, and budget. The review examines published specifications. Check the listing for current availability and product details."
+    if source.get("mpn"):
+        comparison += f" Match the manufacturer part number {source['mpn']} when comparing listings."
     return {
         "brand": "tenthcommerce", "source": source,
-        "video": {"title": shorten(f"{name} | Specs-Based Review", width=100),
-                  "description": f"What the TenthCommerce listing says about the {name}. See {title_labels.lower()} and how to compare the exact configuration for your needs.\n\nProduct listing\n{listing}",
-                  "tags": tags, "beats": beats},
-        "short": {"title": shorten(f"{name} | Three Specs to Check", width=100),
-                  "description": f"Three listed specifications for the {name}. Check the configuration on TenthCommerce.\n\nProduct listing\n{listing}",
-                  "tags": tags, "beats": short_beats},
+        "video": editorial_cut("tenthcommerce", f"{name} Specs Review",
+                               f"Review the listed specifications for the {name} on TenthCommerce. See the exact configuration and how to compare it with the way you work.",
+                               listing, "View the Exact TenthCommerce Listing",
+                               "Check the current listing at TenthCommerce dot com and compare the configurations on your shortlist.",
+                               beats, tags, details=(video_facts, comparison)),
+        "short": editorial_cut("tenthcommerce", f"{name}: Three Specs to Check",
+                               f"Compare the {name} by checking three specifications on this TenthCommerce listing before you shop.",
+                               listing, "View the Exact TenthCommerce Listing",
+                               "Find the exact model at TenthCommerce dot com and check these three specs before you buy.",
+                               short_beats, tags, details=(short_facts, USE_CASE[first_three[0]["label"]])),
         "qa": {"exact_storefront_listing": True, "observed_substantive_spec_count": len(facts), "review_method": "Published specifications", "live_capture_required": True},
     }
 

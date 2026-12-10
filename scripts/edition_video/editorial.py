@@ -4,7 +4,10 @@ import hashlib
 import json
 import re
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from urllib.parse import urlsplit
+
+from .source import ARTICLE, edition_url, site_url
 
 
 WORD = re.compile(r"[\w]+(?:['’\-][\w]+)*")
@@ -32,12 +35,15 @@ STOP_WORDS = frozenset((
     "said", "the", "their", "this", "to", "was", "were", "what", "when", "which", "who",
     "will", "with", "would", "year",
 ))
+METADATA_VERSION = 2
+READ_FULL_REPORT = "Read the full report"
 
 
 @dataclass(frozen=True)
 class Scene:
     section: str
     narration: str
+    on_screen: str | None = None
 
     @property
     def reported_value(self):
@@ -119,11 +125,30 @@ def short_facts(facts, budget):
     return [lead, *within_word_budget(facts[1:], budget)]
 
 
-def plan_story(synopsis, paragraphs):
+def briefing_lines(edition, format_):
+    region = "world news" if edition == "Global" else edition
+    opening = f"Here's your {region} briefing from Global Newsflix."
+    if format_ == "short":
+        closing = "Visit Global Newsflix dot com for the full report and more stories from this edition."
+    else:
+        closing = "Read the full report and explore more news from this edition using the Global Newsflix links below."
+    return opening, closing
+
+
+def with_briefing(scenes, edition, format_, landing_url):
+    """Bookend the source narration without changing its reporting scenes or fact counts."""
+    opening, closing = briefing_lines(edition, format_)
+    lead = scenes[0]
+    return [replace(lead, narration=f"{opening} {lead.narration}", on_screen=lead.narration),
+            *scenes[1:], Scene(READ_FULL_REPORT, closing, landing_url)]
+
+
+def plan_story(synopsis, paragraphs, *, edition=None):
     facts = facts_from([synopsis, *paragraphs])
     detailed = within_word_budget(facts, 285)
     detailed_words = sum(len(words(fact)) for fact in detailed)
-    brief = short_facts(detailed, min(90, max(0, detailed_words - 25)))
+    spoken_bookends = sum(len(words(line)) for line in briefing_lines(edition, "short")) if edition else 0
+    brief = short_facts(detailed, min(90 - spoken_bookends, max(0, detailed_words - 25)))
     opening = 2 if len(detailed) >= 5 else 1
     context_start = opening + (2 if len(detailed) >= 6 else 1)
     context_section = (
@@ -182,14 +207,17 @@ def public_copy(text):
     return text.replace("<", "‹").replace(">", "›")
 
 
-def public_title(headline, format_):
-    suffix = " | Explained" if format_ == "video" else " | Quick Brief"
+def public_title(headline, edition, format_):
     headline = public_copy(normalize(headline)).rstrip(" .!?")
-    if len(headline) + len(suffix) <= 100:
-        return headline + suffix
-    if len(headline) <= 100 and format_ == "video":
-        return headline
-    return textwrap.shorten(headline, width=100 - len(suffix), placeholder="…") + suffix
+    edition_news = "World News" if edition == "Global" else f"{edition} News"
+    suffixes = (f" | {edition_news}", "") if format_ == "video" else (f" | {edition_news} Brief", " | News Brief")
+    for suffix in suffixes:
+        if len(headline) + len(suffix) <= 100:
+            return headline + suffix
+    suffix = suffixes[-1]
+    width = 100 - len(suffix)
+    shortened = textwrap.shorten(headline, width=width, placeholder="…")
+    return (headline[:width - 1] + "…" if shortened == "…" else shortened) + suffix
 
 
 def chapter_mark(seconds):
@@ -198,33 +226,59 @@ def chapter_mark(seconds):
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes:02}:{seconds:02}"
 
 
+def full_https_link(value):
+    if (not isinstance(value, str) or not value.startswith("https://")
+            or value.lower().endswith(("...", "%e2%80%a6"))
+            or any(character in "<>…" or character.isspace() or not character.isprintable() for character in value)):
+        return False
+    try:
+        target = urlsplit(value)
+        return bool(target.hostname and target.username is None)
+    except ValueError:
+        return False
+
+
+def verify_discovery_links(description, article, edition):
+    """Require the canonical report and exact edition URLs as complete description lines."""
+    urls = {line for line in description.splitlines() if line.startswith(("https://", "http://"))}
+    canonical = ARTICLE.fullmatch(urlsplit(article).path) if full_https_link(article) and site_url(article) == article else None
+    if (not canonical or urlsplit(article).query or article not in urls or edition_url(edition) not in urls
+            or not all(full_https_link(link) for link in urls)):
+        raise ValueError("Edition metadata requires complete HTTPS links to its original report and edition")
+
+
 def make_metadata(story, edition, headline, scenes, format_, chapters):
     main_facts = [scene.narration for scene in scenes]
     intro = main_facts[0]
-    if format_ == "video":
-        body = " ".join(main_facts[1:3])
-        scope = f"Global Newsflix {edition} edition covers the key details and the wider context."
-    else:
-        body = main_facts[1]
-        scope = f"A quick update from the Global Newsflix {edition} edition."
-    description = [intro, body, scope, f"Full report\n{story.canonical}", f"Image credit\n{story.credit}"]
+    brief = format_ == "short"
+    details = main_facts[1:3 if brief else 5]
+    body = "\n".join(f"• {fact}" for fact in details)
+    edition_news = "world news" if edition == "Global" else f"{edition} news"
+    landing = edition_url(story.country)
+    description = [intro, f"{READ_FULL_REPORT} on Global Newsflix\n{story.canonical}",
+                   f"{'In this Short' if brief else 'What this briefing covers'}\n{body}",
+                   f"Follow more {edition_news} on Global Newsflix\n{landing}"]
     if chapters:
         timeline = "\n".join(f"{chapter_mark(chapter['start_seconds'])} {chapter['title']}" for chapter in chapters)
-        description.insert(3, timeline)
-    if story.sources:
-        credited_links = ["Reporting sources"]
-        for source in story.sources:
-            if len("\n\n".join(description + ["\n".join(credited_links + [source])]).encode("utf-8")) > 4950:
-                break
+        description.append(timeline)
+    description.append(f"Image credit\n{story.credit}")
+    credited_links = ["Reporting sources"]
+    for source in dict.fromkeys(story.sources):
+        if full_https_link(source) and source not in {story.canonical, landing}:
+            candidate = "\n\n".join([*description, "\n".join([*credited_links, source])])
+            if len(public_copy(candidate).encode("utf-8")) > 5000:
+                continue
             credited_links.append(source)
-        if len(credited_links) > 1:
-            description.append("\n".join(credited_links))
+    if len(credited_links) > 1:
+        description.append("\n".join(credited_links))
+    title = public_title(headline, edition, format_)
     result = {
-        "title": public_title(headline, format_),
+        "title": title,
         "description": public_copy("\n\n".join(description)),
-        "tags": topic_terms(headline, f"{intro} {body}"),
+        "tags": [*topic_terms(title, f"{intro} {body}"), "Global Newsflix", edition_news],
         "chapters": chapters,
     }
     if not result["title"] or len(result["title"]) > 100 or len(result["description"].encode("utf-8")) > 5000:
         raise ValueError("Edition metadata exceeds YouTube text limits")
+    verify_discovery_links(result["description"], story.canonical, story.country)
     return result

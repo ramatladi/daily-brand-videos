@@ -8,9 +8,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from .editorial import Scene, facts_from, make_metadata, plan_story, source_fingerprint, verify_plan
+from .editorial import (READ_FULL_REPORT, Scene, facts_from, make_metadata, plan_story, source_fingerprint,
+                        verify_plan, with_briefing, words)
 from .render import copy_for, read_daily_review, select_issue, video_chapters, write_captions
-from .source import Story
+from .source import EDITION_NAMES, Story, edition_url
 
 
 HEADLINE = "Bay rail expansion wins state funding after council vote"
@@ -165,11 +166,45 @@ class EditorialTest(unittest.TestCase):
             self.assertIn(STORY.canonical, result["description"])
             self.assertIn(STORY.credit, result["description"])
             self.assertIn(STORY.sources[0], result["description"])
+            self.assertIn(edition_url("US"), result["description"].splitlines())
             self.assertIn("Bay rail expansion", result["tags"])
             self.assertLessEqual(len(result["title"]), 100)
             self.assertLessEqual(len(result["description"].encode("utf-8")), 5000)
         self.assertIn("00:00 What happened", video["description"])
         self.assertNotIn("00:00 What happened", short["description"])
+
+    def test_all_editions_receive_spoken_bookends_and_full_links(self):
+        for country, edition in EDITION_NAMES.items():
+            with self.subTest(country=country):
+                story = replace(STORY, country=country)
+                landing = edition_url(country)
+                plans = plan_story(LEAD, PARAGRAPHS, edition=edition)
+                verify_plan(plans)
+                for kind, facts in plans.items():
+                    scenes = with_briefing(facts, edition, kind, landing)
+                    self.assertIn("briefing from Global Newsflix", scenes[0].narration)
+                    self.assertTrue(scenes[0].narration.endswith(LEAD))
+                    self.assertEqual(scenes[0].on_screen, LEAD)
+                    self.assertEqual(scenes[-1].section, READ_FULL_REPORT)
+                    self.assertEqual(scenes[-1].on_screen, landing)
+                    self.assertIn("full report", scenes[-1].narration)
+                    if kind == "short":
+                        self.assertIn("Global Newsflix dot com", scenes[-1].narration)
+                        self.assertLessEqual(sum(len(words(scene.narration)) for scene in scenes), 90)
+                    metadata = make_metadata(story, edition, HEADLINE, facts, kind, [])
+                    self.assertIn(landing, metadata["description"].splitlines())
+                    self.assertIn(story.canonical, metadata["description"].splitlines())
+
+    def test_reference_links_are_neither_clipped_nor_displaced_by_an_oversized_link(self):
+        source = "https://example.org/news/article?id=be1c&utm_source=report"
+        story = replace(STORY, sources=["https://example.org/arti...", "https://example.org/broken link",
+                                        "https://example.org/" + "a" * 5000, source])
+        facts = plan_story(LEAD, PARAGRAPHS)["video"]
+        description = make_metadata(story, "United States", HEADLINE, facts, "video", [])["description"]
+        self.assertIn(source, description.splitlines())
+        self.assertNotIn("https://example.org/arti...", description)
+        self.assertNotIn("https://example.org/broken link", description)
+        self.assertLessEqual(len(description.encode("utf-8")), 5000)
 
     def test_chapters_and_caption_cues_are_tied_to_scene_times(self):
         scenes = [
@@ -178,6 +213,8 @@ class EditorialTest(unittest.TestCase):
             (Scene("Wider context", PARAGRAPHS[2]), 24, 40),
         ]
         self.assertEqual([entry["start_seconds"] for entry in video_chapters(scenes, 40)], [0, 12, 24])
+        with_closing = [*scenes, (Scene(READ_FULL_REPORT, "Read more on Global Newsflix."), 40, 43)]
+        self.assertEqual(video_chapters(with_closing, 43), video_chapters(scenes, 40))
         self.assertEqual(video_chapters(scenes, 31), [])
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "captions.srt"
