@@ -8,10 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .publish import FORMATS, clean_text
+from .publish import FORMATS, clean_text, verify_video_file
 
 
-SIZES = {"video": (1280, 720), "short": (720, 1280)}
 CHAPTER = re.compile(r"(?:(\d+):)?([0-5]?\d):([0-5]\d) (\S[^\n]*)\Z")
 TILE = 6
 
@@ -60,20 +59,6 @@ def command(*args):
         raise ValueError("FFmpeg could not verify the original and candidate edition media") from error
 
 
-def format_duration(path, kind):
-    probe = json.loads(command("ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)))
-    tracks = probe.get("streams", [])
-    picture = [track for track in tracks if track.get("codec_type") == "video"]
-    sound = [track for track in tracks if track.get("codec_type") == "audio"]
-    duration = float(probe.get("format", {}).get("duration", 0))
-    if (len(picture) != 1 or len(sound) != 1 or picture[0].get("codec_name") != "h264"
-            or sound[0].get("codec_name") != "aac"
-            or (picture[0].get("width"), picture[0].get("height")) != SIZES[kind]
-            or not math.isfinite(duration) or duration <= 0 or (kind == "short" and duration > 60)):
-        raise ValueError(f"The original or candidate {kind} lacks the expected media format")
-    return duration
-
-
 def same_frame(first, second):
     delta = np.abs(first.astype(np.int16) - second)
     height, width, colors = delta.shape
@@ -117,7 +102,7 @@ def verify_legacy_pair(candidate_dir, staged_paths, found, manifest):
         verify_metadata(manifest["metadata"][kind], found[kind]["snippet"], kind, manifest["article_url"])
         original = Path(staged_paths[kind])
         candidate = Path(candidate_dir) / kind / "video.mp4"
-        if abs(format_duration(original, kind) - format_duration(candidate, kind)) > 0.5:
+        if abs(verify_video_file(original, kind) - verify_video_file(candidate, kind)) > 0.5:
             raise ValueError(f"The original {kind} duration does not match the current edition")
         archived = keyframe_scenes(original, kind)
         rebuilt = keyframe_scenes(candidate, kind)

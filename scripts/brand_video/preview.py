@@ -2,17 +2,17 @@
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import tempfile
-import textwrap
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from scripts.edition_video.publish import TIMEZONE, load_api
+from scripts.edition_video.publish import MEDIA_DURATION_LIMITS, TIMEZONE, load_api, verify_video_file
 from scripts.edition_video.render import SIZES, VOICE, speech_assets
 from scripts.edition_video.staging import Staging
 
@@ -22,15 +22,14 @@ from .editorial import verify_brand_editorial
 
 DEMOS = frozenset(("contifield", "frontier36", "nunagaming"))
 BRANDS = tuple(sorted(DEMOS | {"tenthcommerce", "mutualchapter", "glaciermodels"}))
+FONT_DIRECTORY = Path("/usr/share/fonts/truetype/dejavu")
+# Pixel bounds leave room for the player controls and the Shorts action rail.
+SAFE_AREA = {"video": (44, 36, 1236, 614), "short": (36, 166, 560, 954)}
+CAPTION_SIZE = {"video": 36, "short": 34}
 
 
 def command(*args, cwd=None):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], cwd=cwd, check=True)
-
-
-def probe(path):
-    data = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)])
-    return json.loads(data)
 
 
 def source_for(brand, day, offering, folder, *, used_urls=()):
@@ -55,16 +54,15 @@ def source_for(brand, day, offering, folder, *, used_urls=()):
         from .commerce import capture_commerce, select_commerce
 
         plan = select_commerce(day, product_url_override=offering or None, used_urls=used_urls)
-        verified = capture_commerce(plan, folder)
-        if not verified["verified"]:
-            raise ValueError("Product specifications or the recording did not verify")
-        footage = Path(verified["footage"])
-        duration = float(probe(footage)["format"]["duration"])
-        frames = {key: {"start": frame["start"], "end": min(frame["end"], duration)}
-                  for key, frame in verified["frames"].items()}
-        spec = frames["show_live_specifications"]
-        return plan, {kind: (footage, [frames.get(beat["action"], spec) for beat in plan[kind]["beats"]], Path(verified["stills"][0]))
-                      for kind in ("video", "short")}, verified
+        captures, proof = {}, {}
+        for kind in ("video", "short"):
+            verified = capture_commerce(plan, folder / kind, kind=kind)
+            if not verified["verified"]:
+                raise ValueError(f"Product specifications or the {kind} recording did not verify")
+            frames = [verified["frames"][beat["action"]] for beat in plan[kind]["beats"]]
+            captures[kind] = (Path(verified["footage"]), frames, Path(verified["stills"][0]))
+            proof[kind] = verified
+        return plan, captures, proof
     from .journals import capture_journal, select_journal
 
     plan = select_journal(brand, day, article_url=offering or None, used_urls=used_urls)
@@ -80,8 +78,30 @@ def timestamp(seconds):
     return f"{hours:02}:{minutes:02}:{seconds:02},{ms:03}"
 
 
-def append_captions(cues, line, kind, start, duration):
-    rows = textwrap.wrap(line, 30 if kind == "short" else 56, break_long_words=False)
+def wrap_text(value, font, width):
+    lines = []
+    row = ""
+    for word in value.split():
+        candidate = f"{row} {word}" if row else word
+        if font.getlength(candidate) <= width:
+            row = candidate
+            continue
+        if row:
+            lines.append(row)
+        while font.getlength(word) > width:
+            end = len(word) - 1
+            while font.getlength(word[:end]) > width:
+                end -= 1
+            lines.append(word[:end])
+            word = word[end:]
+        row = word
+    if row:
+        lines.append(row)
+    return lines
+
+
+def append_captions(cues, line, font, width, start, duration):
+    rows = wrap_text(line, font, width)
     groups = ["\n".join(rows[i:i + 2]) for i in range(0, len(rows), 2)]
     total = sum(len(group) for group in groups)
     so_far = 0
@@ -89,33 +109,49 @@ def append_captions(cues, line, kind, start, duration):
         a = start + duration * so_far / total
         so_far += len(group)
         b = start + duration * so_far / total
-        cues.append(f"{len(cues) + 1}\n{timestamp(a)} --> {timestamp(b)}\n{group}\n")
+        cues.append((a, b, group))
+
+
+def ass_timestamp(seconds):
+    return timestamp(round(seconds, 2)).replace(",", ".")[:-1]
+
+
+def write_captions(folder, kind, cues):
+    srt = [f"{index}\n{timestamp(start)} --> {timestamp(end)}\n{line}\n"
+           for index, (start, end, line) in enumerate(cues, 1)]
+    (folder / "captions.srt").write_text("\n".join(srt), encoding="utf-8")
+    w, h = SIZES[kind]
+    left, _, right, bottom = SAFE_AREA[kind]
+    script = [
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}",
+        "WrapStyle: 2", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Caption,DejaVu Sans,{CAPTION_SIZE[kind]},&H00FFFFFF,&H00FFFFFF,&H00000000,&H66000000,0,0,0,0,100,100,0,0,1,2.5,0,2,{left},{w - right},{h - bottom},1",
+        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    for start, end, line in cues:
+        visible = line.replace("\\", "∖").replace("{", "｛").replace("}", "｝").replace("\n", r"\N")
+        script.append(f"Dialogue: 0,{ass_timestamp(start)},{ass_timestamp(end)},Caption,,0,0,0,,{visible}")
+    (folder / "captions.ass").write_text("\n".join(script) + "\n", encoding="utf-8")
 
 
 def framing_card(path, size, kind, brand, heading, destination=""):
-    vertical = kind == "short"
-    inset = 28 if vertical else 36
-    top = 142 if vertical else 28
-    max_width = int(size[0] * (0.77 if vertical else 0.8))
+    inset, top, right, bottom = SAFE_AREA[kind]
+    max_width = min(right - inset, int(size[0] * 0.82))
     pad, gap = 22, 8
-    font_dir = Path("/usr/share/fonts/truetype/dejavu")
-    brand_font = ImageFont.truetype(str(font_dir / "DejaVuSans-Bold.ttf"), 22)
-    heading_font = ImageFont.truetype(str(font_dir / "DejaVuSans-Bold.ttf"), 31 if vertical else 34)
-    link_font = ImageFont.truetype(str(font_dir / "DejaVuSans.ttf"), 25)
+    brand_font = ImageFont.truetype(str(FONT_DIRECTORY / "DejaVuSans-Bold.ttf"), 24)
+    heading_font = ImageFont.truetype(str(FONT_DIRECTORY / "DejaVuSans-Bold.ttf"), 34 if kind == "short" else 38)
+    link_font = ImageFont.truetype(str(FONT_DIRECTORY / "DejaVuSans.ttf"), 28)
     canvas = Image.new("RGBA", size)
     draw = ImageDraw.Draw(canvas)
-    rows = []
-    for word in heading.split():
-        combined = f"{rows[-1]} {word}" if rows else word
-        if rows and draw.textlength(combined, font=heading_font) <= max_width - 2 * pad:
-            rows[-1] = combined
-        else:
-            rows.append(word)
+    rows = wrap_text(heading, heading_font, max_width - 2 * pad - 2)
     pieces = [(brand, brand_font, "#8ff1d3"), *((row, heading_font, "#ffffff") for row in rows)]
     if destination:
         pieces.append((destination, link_font, "#d0d9e7"))
-    width = min(max_width, round(max(draw.textlength(value, font=font) for value, font, _ in pieces) + 2 * pad))
+    width = math.ceil(max(draw.textlength(value, font=font) for value, font, _ in pieces) + 2 * pad)
     height = sum(font.size + gap for _, font, _ in pieces) + 2 * pad - gap
+    if inset + width > right or top + height > bottom:
+        raise ValueError(f"The {kind} title or call to action does not fit in the player-safe area")
     draw.rounded_rectangle((inset, top, inset + width, top + height), radius=16, fill=(10, 19, 34, 242))
     y = top + pad
     for value, font, color in pieces:
@@ -133,6 +169,9 @@ def render_cut(cut, kind, capture, folder, narrate, *, source_url):
         thumbnail.save(folder / "thumbnail.jpg", quality=90)
     subtitles = []
     seconds = 0
+    limit = MEDIA_DURATION_LIMITS[kind]
+    font = ImageFont.truetype(str(FONT_DIRECTORY / "DejaVuSans.ttf"), CAPTION_SIZE[kind])
+    caption_width = SAFE_AREA[kind][2] - SAFE_AREA[kind][0] - 20
     for index, (beat, interval) in enumerate(zip(cut["beats"], intervals, strict=True)):
         line = beat["narration"]
         if not isinstance(line, str) or not line.strip():
@@ -140,6 +179,8 @@ def render_cut(cut, kind, capture, folder, narrate, *, source_url):
         audio = folder / f"voice-{index}.wav"
         segment = folder / f"segment-{index}.mp4"
         duration = narrate(line, audio)
+        if not math.isfinite(duration) or duration <= 0 or seconds + duration > limit:
+            raise ValueError(f"The {kind} narration must fit within {limit} seconds")
         if recording:
             video_input = ["-ss", interval["start"], "-i", recording]
             span = interval["end"] - interval["start"]
@@ -154,32 +195,25 @@ def render_cut(cut, kind, capture, folder, narrate, *, source_url):
                      f"fps=24,tpad=stop_mode=clone:stop_duration={duration},setsar=1")
         command(*video_input, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-vf", transform, "-t", duration,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", segment)
-        append_captions(subtitles, line, kind, seconds, duration)
+        append_captions(subtitles, line, font, caption_width, seconds, duration)
         seconds += duration
-    if seconds <= 0 or kind == "short" and seconds >= 59:
-        raise ValueError(f"Unexpected {kind} duration {seconds:.1f}s")
-    (folder / "captions.srt").write_text("\n".join(subtitles), encoding="utf-8")
+    if not subtitles:
+        raise ValueError(f"The {kind} needs timed narration")
+    write_captions(folder, kind, subtitles)
     (folder / "segments.txt").write_text("".join(f"file segment-{index}.mp4\n" for index in range(len(intervals))))
-    style = "FontName=DejaVu Sans,FontSize=9.5,Outline=1,Shadow=0,MarginV=58,MarginL=28,MarginR=44" if kind == "short" else "FontName=DejaVu Sans,FontSize=15,Outline=1.5,Shadow=0,MarginV=27"
     framing = cut["framing"]
     brand = framing["brand"]
     action = framing["action"].removesuffix(f" with {brand}").removesuffix(f" on {brand}").replace(f" {brand} ", " ")
     framing_card(folder / "opening.png", (w, h), kind, brand, cut["title"].removesuffix(f" | {brand}"))
     framing_card(folder / "closing.png", (w, h), kind, brand, action, urlsplit(source_url).netloc)
     opening_end, closing_start = min(3, seconds / 3), max(seconds - 5, seconds * 2 / 3)
-    vf = (f"[0:v]subtitles=captions.srt:force_style='{style},Alignment=2'[captioned];"
+    vf = ("[0:v]ass=captions.ass[captioned];"
           f"[captioned][1:v]overlay=enable='lt(t,{opening_end:.3f})'[opening];"
           f"[opening][2:v]overlay=enable='gte(t,{closing_start:.3f})'[framed]")
     command("-f", "concat", "-i", "segments.txt", "-i", "opening.png", "-i", "closing.png",
             "-filter_complex", vf, "-map", "[framed]", "-map", "0:a:0", "-c:v", "libx264", "-preset", "fast",
             "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "video.mp4", cwd=folder)
-    output = probe(folder / "video.mp4")
-    streams = {stream["codec_type"]: stream for stream in output["streams"]}
-    video, audio = streams.get("video", {}), streams.get("audio", {})
-    if (video.get("width"), video.get("height"), video.get("codec_name"), audio.get("codec_name")) != (w, h, "h264", "aac"):
-        raise ValueError("The final media did not match the required encoding or aspect ratio")
-    if abs(float(video["duration"]) - float(audio["duration"])) > 0.25:
-        raise ValueError("The final branded picture and narration do not finish together")
+    verify_video_file(folder / "video.mp4", kind)
 
 
 def main():

@@ -1,6 +1,7 @@
 import contextlib
 import hashlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -12,7 +13,8 @@ from unittest.mock import Mock, call, patch
 
 from .dispatch import confirmed_existing_pair, recover_published, recover_recent_releases, stage_prepared
 from .editorial import source_fingerprint
-from .publish import daily_tags, finish_uploads, video_snippet, verify_source, verify_timing, wait_for_videos
+from .publish import (MEDIA_DIMENSIONS, MEDIA_DURATION_LIMITS, daily_tags, fast_start_mp4, finish_uploads,
+                      video_snippet, verify_source, verify_timing, verify_video_file, wait_for_videos)
 from .source import Story
 from .staging import Staging, edition_asset_name
 
@@ -331,6 +333,63 @@ class MetadataTest(unittest.TestCase):
             verify_timing(caption, 2.61)
             with self.assertRaisesRegex(ValueError, "timestamps"):
                 verify_timing(caption, 2.3)
+
+
+class PlaybackTest(unittest.TestCase):
+    def probe(self, kind, seconds):
+        width, height = MEDIA_DIMENSIONS[kind]
+        return {"format": {"duration": str(seconds)}, "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": width, "height": height,
+             "pix_fmt": "yuv420p", "sample_aspect_ratio": "1:1", "start_time": "0", "duration": str(seconds)},
+            {"codec_type": "audio", "codec_name": "aac", "start_time": "0", "duration": str(seconds)},
+        ]}
+
+    def test_measured_caps_are_inclusive_and_reject_over_limit_media(self):
+        for kind, limit in MEDIA_DURATION_LIMITS.items():
+            with self.subTest(kind=kind), patch("scripts.edition_video.publish.fast_start_mp4", return_value=True), \
+                    patch("scripts.edition_video.publish.subprocess.check_output") as ffprobe:
+                ffprobe.return_value = json.dumps(self.probe(kind, limit))
+                self.assertEqual(limit, verify_video_file(Path("sample.mp4"), kind))
+                ffprobe.return_value = json.dumps(self.probe(kind, limit + 0.001))
+                with self.assertRaisesRegex(ValueError, f"no longer than {limit:g} seconds"):
+                    verify_video_file(Path("sample.mp4"), kind)
+                too_long_audio = self.probe(kind, limit)
+                too_long_audio["streams"][1]["duration"] = str(limit + 0.001)
+                ffprobe.return_value = json.dumps(too_long_audio)
+                with self.assertRaisesRegex(ValueError, f"no longer than {limit:g} seconds"):
+                    verify_video_file(Path("sample.mp4"), kind)
+
+    def test_playback_checks_orientation_color_and_audio_alignment(self):
+        for track, change, message in (
+            (0, {"side_data_list": [{"rotation": 90}]}, "square-pixel"),
+            (0, {"sample_aspect_ratio": "4:3"}, "square-pixel"),
+            (0, {"width": 1280, "height": 720}, "square-pixel"),
+            (0, {"pix_fmt": "yuv422p"}, "square-pixel"),
+            (1, {"duration": "58.5"}, "tracks do not align"),
+            (1, {"start_time": "0.3", "duration": "58.7"}, "tracks do not align"),
+        ):
+            media = self.probe("short", 59)
+            media["streams"][track].update(change)
+            with self.subTest(change=change), patch("scripts.edition_video.publish.fast_start_mp4", return_value=True), \
+                    patch("scripts.edition_video.publish.subprocess.check_output", return_value=json.dumps(media)):
+                with self.assertRaisesRegex(ValueError, message):
+                    verify_video_file(Path("sample.mp4"), "short")
+
+    def test_fast_start_requires_the_movie_box_before_media(self):
+        def box(name, payload):
+            return (len(payload) + 8).to_bytes(4, "big") + name + payload
+
+        ftyp = box(b"ftyp", b"isom")
+        moov = box(b"moov", b"movie")
+        mdat = box(b"mdat", b"frames")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "test.mp4"
+            path.write_bytes(ftyp + moov + mdat)
+            self.assertTrue(fast_start_mp4(path))
+            path.write_bytes(ftyp + mdat + moov)
+            self.assertFalse(fast_start_mp4(path))
+            path.write_bytes(ftyp + moov + mdat[:-1])
+            self.assertFalse(fast_start_mp4(path))
 
     def test_prepublication_source_checks_facts_and_the_original_image_bytes(self):
         article = f"https://globalnewsflix.com/a/{SOURCE}"

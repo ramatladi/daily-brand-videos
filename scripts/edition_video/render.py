@@ -16,12 +16,13 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .editorial import (METADATA_VERSION, READ_FULL_REPORT, make_metadata, plan_story, source_fingerprint,
                         verify_plan, with_briefing, words)
-from .publish import TIMEZONE
+from .publish import MEDIA_DIMENSIONS, MEDIA_DURATION_LIMITS, TIMEZONE, verify_video_file
 from .source import ARTICLE_ID, EDITION_NAMES, base_language, edition_url, fetch, get_story_by_id, iter_stories
 
 
 VOICE = "af_heart"
-SIZES = {"video": (1280, 720), "short": (720, 1280)}
+SIZES = MEDIA_DIMENSIONS
+FRAME_RATE = 24
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MODEL_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
@@ -166,8 +167,8 @@ def lettering(draw, content, box, bold, size, minimum, colour):
         spacing = max(4, font_size // 5)
         lines = wrap(draw, content, font, w)
         bounds = draw.multiline_textbbox((0, 0), lines, font=font, spacing=spacing)
-        if bounds[2] <= w and bounds[3] - bounds[1] <= h:
-            draw.multiline_text((x, y - bounds[1]), lines, font=font, spacing=spacing, fill=colour)
+        if bounds[2] - bounds[0] <= w and bounds[3] - bounds[1] <= h:
+            draw.multiline_text((x - bounds[0], y - bounds[1]), lines, font=font, spacing=spacing, fill=colour)
             return
     raise ValueError("The source text does not fit within the video frame")
 
@@ -177,56 +178,47 @@ def card(photo, edition, text, credit, format_, scene=None):
     vertical = format_ == "short"
     image = Image.new("RGB", (w, h), "#0d1220")
     draw = ImageDraw.Draw(image)
-    margin = 50
     draw.rectangle((0, 0, w, 9), fill="#e10d0f")
-    lettering(draw, "GLOBAL NEWSFLIX", (margin, 26, w - 100, 38), True, 29, 21, "#ffffff")
-    lettering(draw, edition.upper(), (margin, 66, w - 100, 32), True, 23, 17, "#fca5a5")
     if vertical:
-        detail = scene and scene.section == "Key detail"
-        photo_height = 360 if detail else 456
-        photo_box = (w - 158, photo_height)
-        photo_at = (margin, 122)
-        credit_at = (margin, photo_height + 134, w - 158, 54)
-        section_box = (margin, photo_height + 211, w - 158, 34)
-        body_at = photo_height + 257
-        body_box = (margin, body_at, w - 158, 1050 - body_at)
+        # Leave room for the top, right and bottom controls in the vertical player.
+        margin, width, top = 54, w - 54 - 144, 94
+        photo_height = 300 if scene and scene.section in {"Key detail", READ_FULL_REPORT} else 386
+        photo_box = (width, photo_height)
+        photo_at = (margin, 180)
+        photo_end = photo_at[1] + photo_height
+        credit_at = (margin, photo_end + 14, width, 52)
+        section_box = (margin, photo_end + 80, width, 38)
+        body_at = photo_end + 128 if scene else photo_end + 80
+        body_box = (margin, body_at, width, 992 - body_at)
     else:
+        margin, width, top = 54, w - 108, 34
         context = scene and scene.section in {"Wider context", "Context and next steps"}
-        photo_x = w - margin - 628 if context else margin
-        text_x = margin if context else 718
-        photo_box = (628, 498)
-        photo_at = (photo_x, 117)
-        credit_at = (photo_x, 630, 624, 44)
-        section_box = (text_x, 164, 510, 34)
-        body_box = (text_x, 212, 510, 406)
+        photo_box = (470, 472)
+        photo_x = w - margin - photo_box[0] if context else margin
+        text_x = margin if context else margin + photo_box[0] + 30
+        text_width = width - photo_box[0] - 30
+        photo_at = (photo_x, 125)
+        credit_at = (photo_x, 610, photo_box[0], 51)
+        section_box = (text_x, 144, text_width, 42)
+        body_box = (text_x, 194, text_width, 422)
+    lettering(draw, "GLOBAL NEWSFLIX", (margin, top, width, 37), True, 32, 24, "#ffffff")
+    lettering(draw, edition.upper(), (margin, top + 44, width, 30), True, 24, 18, "#fca5a5")
     rendered = ImageOps.contain(photo, photo_box, Image.Resampling.LANCZOS)
     x, y = photo_at
     image.paste(rendered, (x + (photo_box[0] - rendered.width) // 2, y + (photo_box[1] - rendered.height) // 2))
     if scene:
-        lettering(draw, scene.section, section_box, True, 22, 16, "#fca5a5")
+        lettering(draw, scene.section, section_box, True, 28, 20, "#fca5a5")
         if scene.reported_value:
             x, y, width, height = body_box
             lettering(draw, scene.reported_value, (x, y, width, 43), True, 39, 21, "#ffffff")
             body_box = (x, y + 57, width, height - 57)
-    lettering(draw, text, body_box, not scene, 48 if not scene else 38, 23, "#ffffff")
-    lettering(draw, textwrap.shorten(credit, width=118), credit_at, False, 18, 14, "#cbd5e1")
+    lettering(draw, text, body_box, not scene, 48 if not scene else 40, 26, "#ffffff")
+    lettering(draw, textwrap.shorten(credit, width=118), credit_at, False, 20, 16, "#cbd5e1")
     return image
 
 
 def run_ffmpeg(*args):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
-
-
-def probe(path):
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
-        check=True, capture_output=True, text=True,
-    )
-    info = json.loads(result.stdout)
-    seconds = float(info["format"]["duration"])
-    if not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError("Encoded video has no playable duration")
-    return seconds, info["streams"]
 
 
 def srt_timestamp(seconds):
@@ -274,45 +266,50 @@ def render_cut(photo, story, title, scenes, format_, folder, speak):
         raise ValueError("Edition thumbnail exceeds the YouTube upload size limit")
     parts = []
     seconds = 0
+    timings = []
     for index, scene in enumerate(scenes):
         frame = folder / f"frame-{index}.jpg"
         wav = folder / f"voice-{index}.wav"
         clip = folder / f"clip-{index}.mp4"
         card(photo, edition, scene.on_screen or scene.narration, credit, format_, scene=scene).save(frame, quality=90)
-        seconds += speak(scene.narration, wav)
+        speech = speak(scene.narration, wav)
+        if not math.isfinite(speech) or speech <= 0:
+            raise ValueError(f"A {format_} narration scene did not produce playable audio")
+        timings.append((scene, seconds, seconds + speech))
+        seconds += speech
         parts.append((scene, frame, wav, clip))
-    if format_ == "short" and seconds > 59.0:
-        raise ValueError(f"Short narration exceeds 59 seconds ({seconds:.1f})")
-    timings = []
-    elapsed = 0
-    for scene, frame, wav, clip in parts:
-        run_ffmpeg("-loop", "1", "-framerate", "24", "-i", frame, "-i", wav,
+    limit = MEDIA_DURATION_LIMITS[format_]
+    if seconds > limit + 1e-9:
+        raise ValueError(f"The full {format_} narration is {seconds:.2f} seconds and exceeds {limit:g} seconds")
+    previous_frame = 0
+    video_entries = []
+    for (_, _, stop), (_, frame, _, clip) in zip(timings, parts, strict=True):
+        last_frame = math.ceil(stop * FRAME_RATE - 1e-7)
+        frames = last_frame - previous_frame
+        if frames <= 0:
+            raise ValueError(f"A {format_} narration scene was shorter than an encoded frame")
+        run_ffmpeg("-loop", "1", "-framerate", str(FRAME_RATE), "-i", frame, "-frames:v", str(frames),
+                   "-vf", "scale=in_range=full:out_range=tv,setsar=1", "-color_range", "tv", "-an",
                    "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "21",
-                   "-threads", "2", "-pix_fmt", "yuv420p",
-                   "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-shortest", clip)
-        duration, _ = probe(clip)
-        timings.append((scene, elapsed, elapsed + duration))
-        elapsed += duration
-    file_list = folder / "clips.txt"
-    file_list.write_text("".join(f"file {clip.name}\n" for _, _, _, clip in parts))
+                   "-threads", "2", "-pix_fmt", "yuv420p", clip)
+        video_entries.append(f"file {clip.name}\nduration {frames / FRAME_RATE:.9f}\n")
+        previous_frame = last_frame
+    video_list = folder / "clips.txt"
+    video_list.write_text("".join(video_entries), encoding="utf-8")
+    audio_list = folder / "voices.txt"
+    audio_list.write_text("".join(f"file {wav.name}\n" for _, _, wav, _ in parts), encoding="utf-8")
     video = folder / "video.mp4"
-    run_ffmpeg("-f", "concat", "-i", file_list, "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-               "-c:a", "aac", "-ar", "48000", "-b:a", "160k", "-movflags", "+faststart", video)
-    duration, streams = probe(video)
-    dimensions = {(stream.get("width"), stream.get("height")) for stream in streams if stream["codec_type"] == "video"}
-    if dimensions != {SIZES[format_]} or not any(stream["codec_type"] == "audio" for stream in streams):
-        raise ValueError(f"Encoded {format_} lacks the required frame dimensions or narration audio")
-    if format_ == "short" and duration >= 60:
-        raise ValueError(f"Encoded Short exceeds one minute ({duration:.1f}s)")
-    last_scene, last_start, _ = timings[-1]
-    if last_start >= duration:
-        raise ValueError("Encoded video ends before its last caption")
-    timings[-1] = (last_scene, last_start, duration)
+    # Align stills to cumulative narration, then encode all audio once without cutting the closing line.
+    run_ffmpeg("-f", "concat", "-i", video_list, "-f", "concat", "-i", audio_list,
+               "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+               "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k", "-movflags", "+faststart", video)
+    duration = verify_video_file(video, format_)
     write_captions(folder / "captions.srt", timings)
     for _, frame, wav, clip in parts:
         for path in (frame, wav, clip):
             path.unlink()
-    file_list.unlink()
+    video_list.unlink()
+    audio_list.unlink()
     return duration, video_chapters(timings, duration) if format_ == "video" else []
 
 

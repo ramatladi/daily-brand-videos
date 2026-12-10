@@ -1,7 +1,10 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from .commerce import FEATURED, extract_facts, product_url, review_plan
 from .editorial import verify_brand_editorial
+from .preview import source_for
 
 
 class CommerceTests(unittest.TestCase):
@@ -34,3 +37,22 @@ class CommerceTests(unittest.TestCase):
         self.assertIsNone(product_url("https://tenthcommerce.com.example/p/test/"))
         self.assertIsNone(product_url("https://tenthcommerce.com/cart/"))
         self.assertIsNone(product_url("https://tenthcommerce.com/#products"))
+
+    def test_renders_each_storefront_format_from_its_own_capture(self):
+        actions = ("show_live_product_page", "show_live_specifications")
+        plan = {kind: {"beats": [{"action": name} for name in actions]} for kind in ("video", "short")}
+        folder = Path("captures")
+
+        def capture(_, destination, *, kind):
+            self.assertEqual(folder / kind, destination)
+            return {"verified": True, "footage": str(destination / "storefront.webm"),
+                    "stills": [str(destination / "listing.png")],
+                    "frames": {name: {"start": index, "end": index + 1} for index, name in enumerate(actions)}}
+
+        with (patch("scripts.brand_video.commerce.select_commerce", return_value=plan),
+              patch("scripts.brand_video.commerce.capture_commerce", side_effect=capture) as record):
+            _, captures, proof = source_for("tenthcommerce", "2026-12-10", "", folder)
+        self.assertEqual(2, record.call_count)
+        for kind in ("video", "short"):
+            self.assertEqual(Path(proof[kind]["footage"]), captures[kind][0])
+            self.assertEqual([proof[kind]["frames"][name] for name in actions], captures[kind][1])

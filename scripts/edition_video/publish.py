@@ -24,6 +24,9 @@ CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}\Z")
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 SOURCE_ID = re.compile(r"[a-f0-9]{16}\Z")
 FORMATS = ("video", "short")
+MEDIA_DIMENSIONS = {"video": (1280, 720), "short": (720, 1280)}
+MEDIA_DURATION_LIMITS = {"video": 300.0, "short": 179.0}
+AUDIO_VIDEO_TOLERANCE = 0.25
 CAPTION_NAME = "Global Newsflix US English"
 CAPTION_LANG = "en-US"
 
@@ -107,6 +110,68 @@ def load_manifest(folder):
     return data
 
 
+def fast_start_mp4(path):
+    """Check top-level MP4 boxes without reading the encoded media payload."""
+    length = path.stat().st_size
+    with path.open("rb") as stream:
+        offset = 0
+        file_type = movie = False
+        while offset + 8 <= length:
+            stream.seek(offset)
+            header = stream.read(8)
+            size = int.from_bytes(header[:4], "big")
+            box = header[4:]
+            header_size = 8
+            if size == 1:
+                size = int.from_bytes(stream.read(8), "big")
+                header_size = 16
+            if size == 0:
+                size = length - offset
+            if not header_size <= size <= length - offset:
+                return False
+            if box == b"mdat":
+                return file_type and movie and size > header_size
+            file_type = file_type or box == b"ftyp"
+            movie = movie or box == b"moov"
+            offset += size
+    return False
+
+
+def verify_video_file(path, kind):
+    """Validate the measured media used by both publishing workflows."""
+    path = Path(path)
+    try:
+        raw = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format",
+                                       "-of", "json", str(path)], timeout=30)
+        probe = json.loads(raw)
+        duration = float(probe["format"]["duration"])
+        streams = probe["streams"]
+        video, = [row for row in streams if row.get("codec_type") == "video"]
+        audio, = [row for row in streams if row.get("codec_type") == "audio"]
+        rotations = [video.get("tags", {}).get("rotate", 0),
+                     *[item.get("rotation", 0) for item in video.get("side_data_list", [])]]
+        starts = [float(row.get("start_time", 0)) for row in (video, audio)]
+        lengths = [float(row["duration"]) for row in (video, audio)]
+        ends = [start + length for start, length in zip(starts, lengths, strict=True)]
+        rotated = any(float(rotation) != 0 for rotation in rotations)
+    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError(f"The {kind} could not be measured as one video track and one audio track") from error
+    limit = MEDIA_DURATION_LIMITS[kind]
+    if (not all(math.isfinite(value) for value in [duration, *starts, *lengths, *ends])
+            or not 0 < duration <= limit or any(not 0 < length <= limit for length in lengths)):
+        raise ValueError(f"The measured {kind} must be playable and no longer than {limit:g} seconds")
+    if (video.get("codec_name") != "h264" or video.get("pix_fmt") not in {"yuv420p", "yuvj420p"} or rotated
+            or video.get("sample_aspect_ratio") not in {None, "N/A", "1:1"}
+            or video.get("field_order") not in {None, "progressive", "unknown"}
+            or (video.get("width"), video.get("height")) != MEDIA_DIMENSIONS[kind]
+            or audio.get("codec_name") != "aac" or not fast_start_mp4(path)):
+        raise ValueError(f"The {kind} needs a fast-start MP4 with square-pixel H.264 video and AAC audio")
+    if (abs(starts[0] - starts[1]) > AUDIO_VIDEO_TOLERANCE or abs(ends[0] - ends[1]) > AUDIO_VIDEO_TOLERANCE
+            or any(abs(duration - end) > AUDIO_VIDEO_TOLERANCE for end in ends)):
+        raise ValueError(f"The {kind} video and audio tracks do not align within 250 milliseconds")
+    return duration
+
+
 def verify_media(folder, kind):
     from PIL import Image
 
@@ -114,19 +179,9 @@ def verify_media(folder, kind):
         member = folder / name
         if not member.is_file() or not member.stat().st_size:
             raise ValueError(f"Missing {kind} {name}")
-    raw = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format",
-                                   "-of", "json", str(folder / "video.mp4")])
-    probe = json.loads(raw)
-    videos = [stream for stream in probe["streams"] if stream["codec_type"] == "video"]
-    audios = [stream for stream in probe["streams"] if stream["codec_type"] == "audio"]
-    w, h = (1280, 720) if kind == "video" else (720, 1280)
-    duration = float(probe["format"]["duration"])
-    if (len(videos) != 1 or len(audios) != 1 or videos[0]["codec_name"] != "h264"
-            or audios[0]["codec_name"] != "aac" or (videos[0]["width"], videos[0]["height"]) != (w, h)
-            or not math.isfinite(duration) or not duration > 0 or (kind == "short" and duration > 60)):
-        raise ValueError(f"{kind} did not pass the video, audio, duration and aspect-ratio checks")
+    duration = verify_video_file(folder / "video.mp4", kind)
     with Image.open(folder / "thumbnail.jpg") as thumbnail:
-        if thumbnail.format != "JPEG" or thumbnail.size != (w, h):
+        if thumbnail.format != "JPEG" or thumbnail.size != MEDIA_DIMENSIONS[kind]:
             raise ValueError(f"{kind} thumbnail did not match the rendered edition cut")
         thumbnail.verify()
     verify_timing(folder / "captions.srt", duration)
