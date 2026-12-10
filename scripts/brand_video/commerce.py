@@ -10,6 +10,8 @@ from pathlib import Path
 from textwrap import shorten
 from urllib.parse import urljoin, urlsplit
 
+from scripts.edition_video.render import SIZES
+
 from .editorial import editorial_cut
 
 
@@ -134,15 +136,16 @@ def product_detail(page, expected_url):
     photo = main.get_by_role("img", name=title, exact=True).first
     photo.wait_for(state="visible", timeout=10_000)
     photo.scroll_into_view_if_needed()
-    src = photo.evaluate("""async img => {
+    image = photo.evaluate("""async img => {
       await Promise.race([img.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 8000))]);
-      return img.complete && img.naturalWidth > 0 ? img.currentSrc : '';
+      return img.complete && img.naturalWidth > 0 ? {selected: img.currentSrc, declared: img.src} : null;
     }""")
-    if urlsplit(src).scheme != "https" or not urlsplit(src).hostname:
+    if not image or urlsplit(image["selected"]).scheme != "https" or not urlsplit(image["selected"]).hostname:
         raise ValueError("The exact product photograph didn't load")
+    image_id = image["declared"] if urlsplit(image["declared"]).scheme == "https" else image["selected"]
     mpn = re.search(r"\b(?:MPN|part number)\s*:?\s+(" + IDENTITY + r")", specification["text"], re.I)
     return {
-        "url": expected_url, "title": title, "image": src,
+        "url": expected_url, "title": title, "image": image["selected"], "image_id": image_id,
         "credit": "Product image as shown in the TenthCommerce listing",
         "facts": facts, "mpn": mpn.group(1) if mpn else None,
     }
@@ -243,9 +246,11 @@ def select_commerce(day, *, product_url_override=None, used_urls=(), headless=Tr
             browser.close()
 
 
-def capture_commerce(plan, output, *, headless=True):
+def capture_commerce(plan, output, *, kind="video", headless=True):
     """Record the actual product listing and its Specifications navigation."""
     from playwright.sync_api import sync_playwright
+
+    from .demos import video_properties
 
     source = plan["source"]
     url = product_url(source["url"])
@@ -256,7 +261,7 @@ def capture_commerce(plan, output, *, headless=True):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless, executable_path=os.environ.get("CHROME"))
         try:
-            viewport = {"width": 1280, "height": 720}
+            viewport = dict(zip(("width", "height"), SIZES[kind]))
             context = browser.new_context(viewport=viewport, record_video_dir=output, record_video_size=viewport, locale="en-US")
             try:
                 page = context.new_page()
@@ -273,7 +278,9 @@ def capture_commerce(plan, output, *, headless=True):
                 else:
                     page.goto(url, wait_until="domcontentloaded", timeout=22_000)
                 current = product_detail(page, url)
-                if (current["title"], current["facts"], current["image"], current["mpn"]) != (source["title"], source["facts"], source["image"], source["mpn"]):
+                # A responsive image can select a different resolution from the same declaration.
+                if (current["title"], current["facts"], current["image_id"], current["mpn"]) != (
+                        source["title"], source["facts"], source.get("image_id", source["image"]), source["mpn"]):
                     raise ValueError("Visible product facts or image changed after review planning")
                 hero = output / "product-listing.png"
                 specs = output / "product-specifications.png"
@@ -299,13 +306,13 @@ def capture_commerce(plan, output, *, headless=True):
             recording = output / "product-walkthrough.webm"
             video.save_as(recording)
             video.delete()
-            if not recording.stat().st_size:
-                raise ValueError("The live storefront recording is empty")
+            duration = video_properties(recording, SIZES[kind])
         finally:
             browser.close()
     return {"verified": True, "source_url": url, "footage": str(recording), "stills": [str(hero), str(specs)],
-            "facts": current["facts"], "frames": {"show_live_product_page": {"start": listing_at, "end": specs_at},
-            "show_live_specifications": {"start": specs_at, "end": finished_at}}}
+            "facts": current["facts"], "dimensions": list(SIZES[kind]),
+            "frames": {"show_live_product_page": {"start": listing_at, "end": min(specs_at, duration)},
+                       "show_live_specifications": {"start": specs_at, "end": min(finished_at, duration)}}}
 
 
 def main():

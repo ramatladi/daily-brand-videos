@@ -6,10 +6,15 @@ import unittest
 from unittest.mock import Mock, patch
 import wave
 
+from PIL import Image
+
 from .contifield_extra import EXTRA_CAPTURES
 from .demos import DemoError, run_offering, wav_evidence
 from .demos_catalog import ROTATION, select_demo
 from .editorial import verify_brand_editorial
+from .preview import SAFE_AREA, framing_card, render_cut
+from scripts.edition_video.publish import MEDIA_DURATION_LIMITS
+from scripts.edition_video.render import SIZES
 
 
 class DemoPlanTest(unittest.TestCase):
@@ -78,6 +83,35 @@ class AudioEvidenceTest(unittest.TestCase):
                 stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
                 stream.writeframes(array.array("h", [1000, -1000] * 4000).tobytes())
             self.assertEqual(wav_evidence(sample), {"output_format": "WAV", "sample_rate": 8000, "audio_seconds": 1.0})
+
+
+class BrandRenderTest(unittest.TestCase):
+    def test_intro_and_closing_stay_inside_each_players_safe_area(self):
+        plan = select_demo("contifield", "2026-12-10", offering="prayer-calculator")
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "card.png"
+            for kind, size in SIZES.items():
+                left, top, right, bottom = SAFE_AREA[kind]
+                for heading in (plan[kind]["title"], plan[kind]["framing"]["action"]):
+                    framing_card(path, size, kind, "Contifield", heading, "contifield.com")
+                    with Image.open(path) as card:
+                        self.assertEqual(size, card.size)
+                        x1, y1, x2, y2 = card.getchannel("A").getbbox()
+                        self.assertTrue(left <= x1 < x2 <= right and top <= y1 < y2 <= bottom)
+
+    def test_overlong_narration_is_rejected_before_encoding(self):
+        plan = select_demo("contifield", "2026-12-10", offering="prayer-calculator")
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            hero = folder / "still.png"
+            Image.new("RGB", (120, 120)).save(hero)
+            for kind, limit in MEDIA_DURATION_LIMITS.items():
+                cut = plan[kind]
+                with patch("scripts.brand_video.preview.command") as encode:
+                    with self.assertRaisesRegex(ValueError, f"within {limit} seconds"):
+                        render_cut(cut, kind, (None, [None] * len(cut["beats"]), hero), folder / kind,
+                                   lambda _line, _path: limit + 1, source_url=plan["source"]["url"])
+                    encode.assert_not_called()
 
 
 if __name__ == "__main__":

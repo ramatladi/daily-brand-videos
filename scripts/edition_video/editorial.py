@@ -37,6 +37,8 @@ STOP_WORDS = frozenset((
 ))
 METADATA_VERSION = 2
 READ_FULL_REPORT = "Read the full report"
+# Keep a conservative writing budget. The renderer checks the full measured narration and MP4.
+REPORT_WORD_BUDGET = {"video": 570, "short": 300}
 
 
 @dataclass(frozen=True)
@@ -145,10 +147,13 @@ def with_briefing(scenes, edition, format_, landing_url):
 
 def plan_story(synopsis, paragraphs, *, edition=None):
     facts = facts_from([synopsis, *paragraphs])
-    detailed = within_word_budget(facts, 285)
+    bookend_words = {
+        kind: sum(len(words(line)) for line in briefing_lines(edition, kind)) if edition else 0
+        for kind in REPORT_WORD_BUDGET
+    }
+    detailed = within_word_budget(facts, REPORT_WORD_BUDGET["video"] - bookend_words["video"])
     detailed_words = sum(len(words(fact)) for fact in detailed)
-    spoken_bookends = sum(len(words(line)) for line in briefing_lines(edition, "short")) if edition else 0
-    brief = short_facts(detailed, min(90 - spoken_bookends, max(0, detailed_words - 25)))
+    brief = short_facts(detailed, min(REPORT_WORD_BUDGET["short"] - bookend_words["short"], max(0, detailed_words - 25)))
     opening = 2 if len(detailed) >= 5 else 1
     context_start = opening + (2 if len(detailed) >= 6 else 1)
     context_section = (

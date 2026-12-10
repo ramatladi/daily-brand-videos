@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from .editorial import (READ_FULL_REPORT, Scene, facts_from, make_metadata, plan_story, source_fingerprint,
+from .editorial import (READ_FULL_REPORT, REPORT_WORD_BUDGET, Scene, facts_from, make_metadata, plan_story, source_fingerprint,
                         verify_plan, with_briefing, words)
 from .render import copy_for, read_daily_review, select_issue, video_chapters, write_captions
 from .source import EDITION_NAMES, Story, edition_url
@@ -190,7 +190,7 @@ class EditorialTest(unittest.TestCase):
                     self.assertIn("full report", scenes[-1].narration)
                     if kind == "short":
                         self.assertIn("Global Newsflix dot com", scenes[-1].narration)
-                        self.assertLessEqual(sum(len(words(scene.narration)) for scene in scenes), 90)
+                        self.assertLessEqual(sum(len(words(scene.narration)) for scene in scenes), REPORT_WORD_BUDGET[kind])
                     metadata = make_metadata(story, edition, HEADLINE, facts, kind, [])
                     self.assertIn(landing, metadata["description"].splitlines())
                     self.assertIn(story.canonical, metadata["description"].splitlines())

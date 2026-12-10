@@ -14,6 +14,7 @@ from scripts.edition_video.publish import (
     CHANNEL_ID, FORMATS, TIMEZONE, VIDEO_ID, delivery_match, delivery_rows, find_existing,
     processed, upload_custom_thumbnails, verify_media, video_snippet, wait_for_videos,
 )
+from scripts.edition_video.render import SIZES
 from scripts.edition_video.staging import digest_tag, file_digest
 
 from .editorial import verify_brand_editorial
@@ -72,11 +73,14 @@ def verify_capture(plan, captures, proof, day):
             if not observed or (brand == "nunagaming" and not (observed["scored_moves"] > 0 and observed["peak_score"] > 0)):
                 raise ValueError(f"The {kind} has no observed demo result or successful gameplay")
         elif brand == "tenthcommerce":
-            if (not proof["verified"] or proof["source_url"] != source["url"] or proof["facts"] != source["facts"]
-                    or len({fact["label"] for fact in proof["facts"]}) < 3 or recording is None
+            record = proof[kind]
+            if (not record["verified"] or record["source_url"] != source["url"] or record["facts"] != source["facts"]
+                    or len({fact["label"] for fact in record["facts"]}) < 3 or recording is None
                     or not recording.is_file() or not recording.stat().st_size
-                    or str(recording) != proof["footage"] or str(hero) not in proof["stills"]):
-                raise ValueError(f"The {kind} did not verify three actual specifications and the storefront capture")
+                    or str(recording) != record["footage"] or str(hero) not in record["stills"]
+                    or record["dimensions"] != list(SIZES[kind])
+                    or intervals != [record["frames"][beat["action"]] for beat in plan[kind]["beats"]]):
+                raise ValueError(f"The {kind} needs three verified specifications and a native storefront recording")
         elif (not proof["verified"] or proof["source_url"] != source["image"] or str(hero) != proof["image"]
               or proof["sha256"] != source["image_details"]["sha256"]
               or file_digest(hero) != "sha256:" + proof["sha256"]):

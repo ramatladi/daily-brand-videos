@@ -14,6 +14,7 @@ from .delivery import (
 )
 from .editorial import BRAND_NAMES, editorial_cut
 from .presentation import presentation_name, source_key
+from scripts.edition_video.render import SIZES
 from scripts.edition_video.staging import file_digest
 
 
@@ -53,7 +54,16 @@ def fixture(folder, brand):
     elif brand == "tenthcommerce":
         facts = [{"label": key, "value": "listed"} for key in ("Processor", "Memory", "Storage")]
         plan["source"]["facts"] = facts
-        proof = {"verified": True, "source_url": source_url, "facts": facts, "footage": str(recording), "stills": [str(hero)]}
+        proof = {}
+        for kind in IDS:
+            native = folder / f"{kind}-storefront.webm"
+            native.write_bytes(kind.encode())
+            cuts[kind] = (native, [frame, frame], hero)
+            for beat in plan[kind]["beats"]:
+                beat["action"] = "show_live_product_page"
+            proof[kind] = {"verified": True, "source_url": source_url, "facts": facts,
+                           "footage": str(native), "stills": [str(hero)], "dimensions": list(SIZES[kind]),
+                           "frames": {"show_live_product_page": frame}}
     else:
         sha = hashlib.sha256(hero.read_bytes()).hexdigest()
         image_url = f"https://{brand}.com/published-photo.jpg"
@@ -229,6 +239,14 @@ class DeliveryTest(unittest.TestCase):
                     Path(proof["image"]).write_bytes(b"replaced photo")
                 with self.assertRaises(ValueError):
                     verify_capture(plan, captures, proof, DAY)
+
+    def test_storefront_short_requires_its_own_portrait_capture(self):
+        with tempfile.TemporaryDirectory() as temp:
+            plan, captures, proof = fixture(Path(temp), "tenthcommerce")
+            verify_capture(plan, captures, proof, DAY)
+            captures["short"], proof["short"] = captures["video"], proof["video"]
+            with self.assertRaisesRegex(ValueError, "native storefront recording"):
+                verify_capture(plan, captures, proof, DAY)
 
     def test_thumbnail_failure_holds_both_uploads_private_and_preserves_assets(self):
         with tempfile.TemporaryDirectory() as temp:
