@@ -107,7 +107,7 @@ CATALOG = {
                 "Real Pulse Orchard footage showing when to press the numbered lane in this browser rhythm game.",
                 ["Pulse Orchard", "Nuna Gaming rhythm game"],
                 ("result", "See the white line? Wait until the note gets there, then press the number for its lane. The score confirms the hit."),
-                ("result", "Keep your eyes near the line and use the falling notes to see which lane comes next.")),
+                ("result", "Keep your eyes near the line. As soon as the score changes, look for the lane of the next falling note so your finger is ready before it reaches the line.")),
         )),
     "orbit-snap": (
         "Orbit Snap", "https://nunagaming.com/games/orbit-snap/", (
@@ -120,7 +120,8 @@ CATALOG = {
             cut("Orbit Snap | Wait for the white spark",
                 "A quick, real Orbit Snap gameplay clip showing the lime arc timing window.",
                 ["Orbit Snap", "Nuna Gaming arcade"],
-                ("result", "Let the white spark enter the lime arc, then press Space or tap. The score tells you the timing was right.")),
+                ("result", "Let the white spark enter the lime arc, then press Space or tap. The score tells you the timing was right."),
+                ("result", "Watch where the arc moves after a successful snap. Follow the white spark until it reaches the next window before pressing again.")),
         )),
 }
 
