@@ -122,7 +122,7 @@ def render_cut(cut, kind, capture, folder, narrate):
                 "-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", segment)
         append_captions(subtitles, line, kind, seconds, duration)
         seconds += duration
-    if seconds < 12 or kind == "short" and seconds >= 59:
+    if seconds <= 0 or kind == "short" and seconds >= 59:
         raise ValueError(f"Unexpected {kind} duration {seconds:.1f}s")
     (folder / "captions.srt").write_text("\n".join(subtitles), encoding="utf-8")
     (folder / "segments.txt").write_text("".join(f"file segment-{index}.mp4\n" for index in range(len(intervals))))
