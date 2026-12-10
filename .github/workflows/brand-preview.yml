@@ -1,0 +1,115 @@
+name: Verified brand videos
+
+on:
+  schedule:
+    # Start after the edition jobs, with two recovery windows on the same day.
+    - cron: '41 5,11,17 * * *'
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: Brand whose site to capture
+        type: choice
+        options: [contifield, frontier36, nunagaming, tenthcommerce, mutualchapter, glaciermodels]
+        required: true
+      offering:
+        description: Optional verified offering slug, or an exact article or product URL
+        type: string
+        required: false
+      publish:
+        description: Publish to a configured, verified YouTube channel
+        default: false
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      brands: ${{ steps.plan.outputs.brands }}
+      publish: ${{ steps.plan.outputs.publish }}
+      ready: ${{ steps.plan.outputs.ready }}
+    steps:
+      - name: Select explicitly authorized brand destinations
+        id: plan
+        env:
+          READY_BRANDS: ${{ vars.YT_READY_BRANDS }}
+          REQUESTED_BRAND: ${{ inputs.brand }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          known = {'contifield', 'frontier36', 'nunagaming', 'tenthcommerce', 'mutualchapter', 'glaciermodels'}
+          scheduled = os.environ['GITHUB_EVENT_NAME'] == 'schedule'
+          brands = json.loads(os.environ.get('READY_BRANDS') or '[]') if scheduled else [os.environ['REQUESTED_BRAND']]
+          if not isinstance(brands, list) or any(not isinstance(brand, str) or brand not in known for brand in brands) or len(set(brands)) != len(brands):
+              raise SystemExit('Expected a JSON list of unique, supported brand names')
+          publish = scheduled or os.environ.get('REQUEST_PUBLISH') == 'true'
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'brands={json.dumps(brands or ["contifield"], separators=(",", ":"))}\n')
+              output.write(f'publish={str(publish).lower()}\nready={str(bool(brands)).lower()}\n')
+          print(f"Selected {len(brands)} {'publishing' if publish else 'preview'} destinations")
+          PY
+  brand:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        brand: ${{ fromJSON(needs.plan.outputs.brands) }}
+    concurrency:
+      group: brand-video-${{ matrix.brand }}
+      cancel-in-progress: false
+    environment: ${{ needs.plan.outputs.publish == 'true' && format('youtube-brand-{0}', matrix.brand) || 'brand-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Prepare the browser and media tools
+        run: |
+          python -m pip install --quiet playwright kokoro-onnx soundfile pillow google-api-python-client google-auth==2.62.0
+          if test -x /usr/bin/google-chrome; then
+            printf 'CHROME=/usr/bin/google-chrome\n' >> "$GITHUB_ENV"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          if ! command -v ffmpeg >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          fi
+      - name: Test source and interaction quality gates
+        run: >-
+          python -m unittest scripts.brand_video.demos_test scripts.brand_video.commerce_test
+          scripts.brand_video.journals_test scripts.brand_video.delivery_test
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Stage or publish the verified video and Short
+        env:
+          BRAND: ${{ matrix.brand }}
+          OFFERING: ${{ inputs.offering }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_UPLOAD_CAPTIONS: ${{ vars.YT_UPLOAD_CAPTIONS }}
+        run: |
+          options=()
+          if [ "$PUBLISH" = true ]; then options+=(--publish); fi
+          python -m scripts.brand_video.preview "$BRAND" --offering "$OFFERING" "${options[@]}"

@@ -1,0 +1,55 @@
+import array
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+import wave
+
+from .demos import DemoError, wav_evidence
+from .demos_catalog import ROTATION, select_demo
+
+
+class DemoPlanTest(unittest.TestCase):
+    def test_rotation_visits_only_each_brands_verified_offerings(self):
+        for brand, offerings in ROTATION.items():
+            plans = [select_demo(brand, f"2026-12-{10 + n}") for n in range(len(offerings))]
+            self.assertEqual(tuple(p["offering"] for p in plans), offerings)
+            for plan in plans:
+                self.assertFalse(plan["qa"]["capture_verified"])
+                self.assertIsNone(plan["source"]["image"])
+                self.assertNotEqual(plan["video"]["beats"], plan["short"]["beats"])
+                for name in ("video", "short"):
+                    self.assertLessEqual(len(plan[name]["title"]), 100)
+                    self.assertIn(plan["source"]["url"], plan[name]["description"])
+
+    def test_reject_cross_brand_offering(self):
+        with self.assertRaises(ValueError):
+            select_demo("nunagaming", "2026-12-10", offering="audio-studio")
+
+    def test_changing_one_plans_beats_does_not_contaminate_the_next(self):
+        plan = select_demo("nunagaming", "2026-12-10")
+        plan["video"]["beats"][0]["narration"] = "external change"
+        next_plan = select_demo("nunagaming", "2026-12-10")
+        self.assertNotEqual(next_plan["video"]["beats"][0]["narration"], "external change")
+
+
+class AudioEvidenceTest(unittest.TestCase):
+    def test_silent_wav_cannot_pass_as_generated_speech(self):
+        with TemporaryDirectory() as folder:
+            sample = Path(folder) / "example.wav"
+            with wave.open(str(sample), "wb") as stream:
+                stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                stream.writeframes(b"\0" * 16000)
+            with self.assertRaisesRegex(DemoError, "silent"):
+                wav_evidence(sample)
+
+    def test_wav_with_usable_samples_returns_evidence(self):
+        with TemporaryDirectory() as folder:
+            sample = Path(folder) / "example.wav"
+            with wave.open(str(sample), "wb") as stream:
+                stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                stream.writeframes(array.array("h", [1000, -1000] * 4000).tobytes())
+            self.assertEqual(wav_evidence(sample), {"output_format": "WAV", "sample_rate": 8000, "audio_seconds": 1.0})
+
+
+if __name__ == "__main__":
+    unittest.main()

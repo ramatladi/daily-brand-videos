@@ -1,10 +1,13 @@
 """Find current, illustrated articles in their original Global Newsflix editions."""
 
+import base64
+import binascii
 import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -19,13 +22,51 @@ EDITION_NAMES = {
     "ZA": "South Africa",
 }
 ARTICLE = re.compile(r"/a/([a-f0-9]{16})(?:/[^/?#]+)?/?\Z")
+ARTICLE_ID = re.compile(r"[a-f0-9]{16}\Z")
+PHOTO = re.compile(r"/media/photos/([a-f0-9]{64})(?:\.(?:jpg|png|webp)|/w(?:400|800|1200|1600)\.webp)\Z")
+PHOTO_PROXY = re.compile(r"/img/\d+/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)\Z")
+LANGUAGE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\Z")
 MAX_CANDIDATES = 16
+NEWS_WINDOW_MS = 48 * 60 * 60 * 1000  # The publisher's news-freshness.js window.
 
 
 def site_url(value):
-    url = urljoin(SITE, value)
-    parsed = urlsplit(url)
-    return url if parsed.scheme == "https" and parsed.netloc == "globalnewsflix.com" else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = urlsplit(urljoin(SITE, value))
+    except ValueError:
+        return None
+    if parsed.scheme == "https" and parsed.netloc.lower() == "globalnewsflix.com":
+        return parsed._replace(netloc="globalnewsflix.com", fragment="").geturl()
+    return None
+
+
+def image_identity(value, *, allow_proxy=True):
+    """Identify the original photo behind a site's responsive or signed rendition."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = urlsplit(urljoin(SITE, value))
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
+            return None
+    except ValueError:
+        return None
+    if site_url(value):
+        if parsed.path in {"", "/"} or parsed.path.startswith("/brand/"):
+            return None
+        if match := PHOTO.fullmatch(parsed.path):
+            return "photo", match[1]
+        if allow_proxy and (match := PHOTO_PROXY.fullmatch(parsed.path)):
+            token = match[1]
+            try:
+                original = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True).decode()
+            except (binascii.Error, UnicodeError):
+                return None
+            if not original.startswith(("https://", "http://")):
+                return None
+            return image_identity(original, allow_proxy=False)
+    return "url", parsed._replace(netloc=parsed.netloc.lower(), fragment="").geturl()
 
 
 class SiteRedirects(HTTPRedirectHandler):
@@ -36,9 +77,10 @@ class SiteRedirects(HTTPRedirectHandler):
 
 
 def fetch(url, limit=3_000_000):
-    if not site_url(url):
+    url = site_url(url)
+    if not url:
         raise ValueError("A verified Global Newsflix URL is required")
-    request = Request(url, headers={"User-Agent": "GlobalNewsflix-EditionVideo/1.0"})
+    request = Request(url, headers={"User-Agent": "GlobalNewsflix-EditionVideo/1.0", "Purpose": "prefetch"})
     with build_opener(SiteRedirects()).open(request, timeout=25) as response:
         payload = response.read(limit + 1)
     if len(payload) > limit:
@@ -64,10 +106,15 @@ class ArticlePage(HTMLParser):
         super().__init__()
         self.info = {}
         self.image = None
+        self.lead_image = None
         self.canonical = None
+        self.section = None
         self.lang = None
         self.valid_until = 0
         self.article_id = None
+        self.in_article = False
+        self.article_closed = False
+        self.in_figure = False
         self.story_depth = 0
         self.capture = None
         self.buffer = []
@@ -79,15 +126,21 @@ class ArticlePage(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         props = dict(attrs)
-        if tag == "article" and props.get("data-article"):
+        if tag == "link" and not self.article_id and "canonical" in (props.get("rel") or "").lower().split():
+            self.canonical = site_url(props.get("href"))
+        if tag == "meta" and not self.article_id:
+            if props.get("property") == "og:image":
+                self.image = props.get("content")
+            if props.get("property") == "article:section":
+                self.section = " ".join((props.get("content") or "").split()) or None
+        if tag == "article" and props.get("data-article") and not self.article_id:
             self.article_id = props["data-article"]
             self.lang = props.get("data-lang")
             expires = props.get("data-news-until") or ""
-            self.valid_until = int(expires) if expires.isdigit() else 0
-        if tag == "link" and props.get("rel") == "canonical":
-            self.canonical = site_url(props.get("href") or "")
-        if tag == "meta" and props.get("property") == "og:image":
-            self.image = site_url(props.get("content") or "")
+            self.valid_until = int(expires) if re.fullmatch(r"[0-9]{1,15}", expires) else 0
+            self.in_article = True
+        if not self.in_article:
+            return
         if tag == "button" and props.get("id") == "saveBtn":
             try:
                 metadata = json.loads(props.get("data-save") or "{}")
@@ -96,7 +149,11 @@ class ArticlePage(HTMLParser):
                 self.info = {}
         if tag == "div" and (self.story_depth or props.get("id") == "story"):
             self.story_depth += 1
-        if tag == "figcaption" and self.article_id and not self.credit:
+        if tag == "figure" and not self.lead_image and not self.credit and not self.story_depth:
+            self.in_figure = True
+        if tag == "img" and self.in_figure and not self.lead_image:
+            self.lead_image = props.get("src")
+        if tag == "figcaption" and self.in_figure:
             self.capture = ("figcaption", "credit")
         if tag == "p" and self.article_id:
             classes = (props.get("class") or "").split()
@@ -113,6 +170,16 @@ class ArticlePage(HTMLParser):
                 self.sources.append(href)
 
     def handle_endtag(self, tag):
+        if tag == "article" and self.in_article:
+            self.in_article = False
+            self.article_closed = True
+            self.in_figure = False
+            self.story_depth = 0
+            self.source_link = False
+            self.capture = None
+            self.buffer.clear()
+        if tag == "figure":
+            self.in_figure = False
         if tag == "div" and self.story_depth:
             self.story_depth -= 1
         if tag == "p":
@@ -145,6 +212,19 @@ class Story:
     credit: str
     canonical: str
     sources: list[str]
+    published_at: str | None = None
+    fresh_until: str | None = None
+    section: str | None = None
+
+
+def article_photo(article):
+    original = image_identity(article.info.get("i"))
+    if original is None or (article.lead_image and image_identity(article.lead_image) != original):
+        return None
+    for candidate in (article.image, article.lead_image):
+        if site_url(candidate) and image_identity(candidate) == original:
+            return site_url(candidate)
+    return None
 
 
 def read_story(html, article_id, edition, now_ms):
@@ -153,34 +233,89 @@ def read_story(html, article_id, edition, now_ms):
     article.close()
     metadata = article.info
     title = metadata.get("t")
-    picture = metadata.get("i")
-    picture_path = site_url(picture) if isinstance(picture, str) and picture else None
+    picture = article_photo(article)
     if (
-        article.article_id != article_id or metadata.get("id") != article_id
-        or metadata.get("c") != edition or article.valid_until <= now_ms
+        article.article_id != article_id or metadata.get("id") != article_id or not article.article_closed
+        or metadata.get("c") != edition or not now_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS
         or not article.canonical or not isinstance(title, str) or not title.strip()
-        or not picture_path or not article.image or urlsplit(article.image).path.startswith("/brand/")
-        or not article.credit or not article.lang or not article.paragraphs
+        or not picture or not article.credit or not LANGUAGE.fullmatch(article.lang or "") or not article.paragraphs
     ):
         return None
     canonical_id = ARTICLE.fullmatch(urlsplit(article.canonical).path)
     if not canonical_id or canonical_id[1] != article_id:
         return None
     synopsis = article.dek or article.paragraphs[0]
+    expires = datetime.fromtimestamp(article.valid_until / 1000, timezone.utc).isoformat()
+    reported = (datetime.fromtimestamp((article.valid_until - NEWS_WINDOW_MS) / 1000, timezone.utc).isoformat()
+                if article.valid_until > NEWS_WINDOW_MS else None)
     return Story(article_id, edition, article.lang, " ".join(title.split()), synopsis,
-                 article.paragraphs, article.image, article.credit, article.canonical,
-                 list(dict.fromkeys(article.sources)))
+                 article.paragraphs, picture, article.credit, article.canonical,
+                 list(dict.fromkeys(article.sources)), reported, expires, article.section)
 
 
-def get_story(edition, download=fetch, now=None):
+def get_story_by_id(edition, article_id, download=fetch, now=None):
+    if edition not in EDITION_NAMES or not isinstance(article_id, str) or not ARTICLE_ID.fullmatch(article_id):
+        raise ValueError("A verified edition and article ID are required")
+    now = now or datetime.now(timezone.utc)
+    return read_story(download(f"{SITE}/a/{article_id}").decode("utf-8"), article_id, edition, int(now.timestamp() * 1000))
+
+
+def substantial(story):
+    """Prefer a source that can support the long cut and a fact-driven Short."""
+    body = " ".join(dict.fromkeys(story.paragraphs))
+    if story.language.lower().split("-")[0] == "zh":
+        return len(re.findall(r"[\u3400-\u9fff]", body)) >= 95
+    return len(re.findall(r"[^\W_]+", body)) >= 65
+
+
+def edition_feed(edition, download, now):
+    """Use the publisher's public article list if the front page offers no eligible item."""
+    try:
+        rows = json.loads(download(f"{SITE}/api/articles.json?country={edition}"))
+    except (HTTPError, ValueError):
+        return
+    if not isinstance(rows, list):
+        return
+    for row in rows:
+        if not isinstance(row, dict) or row.get("country") != edition or not image_identity(row.get("image")):
+            continue
+        url = site_url(row.get("url"))
+        match = ARTICLE.fullmatch(urlsplit(url).path) if url else None
+        if not match or match[1] != row.get("id"):
+            continue
+        try:
+            reported = datetime.fromisoformat(row.get("reported") or "")
+        except (TypeError, ValueError):
+            continue
+        if reported.tzinfo and 0 <= (now - reported).total_seconds() < NEWS_WINDOW_MS / 1000:
+            yield match[1], url
+
+
+def get_story(edition, download=fetch, now=None, *, exclude=()):
     if edition not in EDITION_NAMES:
         raise ValueError(f"Unknown Global Newsflix edition {edition}")
     now = now or datetime.now(timezone.utc)
     path = "/?global=1" if edition == "WW" else f"/{edition.lower()}/"
     page = EditionPage()
     page.feed(download(SITE + path).decode("utf-8"))
-    for article_id, url in list(page.articles.items())[:MAX_CANDIDATES]:
-        story = read_story(download(url).decode("utf-8"), article_id, edition, int(now.timestamp() * 1000))
-        if story:
-            return story
+    page.close()
+    inspected = set(exclude)
+    now_ms = int(now.timestamp() * 1000)
+    for candidates in (page.articles.items(), edition_feed(edition, download, now)):
+        checked = 0
+        for article_id, url in candidates:
+            if article_id in inspected:
+                continue
+            inspected.add(article_id)
+            try:
+                story = read_story(download(url).decode("utf-8"), article_id, edition, now_ms)
+            except HTTPError as error:
+                if error.code not in {404, 410}:
+                    raise
+                story = None
+            if story and substantial(story):
+                return story
+            checked += 1
+            if checked >= MAX_CANDIDATES:
+                break
     return None

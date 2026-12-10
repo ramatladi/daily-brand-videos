@@ -1,35 +1,127 @@
 """Stage an edition pair, or stage and publish it with edition-specific authorization."""
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
-import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from .publish import FORMATS, TIMEZONE, authorized_target, load_api, publish
+from .publish import (FORMATS, TIMEZONE, authorized_target, daily_tags, delivery_match,
+                      delivery_rows, find_existing, load_api, load_manifest, processed,
+                      publish, upload_source, verify_media, verify_source, video_snippet)
 from .source import EDITION_NAMES
-from .staging import Staging
+from .staging import Staging, digest_tag, file_digest
 
 
-def clear_confirmed(staging, api, ids, tickets, expected_channel):
-    pending = dict(tickets)
-    for attempt in range(16):
-        videos = api.videos().list(part="status,snippet", id=",".join(ids[kind] for kind in pending)).execute(num_retries=3)
-        by_id = {row["id"]: row for row in videos.get("items", [])}
-        for kind in list(pending):
-            video = by_id.get(ids[kind], {})
-            if staging.remove_verified(pending[kind], video, expected_channel):
-                del pending[kind]
-                print(f"Removed staging MP4 for verified YouTube {kind}: {ids[kind]}")
-        if not pending:
+def publication_links(ids):
+    return {kind: (f"https://www.youtube.com/shorts/{video_id}" if kind == "short"
+                   else f"https://www.youtube.com/watch?v={video_id}") for kind, video_id in ids.items()}
+
+
+def clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id):
+    pending = []
+    source_tag = f"gnf-source-{story_id}"
+    for kind, ticket in tickets.items():
+        video_id = ids[kind]
+        video = videos.get(video_id, {})
+        if staging.remove_processed_upload(ticket, video, channel, video_id, tags[kind], source_tag):
+            print(f"Removed staging MP4 for verified YouTube {kind}: {video_id}")
+        else:
+            pending.append(kind)
+    if pending:
+        raise ValueError("GitHub MP4s remain staged until their exact uploads are confirmed: " + ", ".join(pending))
+
+
+def recover_published(staging, api, channel, edition, now, staged):
+    day, tags = daily_tags(edition, now)
+    playlist = authorized_target(api, edition, channel)
+    found = find_existing(api, playlist, channel, tags, day)
+    sources = set(staged) | {upload_source(item) for item in found.values()}
+    if len(sources) > 1:
+        raise ValueError("Today's staged and uploaded media identify different edition stories")
+    story_id = next(iter(sources), None)
+    if len(found) != len(FORMATS) or not all(item["status"]["privacyStatus"] == "public" for item in found.values()):
+        return story_id, False
+    ids = {kind: item["id"] for kind, item in found.items()}
+    videos = delivery_rows(api, ids)
+    for kind, video_id in ids.items():
+        item = videos.get(video_id, {})
+        expected = {tags[kind], f"gnf-source-{story_id}"}
+        if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
+            raise ValueError("The existing publication is not yet confirmed")
+    print(json.dumps(publication_links(ids), indent=2))
+    clear_confirmed(staging, videos, ids, staged.get(story_id, {}), channel, tags, story_id)
+    return story_id, True
+
+
+def recover_recent_releases(staging, api, channel, edition, now):
+    """Retry verified cleanup when yesterday's publication outlived its job."""
+    for offset in range(1, 8):
+        prior = now - timedelta(days=offset)
+        staged = staging.find_tickets(prior.date().isoformat(), edition)
+        if staged:
+            print(f"Checking pending GitHub assets for {edition} on {prior:%Y-%m-%d}")
+            try:
+                recover_published(staging, api, channel, edition, prior, staged)
+            except ValueError as failure:
+                print(f"Prior assets remain staged: {failure}")
+
+
+def package_label(manifest, directory, kind):
+    # Pin the metadata and both presentation files, independently of an encoder's MP4 output.
+    presentation = [manifest["article_url"], manifest["image_url"], manifest["image_credit"],
+                    manifest["metadata"][kind], file_digest(directory / kind / "thumbnail.jpg"),
+                    file_digest(directory / kind / "captions.srt")]
+    payload = json.dumps(presentation, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return "gnf-package-sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def stage_prepared(directory, staging, now, api, channel):
+    manifest = load_manifest(directory)
+    edition = manifest["edition"]
+    story_id = manifest["article_id"]
+    day, tags = daily_tags(edition, now)
+    date = day.date().isoformat()
+    staged = staging.find_tickets(date, edition)
+    if api:
+        original_story, already_published = recover_published(staging, api, channel, edition, now, staged)
+        if already_published:
             return
-        if attempt < 15:
-            time.sleep(30)
-    raise ValueError("Waiting for YouTube to finish processing; the corresponding GitHub MP4s remain staged")
+        if original_story and original_story != story_id:
+            raise ValueError("The prepared pair does not match the original daily edition story")
+    if set(staged).difference({story_id}):
+        raise ValueError("Another story is already staged for this edition and date")
+    verify_source(manifest, now)
+    stem = f"globalnewsflix-{edition.lower()}-{story_id}"
+    # Finish QA for both cuts before making either staged file publicly downloadable.
+    labels = {}
+    for kind in FORMATS:
+        verify_media(directory / kind, kind)
+        ticket = {"digest": file_digest(directory / kind / "video.mp4")}
+        video_snippet(manifest, kind, tags[kind], "gnf-source-" + story_id, ticket)
+        labels[kind] = package_label(manifest, directory, kind)
+        prior = staged.get(story_id, {}).get(kind)
+        if prior and prior["digest"] != ticket["digest"]:
+            staging.restore(prior, directory / kind / "video.mp4", labels[kind])
+            verify_media(directory / kind, kind)
+    tickets = {kind: staging.stage(date, f"{stem}-{kind}.mp4", directory / kind / "video.mp4", labels[kind])
+               for kind in FORMATS}
+    if not api:
+        print(json.dumps({kind: ticket["url"] for kind, ticket in tickets.items()}, indent=2))
+        return
+    ids = publish(api, directory, channel, now, tickets)
+    videos = delivery_rows(api, ids)
+    for kind, video_id in ids.items():
+        item = videos.get(video_id, {})
+        expected = {tags[kind], f"gnf-source-{story_id}", digest_tag(tickets[kind])}
+        if not delivery_match(item, video_id, channel, expected) or not processed(item) or item["status"]["privacyStatus"] != "public":
+            raise ValueError("YouTube has not confirmed both public uploads; the GitHub assets remain staged")
+    print(json.dumps(publication_links(ids), indent=2))
+    clear_confirmed(staging, videos, ids, tickets, channel, tags, story_id)
 
 
 def main():
@@ -41,26 +133,26 @@ def main():
     channel = os.environ.get("YT_CHANNEL_ID", "")
     staging = Staging(os.environ.get("GH_TOKEN", ""))
     api = load_api() if args.publish else None
+    now = datetime.now(TIMEZONE)
+    staged = staging.find_tickets(now.date().isoformat(), args.edition)
     if api:
-        authorized_target(api, args.edition, channel)
+        story_id, complete = recover_published(staging, api, channel, args.edition, now, staged)
+        recover_recent_releases(staging, api, channel, args.edition, now)
+        if complete:
+            return
+    else:
+        if len(staged) > 1:
+            raise ValueError("Multiple stories are staged for today's edition")
+        story_id = next(iter(staged), None)
     with tempfile.TemporaryDirectory(prefix="edition-video-") as temp:
         directory = Path(temp)
         command = [sys.executable, "-m", "scripts.edition_video.render", args.edition, str(directory)]
         if args.english_script:
             command.extend(["--english-script", str(args.english_script)])
+        if story_id:
+            command.extend(["--resume-article-id", story_id])
         subprocess.run(command, check=True)
-        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        now = datetime.now(TIMEZONE)
-        day = now.date().isoformat()
-        stem = f"globalnewsflix-{args.edition.lower()}-{manifest['article_id']}"
-        tickets = {kind: staging.stage(day, f"{stem}-{kind}.mp4", directory / kind / "video.mp4")
-                   for kind in FORMATS}
-        if not api:
-            print(json.dumps({kind: ticket["url"] for kind, ticket in tickets.items()}, indent=2))
-            return
-        ids = publish(api, directory, channel, now)
-        clear_confirmed(staging, api, ids, tickets, channel)
-        print(json.dumps({kind: f"https://www.youtube.com/watch?v={video_id}" for kind, video_id in ids.items()}))
+        stage_prepared(directory, staging, now, api, channel)
 
 
 if __name__ == "__main__":

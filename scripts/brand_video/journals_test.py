@@ -1,0 +1,86 @@
+import io
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from PIL import Image
+
+from .journals import JournalImageUnavailable, SITES, capture_journal, select_journal
+
+
+DAY = date(2026, 12, 10)
+SITE = SITES["mutualchapter"]
+ARTICLE = SITE.origin + "/dating-tips/when-to-say-i-love-you/"
+IMAGE = SITE.origin + "/articles/first-declaration-of-love.webp"
+
+
+def page(*, visible_image=IMAGE, social_image=IMAGE, canonical=ARTICLE, published="2026-12-10"):
+    return f'''<!doctype html><html><head>
+      <link rel="canonical" href="{canonical}"><meta name="description" content="How to decide when to express love.">
+      <meta property="og:image" content="{social_image}"><meta property="article:published_time" content="{published}">
+    </head><body><main><article class="tip">
+    <h1>When to say I love you: timing, nerves and hearing it back</h1>
+    <figure class="article-cover"><img src="{visible_image}" alt="Two people talking by a window"></figure>
+    <h2>Timing and readiness</h2><p>Pay attention to the ordinary moments that tell you how you work together.</p>
+    <h2>How to say it</h2><p>Make time for an honest conversation when you are both comfortable.</p>
+    </article></main></body></html>'''.encode()
+
+
+def image_bytes(color="navy"):
+    with io.BytesIO() as buffer:
+        Image.new("RGB", (720, 720), color).save(buffer, format="WEBP")
+        return buffer.getvalue()
+
+
+class JournalsTests(unittest.TestCase):
+    def test_exact_original_image_and_distinct_cuts(self):
+        bytes_ = image_bytes()
+
+        def reader(url, *, media=False):
+            self.assertEqual(url, IMAGE if media else ARTICLE)
+            return bytes_ if media else page()
+
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        self.assertTrue(plan["qa"]["exact_article_image"])
+        self.assertIn("10.1177/02654075221075264", plan["video"]["description"])
+        self.assertNotEqual(plan["video"]["beats"][0]["narration"], plan["short"]["beats"][0]["narration"])
+        with tempfile.TemporaryDirectory() as directory:
+            captured = capture_journal(plan, directory, reader=reader)
+            self.assertEqual(Path(captured["image"]).read_bytes(), bytes_)
+            self.assertEqual(captured["sha256"], plan["source"]["image_details"]["sha256"])
+
+    def test_generic_site_card_is_not_article_art(self):
+        generic = SITE.origin + "/og-image.png"
+
+        def reader(url, *, media=False):
+            self.assertFalse(media, "Generic brand imagery must never be downloaded as a thumbnail")
+            return page(visible_image=generic, social_image=generic)
+
+        with self.assertRaises(JournalImageUnavailable):
+            select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+
+    def test_social_image_without_article_image_is_rejected(self):
+        with self.assertRaises(JournalImageUnavailable):
+            select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url: page(visible_image=""))
+
+    def test_private_images_cannot_be_used(self):
+        private = SITE.origin + "/app/profiles/photo.webp"
+        with self.assertRaises(JournalImageUnavailable):
+            select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url: page(visible_image=private, social_image=private))
+
+    def test_future_or_mismatched_article_fails(self):
+        for invalid_page in (page(published="2026-12-11"), page(canonical=SITE.origin + "/dating-tips/another-article/")):
+            with self.subTest(page=invalid_page), self.assertRaises(ValueError):
+                select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url: invalid_page)
+
+    def test_changed_image_digest_holds_capture(self):
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url, media=False: image_bytes() if media else page())
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
+            capture_journal(plan, directory, reader=lambda url, media=False: image_bytes("red") if media else page())
+
+    def test_edited_article_holds_capture_even_with_the_same_picture(self):
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url, media=False: image_bytes() if media else page())
+        updated = page().replace(b"honest conversation", b"open conversation")
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
+            capture_journal(plan, directory, reader=lambda url, media=False: image_bytes() if media else updated)

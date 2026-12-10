@@ -1,6 +1,9 @@
 name: Global Newsflix edition videos
 
 on:
+  schedule:
+    # 07:23 SAST, with two recovery windows for an incomplete edition pair.
+    - cron: '23 5,11,17 * * *'
   workflow_dispatch:
     inputs:
       edition:
@@ -13,20 +16,69 @@ on:
         default: false
         type: boolean
         required: true
+      english_script:
+        description: Reviewed English script JSON for a non-English source article
+        type: string
+        required: false
 
 permissions:
-  contents: write
-
-concurrency:
-  group: edition-video-${{ inputs.edition }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  edition:
+  plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      editions: ${{ steps.plan.outputs.editions }}
+      publish: ${{ steps.plan.outputs.publish }}
+      ready: ${{ steps.plan.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select explicitly authorized destinations
+        id: plan
+        env:
+          READY_EDITIONS: ${{ vars.YT_READY_EDITIONS }}
+          REQUESTED_EDITION: ${{ inputs.edition }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from scripts.edition_video.source import EDITION_NAMES
+
+          scheduled = os.environ['GITHUB_EVENT_NAME'] == 'schedule'
+          publish = scheduled or os.environ.get('REQUEST_PUBLISH') == 'true'
+          if scheduled:
+              editions = json.loads(os.environ.get('READY_EDITIONS') or '[]')
+          else:
+              editions = [os.environ['REQUESTED_EDITION']]
+          if not isinstance(editions, list) or any(
+              not isinstance(edition, str) or edition not in EDITION_NAMES for edition in editions
+          ) or len(set(editions)) != len(editions):
+              raise SystemExit('Expected a JSON list of unique, active edition codes')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'editions={json.dumps(editions or ["WW"], separators=(",", ":"))}\n')
+              output.write(f'publish={str(publish).lower()}\nready={str(bool(editions)).lower()}\n')
+          print(f"Selected {len(editions)} {'publishing' if publish else 'preview'} destinations")
+          PY
+  edition:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        edition: ${{ fromJSON(needs.plan.outputs.editions) }}
+    concurrency:
+      group: edition-video-${{ matrix.edition }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ inputs.publish && format('youtube-edition-{0}', inputs.edition) || 'edition-preview' }}
+    environment: ${{ needs.plan.outputs.publish == 'true' && format('youtube-edition-{0}', matrix.edition) || 'edition-preview' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,21 +94,29 @@ jobs:
           fi
           python -m pip install --quiet kokoro-onnx soundfile pillow google-api-python-client google-auth==2.62.0
       - name: Test edition selection and media retention
-        run: python -m unittest scripts.edition_video.test_workflow
+        run: >-
+          python -m unittest scripts.edition_video.test_workflow scripts.edition_video.test_sources
+          scripts.edition_video.test_editorial scripts.edition_video.test_delivery
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: voice-assets
           key: edition-voice-v1.0
       - name: Stage or publish the edition pair
         env:
-          EDITION: ${{ inputs.edition }}
-          PUBLISH: ${{ inputs.publish }}
+          EDITION: ${{ matrix.edition }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+          ENGLISH_SCRIPT: ${{ inputs.english_script }}
           GH_TOKEN: ${{ github.token }}
           YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_UPLOAD_CAPTIONS: ${{ vars.YT_UPLOAD_CAPTIONS }}
         run: |
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
+          if [ -n "$ENGLISH_SCRIPT" ]; then
+            printf '%s\n' "$ENGLISH_SCRIPT" > "$RUNNER_TEMP/english-script.json"
+            options+=(--english-script "$RUNNER_TEMP/english-script.json")
+          fi
           python -m scripts.edition_video.dispatch "$EDITION" "${options[@]}"

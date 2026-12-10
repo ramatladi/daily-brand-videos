@@ -1,0 +1,184 @@
+import contextlib
+import hashlib
+import io
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from .dispatch import recover_published, recover_recent_releases, stage_prepared
+from .editorial import source_fingerprint
+from .publish import daily_tags, video_snippet, verify_source, verify_timing, wait_for_videos
+from .source import Story
+from .staging import Staging
+
+
+CHANNEL = "UC" + "A" * 22
+OTHER_CHANNEL = "UC" + "B" * 22
+SOURCE = "a" * 16
+VIDEO = "v" * 11
+SHORT = "s" * 11
+NOW = datetime.fromisoformat("2026-12-10T07:00:00+02:00")
+DIGEST = "d" * 64
+SOURCE_TAG = "gnf-source-" + SOURCE
+
+
+def ticket(kind="video"):
+    return {"id": 123, "name": f"globalnewsflix-us-{SOURCE}-{kind}.mp4", "day": "2026-12-10",
+            "digest": "sha256:" + DIGEST}
+
+
+def video(kind="video", *, channel=CHANNEL, privacy="public", upload="processed", process="succeeded",
+          digest=DIGEST):
+    _, tags = daily_tags("US", NOW)
+    return {"id": VIDEO if kind == "video" else SHORT,
+            "snippet": {"channelId": channel, "tags": [tags[kind], SOURCE_TAG, "gnf-sha256-" + digest]},
+            "status": {"privacyStatus": privacy, "uploadStatus": upload},
+            "processingDetails": {"processingStatus": process}}
+
+
+class StagingDeliveryTest(unittest.TestCase):
+    def test_cleanup_requires_specific_day_edition_format_story_digest_and_video_id(self):
+        staging = Staging("test-token")
+        _, tags = daily_tags("US", NOW)
+        receipt = ticket()
+        match = video()
+        with patch.object(staging, "request", return_value=receipt) as request:
+            for wrong, wrong_id, wrong_receipt in (
+                (video(channel=OTHER_CHANNEL), VIDEO, receipt),
+                (video(privacy="private"), VIDEO, receipt),
+                (video(upload="uploaded", process="processing"), VIDEO, receipt),
+                (video(digest="e" * 64), VIDEO, receipt),
+                (video("short"), VIDEO, receipt),
+                (video(), SHORT, receipt),
+                (video(), VIDEO, ticket("short")),
+                (video(), VIDEO, {**receipt, "day": "2026-12-09"}),
+            ):
+                self.assertFalse(staging.remove_processed_upload(wrong_receipt, wrong, CHANNEL, wrong_id,
+                                                                 tags["video"], SOURCE_TAG))
+                request.assert_not_called()
+            self.assertTrue(staging.remove_processed_upload(receipt, match, CHANNEL, VIDEO, tags["video"], SOURCE_TAG))
+            self.assertEqual("DELETE", request.call_args.args[1])
+
+    def test_cleanup_checks_github_receipt_again(self):
+        staging = Staging("test-token")
+        receipt = ticket()
+        _, tags = daily_tags("US", NOW)
+        changed = {**receipt, "digest": "sha256:" + "b" * 64}
+        with patch.object(staging, "request", return_value=changed) as request:
+            with self.assertRaisesRegex(ValueError, "changed before cleanup"):
+                staging.remove_processed_upload(receipt, video(), CHANNEL, VIDEO, tags["video"], SOURCE_TAG)
+            request.assert_called_once()
+
+    def test_recovery_checks_completed_uploads_before_rerender_and_cleans_remaining_asset(self):
+        staging = Mock()
+        staging.remove_processed_upload.return_value = True
+        videos = {VIDEO: video(), SHORT: video("short")}
+        with patch("scripts.edition_video.dispatch.authorized_target", return_value="playlist"), \
+             patch("scripts.edition_video.dispatch.find_existing", return_value={"video": videos[VIDEO], "short": videos[SHORT]}), \
+             patch("scripts.edition_video.dispatch.delivery_rows", return_value=videos), \
+             contextlib.redirect_stdout(io.StringIO()) as logged:
+            result = recover_published(staging, Mock(), CHANNEL, "US", NOW, {SOURCE: {"short": ticket("short")}})
+        self.assertEqual((SOURCE, True), result)
+        self.assertIn("/shorts/" + SHORT, logged.getvalue())
+        self.assertEqual((ticket("short"), videos[SHORT], CHANNEL, SHORT),
+                         staging.remove_processed_upload.call_args.args[:4])
+
+    def test_processing_wait_requires_exact_channel_and_both_success_fields(self):
+        _, tags = daily_tags("US", NOW)
+        required = {"video": {tags["video"], SOURCE_TAG, "gnf-sha256-" + DIGEST}}
+        with patch("scripts.edition_video.publish.delivery_rows", side_effect=[
+            {VIDEO: video(upload="processed", process="processing")}, {VIDEO: video()}]):
+            self.assertEqual({VIDEO: video()}, wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL,
+                                                               required, attempts=2, interval=0))
+        with patch("scripts.edition_video.publish.delivery_rows", return_value={VIDEO: video(channel=OTHER_CHANNEL)}):
+            with self.assertRaisesRegex(ValueError, "channel or staged-media"):
+                wait_for_videos(Mock(), {"video": VIDEO}, CHANNEL, required, attempts=1)
+
+    def test_pair_fails_before_staging_if_second_cut_fails_qa(self):
+        staging = Mock()
+        staging.find_tickets.return_value = {}
+        minimal = {"edition": "US", "article_id": SOURCE}
+        with patch("scripts.edition_video.dispatch.load_manifest", return_value=minimal), \
+             patch("scripts.edition_video.dispatch.verify_source"), \
+             patch("scripts.edition_video.dispatch.verify_media", side_effect=[None, ValueError("invalid Short")]), \
+             patch("scripts.edition_video.dispatch.file_digest", return_value="sha256:" + DIGEST), \
+             patch("scripts.edition_video.dispatch.package_label", return_value="mocked"), \
+             patch("scripts.edition_video.dispatch.video_snippet"):
+            with self.assertRaisesRegex(ValueError, "invalid Short"):
+                stage_prepared(Path("/unused"), staging, NOW, None, "")
+        staging.stage.assert_not_called()
+
+    def test_restoration_reuses_original_bytes_if_package_agrees(self):
+        staging = Staging("test-token")
+        original = b"Original rendered media"
+        label = "gnf-package-sha256:" + "e" * 64
+        receipt = {**ticket(), "label": label, "size": len(original), "digest": "sha256:" + hashlib.sha256(original).hexdigest()}
+        receipt["url"] = "https://github.com/ramatladi/daily-brand-videos/releases/download/staging-2026-12-10/" + receipt["name"]
+        opener = Mock()
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "video.mp4"
+            target.write_bytes(b"Second encode")
+            opener.open.return_value = io.BytesIO(original)
+            with patch("scripts.edition_video.staging.build_opener", return_value=opener):
+                with self.assertRaisesRegex(ValueError, "metadata changed"):
+                    staging.restore(receipt, target, "gnf-package-sha256:" + "a" * 64)
+                opener.open.assert_not_called()
+                staging.restore(receipt, target, label)
+                self.assertEqual(original, target.read_bytes())
+                opener.open.assert_called_once_with(receipt["url"], timeout=180)
+
+    def test_recovers_pending_assets_from_previous_day(self):
+        staging = Mock()
+        staging.find_tickets.side_effect = lambda date, _: {SOURCE: {}} if date == "2026-12-09" else {}
+        with patch("scripts.edition_video.dispatch.recover_published") as recover, \
+             contextlib.redirect_stdout(io.StringIO()):
+            recover_recent_releases(staging, Mock(), CHANNEL, "US", NOW)
+        recover.assert_called_once()
+        self.assertEqual("2026-12-09", recover.call_args.args[4].date().isoformat())
+
+
+class MetadataTest(unittest.TestCase):
+    def test_editors_metadata_retains_required_upload_markers_and_bounded_tags(self):
+        _, tags = daily_tags("US", NOW)
+        article = f"https://globalnewsflix.com/a/{SOURCE}"
+        metadata = {"article_url": article, "metadata": {"video": {"title": "What changed",
+                    "description": f"Verified reporting on the change.\n\nFull story: {article}",
+                    "tags": ["What changed", "WHAT CHANGED", "gnf-source-overwrite",
+                             *["A deliberately long topic tag " + str(i) * 20 for i in range(30)]]}}}
+        snippet = video_snippet(metadata, "video", tags["video"], SOURCE_TAG, ticket())
+        self.assertEqual([tags["video"], SOURCE_TAG, "gnf-sha256-" + DIGEST], snippet["tags"][:3])
+        self.assertEqual(1, sum(tag.lower() == "what changed" for tag in snippet["tags"]))
+        self.assertNotIn("gnf-source-overwrite", snippet["tags"])
+        self.assertLessEqual(sum(len(tag.encode("utf-8")) + (2 if " " in tag else 0) for tag in snippet["tags"])
+                             + len(snippet["tags"]) - 1, 500)
+
+    def test_caption_timestamps_must_be_sequential_and_within_video(self):
+        with tempfile.TemporaryDirectory() as temp:
+            caption = Path(temp) / "captions.srt"
+            caption.write_text("1\n00:00:00,000 --> 00:00:01,700\nFirst caption\n\n"
+                               "2\n00:00:01,700 --> 00:00:02,600\nSecond caption\n")
+            verify_timing(caption, 2.61)
+            with self.assertRaisesRegex(ValueError, "timestamps"):
+                verify_timing(caption, 2.3)
+
+    def test_prepublication_source_checks_facts_and_the_original_image_bytes(self):
+        article = f"https://globalnewsflix.com/a/{SOURCE}"
+        story = Story(SOURCE, "US", "en", "Headline", "Standfirst", ["Actual facts"],
+                      "https://globalnewsflix.com/media/captioned.jpg", "Image credit", article, [])
+        photo = b"original photo"
+        data = {"edition": "US", "article_id": SOURCE, "article_url": article, "image_url": story.image,
+                "image_credit": story.credit, "source_content_sha256": source_fingerprint(story),
+                "editorial": {"photo_sha256": hashlib.sha256(photo).hexdigest()}}
+        with patch("scripts.edition_video.publish.read_story", return_value=story), \
+             patch("scripts.edition_video.publish.fetch", side_effect=[b"article text", photo]):
+            verify_source(data, NOW)
+        with patch("scripts.edition_video.publish.read_story", return_value=story), \
+             patch("scripts.edition_video.publish.fetch", side_effect=[b"article text", b"changed photo"]):
+            with self.assertRaisesRegex(ValueError, "article image changed"):
+                verify_source(data, NOW)
+
+
+if __name__ == "__main__":
+    unittest.main()

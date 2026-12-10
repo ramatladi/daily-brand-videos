@@ -1,0 +1,319 @@
+"""Plan journal episodes using the published article and its original picture."""
+
+import argparse
+import hashlib
+import io
+import json
+import re
+from dataclasses import dataclass
+from datetime import date
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from xml.etree import ElementTree
+
+from PIL import Image
+
+
+class JournalImageUnavailable(ValueError):
+    """The article cannot currently supply an exact, publishable thumbnail."""
+
+
+@dataclass(frozen=True)
+class JournalSite:
+    title: str
+    origin: str
+    listing: str
+    topic: str
+    feed: str | None = None
+
+    def article_url(self, value):
+        url = urlsplit(urljoin(self.origin, value))
+        root = self.listing.rstrip("/")
+        if url.scheme == "https" and url.netloc == urlsplit(self.origin).netloc and re.fullmatch(
+            re.escape(root) + r"/[a-z\d]+(?:-[a-z\d]+)*/?", url.path
+        ):
+            path = url.path.rstrip("/") + ("/" if self.listing.endswith("/") else "")
+            return self.origin + path
+        return None
+
+
+SITES = {
+    "mutualchapter": JournalSite("MutualChapter", "https://mutualchapter.com", "/dating-tips/", "dating advice", "/dating-tips/feed.xml"),
+    "glaciermodels": JournalSite("Glacier Models", "https://glaciermodels.com", "/journal", "modeling advice"),
+}
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+EXCLUDED = {"aside", "footer", "nav"}
+LAYOUT_CLASSES = {"tip-cta", "tip-byline", "tip-lede", "tip-related", "related", "caption"}
+COVER_CLASSES = {"article-image", "article-cover", "article-hero", "journal-hero", "journal-cover", "page-hero", "tip-cover", "tip-hero"}
+SHARED_ART = re.compile(r"(?:^|[/._-])(?:og-image|default|placeholder|favicon|social-card|logo|wordmark)(?:$|[/._-])", re.I)
+PRIVATE_ART = {"admin", "api", "app", "applicant", "applicants", "applications", "booking", "dashboard", "member", "members", "profile", "profiles", "storage-private"}
+IMAGE_HOSTS = {"images.unsplash.com"}
+IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
+def clean(value):
+    return " ".join(value.split())
+
+
+def image_url(value, site, *, allow_proxy=True):
+    if not isinstance(value, str) or not value:
+        return None
+    url = urlsplit(urljoin(site.origin, value))
+    path = unquote(url.path)
+    if (
+        url.scheme != "https"
+        or url.netloc not in {urlsplit(site.origin).netloc, *IMAGE_HOSTS}
+        or SHARED_ART.search(path)
+        or PRIVATE_ART.intersection(path.lower().split("/"))
+        or path.lower().endswith(".svg")
+        or not path.strip("/")
+    ):
+        return None
+    if path == "/_next/image" and url.netloc == urlsplit(site.origin).netloc:
+        embedded = parse_qs(url.query).get("url", [])
+        return image_url(embedded[0], site, allow_proxy=False) if allow_proxy and len(embedded) == 1 else None
+    return url._replace(fragment="").geturl()
+
+
+def fetch_public(url, *, media=False):
+    allowed = {urlsplit(site.origin).netloc for site in SITES.values()}
+    if media:
+        allowed |= IMAGE_HOSTS
+
+    def accept(value):
+        parsed = urlsplit(value)
+        path = unquote(parsed.path)
+        return (
+            parsed.scheme == "https" and parsed.netloc in allowed
+            and not (media and PRIVATE_ART.intersection(path.lower().split("/")))
+        )
+
+    class SiteRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not accept(newurl) or urlsplit(req.full_url).netloc != urlsplit(newurl).netloc:
+                raise ValueError("Journal resource redirected away from its published host")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    if not accept(url):
+        raise ValueError("Journal resource requires an approved public host")
+    limit = 12_000_000 if media else 4_000_000
+    request = Request(url, headers={"User-Agent": "BrandVideos/1.0"})
+    with build_opener(SiteRedirect()).open(request, timeout=25) as response:
+        if media and not response.headers.get_content_type().startswith("image/"):
+            raise JournalImageUnavailable("The article's image URL returned a non-image response")
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Journal response exceeded the download limit")
+    return data
+
+
+class JournalPage(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.meta = {}
+        self.links = []
+        self.canonical = ""
+        self.published = ""
+        self.title = ""
+        self.sections = {}
+        self.image_candidates = []
+        self.section = ""
+        self.capture = None
+        self.buffer = []
+
+    def handle_starttag(self, tag, attrs):
+        props = dict(attrs)
+        classes = set((props.get("class") or "").split())
+        if tag not in VOID:
+            self.stack.append((tag, classes))
+        in_article = any(name == "article" for name, _ in self.stack)
+        in_layout = any(name in EXCLUDED or bits & LAYOUT_CLASSES for name, bits in self.stack)
+        if tag == "meta":
+            self.meta[props.get("property") or props.get("name")] = props.get("content") or ""
+        elif tag == "link" and props.get("rel") == "canonical":
+            self.canonical = props.get("href") or ""
+        elif tag == "a" and props.get("href"):
+            self.links.append(props["href"])
+        elif tag == "time" and not self.published:
+            self.published = props.get("datetime") or ""
+        elif tag == "img" and not in_layout:
+            in_hero = any(bits & COVER_CLASSES for _, bits in self.stack) or bool(classes & COVER_CLASSES)
+            if in_article or in_hero:
+                for value in (props.get("src"), props.get("data-src")):
+                    if value:
+                        self.image_candidates.append((value, props.get("alt") or "", in_hero))
+        elif (tag == "h1" and not self.title) or (in_article and not in_layout and tag in {"h2", "p", "li"}):
+            self.capture = tag
+            self.buffer = []
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+        if self.capture == tag:
+            value = clean("".join(self.buffer))
+            if tag == "h1":
+                self.title = value
+            elif tag == "h2":
+                self.section = value
+            elif self.section and value:
+                self.sections.setdefault(self.section, []).append(value)
+            self.capture = None
+            self.buffer = []
+
+    def handle_data(self, data):
+        if self.capture:
+            self.buffer.append(data)
+
+
+def parse_page(data):
+    page = JournalPage()
+    page.feed(data.decode("utf-8"))
+    page.close()
+    return page
+
+
+def read_journal(site, url, page, day):
+    canonical = site.article_url(url)
+    if not canonical or site.article_url(page.canonical) != canonical or not page.title or not page.sections:
+        raise ValueError("Journal page did not identify a complete canonical article")
+    published = date.fromisoformat((page.meta.get("article:published_time") or page.published)[:10])
+    if published > day:
+        raise ValueError("Journal page is dated after the edition date")
+    social_image = image_url(page.meta.get("og:image"), site)
+    candidates = {}
+    for reference, alt, is_cover in page.image_candidates:
+        hosted = image_url(reference, site)
+        if hosted and (is_cover or hosted == social_image):
+            candidates.setdefault(hosted, alt)
+    if social_image in candidates:
+        photo = social_image
+    elif len(candidates) == 1 and not social_image:
+        photo = next(iter(candidates))
+    else:
+        raise JournalImageUnavailable(f"No unambiguous article-specific image on {canonical}")
+    synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
+    if not synopsis:
+        raise ValueError("Journal page has no published article synopsis")
+    return {
+        "url": canonical,
+        "title": page.title,
+        "image": photo,
+        "image_alt": candidates[photo],
+        "credit": f"Image as published by {site.title}",
+        "published": published.isoformat(),
+        "synopsis": synopsis,
+        "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
+    }
+
+
+def verified_image(url, reader):
+    try:
+        data = reader(url, media=True)
+        with Image.open(io.BytesIO(data)) as photo:
+            details = {
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "width": photo.width,
+                "height": photo.height,
+                "format": IMAGE_FORMATS[photo.format],
+            }
+            photo.verify()
+    except (OSError, KeyError, Image.DecompressionBombError) as error:
+        raise JournalImageUnavailable(f"Published image could not be verified: {url}") from error
+    return data, details
+
+
+def discover(site, reader):
+    listing = parse_page(reader(site.origin + site.listing))
+    feed_links = []
+    if site.feed:
+        try:
+            feed = ElementTree.fromstring(reader(site.origin + site.feed))
+            feed_links = [entry.text or "" for entry in feed.findall(".//item/link")]
+        except (OSError, ElementTree.ParseError):
+            pass
+    return list(dict.fromkeys(url for link in feed_links + listing.links if (url := site.article_url(link))))
+
+
+def episode_plan(brand, source, page):
+    from .journals_editorial import episode_cuts
+
+    video, short = episode_cuts(brand, source, page.sections)
+    return {
+        "brand": brand,
+        "source": source,
+        "video": video,
+        "short": short,
+        "qa": {"public_article_only": True, "canonical_verified": True, "exact_article_image": True, "no_member_images": True},
+    }
+
+
+def select_journal(brand, day, *, article_url=None, used_urls=(), reader=fetch_public):
+    """Select an unused published story; hold the pair if article art is absent."""
+    site = SITES[brand]
+    day = date.fromisoformat(day) if isinstance(day, str) else day
+    seen = {site.article_url(url) for url in used_urls}
+    urls = [site.article_url(article_url)] if article_url else discover(site, reader)
+    if article_url and not urls[0]:
+        raise ValueError("Use a public journal article URL on the selected brand's website")
+    image_error = None
+    for url in [url for url in urls if url not in seen][:12]:
+        try:
+            page = parse_page(reader(url))
+            source = read_journal(site, url, page, day)
+            _, source["image_details"] = verified_image(source["image"], reader)
+            return episode_plan(brand, source, page)
+        except JournalImageUnavailable as error:
+            image_error = image_error or error
+        except (OSError, ValueError):
+            if article_url:
+                raise
+    if image_error:
+        raise image_error
+    raise ValueError(f"No eligible unpublished journal article for {site.title}")
+
+
+def capture_journal(plan, output, *, reader=fetch_public):
+    """Stage the original image bytes after rechecking article and image provenance."""
+    site = SITES[plan["brand"]]
+    expected = plan["source"]
+    current = read_journal(site, expected["url"], parse_page(reader(expected["url"])), date.fromisoformat(expected["published"]))
+    if current["image"] != expected["image"] or current["article_sha256"] != expected["article_sha256"]:
+        raise JournalImageUnavailable("Published article or thumbnail changed after episode planning")
+    data, details = verified_image(current["image"], reader)
+    if details != expected["image_details"]:
+        raise JournalImageUnavailable("Published thumbnail bytes changed after episode planning")
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"journal-original.{details['format']}"
+    path.write_bytes(data)
+    return {"image": str(path), "sha256": details["sha256"], "source_url": current["image"], "verified": True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("brand", choices=SITES)
+    parser.add_argument("day", type=date.fromisoformat)
+    parser.add_argument("--article-url")
+    parser.add_argument("--output", type=Path)
+    arguments = parser.parse_args()
+    try:
+        plan = select_journal(arguments.brand, arguments.day, article_url=arguments.article_url)
+        if arguments.output:
+            plan["capture"] = capture_journal(plan, arguments.output)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
+    print(json.dumps(plan, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
