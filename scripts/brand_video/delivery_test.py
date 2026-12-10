@@ -1,4 +1,5 @@
 import hashlib
+import os
 import sys
 import tempfile
 import unittest
@@ -178,7 +179,8 @@ class DeliveryTest(unittest.TestCase):
                 events = []
                 api, staging = mock_youtube(events), mock_staging(events)
                 modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
-                with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                      patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "true"})):
                     links = deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
                     self.assertEqual(links, recover_brand(staging, api, brand, CHANNEL, NOW))
                 self.assertEqual(f"https://www.youtube.com/watch?v={IDS['video']}", links["video"])
@@ -189,6 +191,23 @@ class DeliveryTest(unittest.TestCase):
                 self.assertLess(actions.index("read"), actions.index("thumbnail"))
                 self.assertLess(actions.index("thumbnail"), actions.index("publish"))
                 self.assertLess(actions.index("publish"), actions.index("cleanup"))
+
+    def test_default_publishing_does_not_need_custom_thumbnail_permission(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events = []
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                  patch.dict(os.environ)):
+                os.environ.pop("YT_UPLOAD_THUMBNAILS", None)
+                links = deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+            api.thumbnails().set.assert_not_called()
+            self.assertEqual({"video": f"https://www.youtube.com/watch?v={IDS['video']}",
+                              "short": f"https://www.youtube.com/shorts/{IDS['short']}"}, links)
+            self.assertEqual(2, api.videos().update.call_count)
+            self.assertEqual({}, staging.assets)
 
     def test_handles_cannot_use_another_credentials_or_public_id(self):
         for bad in [mock_youtube([], owner=OTHER), mock_youtube([], own_handle=OTHER)]:
@@ -213,7 +232,8 @@ class DeliveryTest(unittest.TestCase):
             plan, captures, proof = fixture(folder, "contifield")
             api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
             modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
-            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+            with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                  patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "true"})):
                 with self.assertRaisesRegex(ValueError, "did not acknowledge"):
                     deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
             self.assertEqual(2, staging.stage.call_count)
@@ -251,7 +271,8 @@ class DeliveryTest(unittest.TestCase):
 
             modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=upload_file)}
             originals = [(folder / kind / "thumbnail.jpg").read_bytes() for kind in IDS]
-            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+            with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                  patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "true"})):
                 with self.assertRaisesRegex(ValueError, "thumbnail"):
                     deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
                 for kind in IDS:
@@ -271,7 +292,8 @@ class DeliveryTest(unittest.TestCase):
             events = []
             api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
             modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
-            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+            with (patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"),
+                  patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "true"})):
                 with self.assertRaisesRegex(ValueError, "thumbnail"):
                     deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
                 checkpoint_key = DAY, presentation_name("contifield")

@@ -1,15 +1,18 @@
 import contextlib
 import hashlib
 import io
+import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
 
 from .dispatch import confirmed_existing_pair, recover_published, recover_recent_releases, stage_prepared
 from .editorial import source_fingerprint
-from .publish import daily_tags, video_snippet, verify_source, verify_timing, wait_for_videos
+from .publish import daily_tags, finish_uploads, video_snippet, verify_source, verify_timing, wait_for_videos
 from .source import Story
 from .staging import Staging, edition_asset_name
 
@@ -206,6 +209,43 @@ class StagingDeliveryTest(unittest.TestCase):
                               legacy={SOURCE: {"video": ticket(), "short": wrong}})
         staging.remove_processed_upload.assert_called_once()
         self.assertEqual(ticket()["name"], staging.remove_processed_upload.call_args.args[0]["name"])
+
+
+class FinishUploadsTest(unittest.TestCase):
+    def setUp(self):
+        self.api = Mock()
+        self.folder = Path("/unused")
+        self.ids = {"video": VIDEO, "short": SHORT}
+        self.videos = {video_id: video(kind, privacy="private") for kind, video_id in self.ids.items()}
+        self.manifest = {"edition": "US", "article_id": SOURCE}
+        self.media_upload = Mock()
+        self.modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=self.media_upload)}
+
+    def test_default_keeps_opted_in_captions_and_publishes_without_custom_thumbnails(self):
+        self.api.videos().update.return_value.execute.return_value = {"status": {"privacyStatus": "public"}}
+        with patch.dict(os.environ, {"YT_UPLOAD_CAPTIONS": "true"}, clear=True), \
+             patch.dict(sys.modules, self.modules), \
+             patch("scripts.edition_video.publish.verify_source") as source, \
+             patch("scripts.edition_video.publish.verify_captions") as captions:
+            finish_uploads(self.api, self.folder, self.ids, self.videos, self.manifest)
+        self.api.thumbnails.assert_not_called()
+        self.media_upload.assert_not_called()
+        self.assertEqual([call(self.api, video_id, self.folder / kind / "captions.srt", self.media_upload)
+                          for kind, video_id in self.ids.items()], captions.call_args_list)
+        source.assert_called_once()
+        self.assertEqual([VIDEO, SHORT], [c.kwargs["body"]["id"] for c in self.api.videos().update.call_args_list])
+
+    def test_enabled_thumbnail_still_requires_youtube_acknowledgment_to_publish(self):
+        self.api.thumbnails().set.return_value.execute.return_value = {"items": []}
+        with patch.dict(os.environ, {"YT_UPLOAD_THUMBNAILS": "1"}, clear=True), \
+             patch.dict(sys.modules, self.modules), \
+             patch("scripts.edition_video.publish.verify_source") as source:
+            with self.assertRaisesRegex(ValueError, "did not acknowledge the video thumbnail"):
+                finish_uploads(self.api, self.folder, self.ids, self.videos, self.manifest)
+        self.api.thumbnails().set.assert_called_once_with(videoId=VIDEO, media_body=self.media_upload.return_value)
+        self.media_upload.assert_called_once_with(str(self.folder / "video" / "thumbnail.jpg"), mimetype="image/jpeg")
+        self.api.videos.assert_not_called()
+        source.assert_not_called()
 
 
 class MetadataTest(unittest.TestCase):

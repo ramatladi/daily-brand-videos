@@ -12,7 +12,7 @@ from scripts.edition_video.dispatch import publication_links
 from scripts.edition_video.presentation import PRESENTATION_LIMIT, verify_receipts
 from scripts.edition_video.publish import (
     CHANNEL_ID, FORMATS, TIMEZONE, VIDEO_ID, delivery_match, delivery_rows, find_existing,
-    processed, verify_media, video_snippet, wait_for_videos,
+    processed, upload_custom_thumbnails, verify_media, video_snippet, wait_for_videos,
 )
 from scripts.edition_video.staging import digest_tag, file_digest
 
@@ -380,12 +380,13 @@ def send_presentation(staging, api, folder, presentation, checkpoint, tags, tick
         raise ValueError("YouTube did not identify two separate daily brand uploads")
     expected = {kind: set(snippets[kind]["tags"][:4]) for kind in FORMATS}
     confirmed = wait_for_videos(api, ids, channel_id, expected)
-    for kind, video_id in ids.items():
-        if confirmed[video_id]["status"]["privacyStatus"] != "public":
-            thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
-            result = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
-            if not result.get("items"):
-                raise ValueError(f"YouTube did not acknowledge the original {brand} {kind} thumbnail")
+    if upload_custom_thumbnails():
+        for kind, video_id in ids.items():
+            if confirmed[video_id]["status"]["privacyStatus"] != "public":
+                thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
+                result = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
+                if not result.get("items"):
+                    raise ValueError(f"YouTube did not acknowledge the original {brand} {kind} thumbnail")
     for video_id in ids.values():
         status = confirmed[video_id]["status"]
         if status["privacyStatus"] != "public":

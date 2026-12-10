@@ -256,6 +256,10 @@ def verify_source(data, now):
         raise ValueError("The original article image changed after the video was rendered")
 
 
+def upload_custom_thumbnails():
+    return os.environ.get("YT_UPLOAD_THUMBNAILS", "").lower() in {"1", "true"}
+
+
 def upload_native_captions():
     return os.environ.get("YT_UPLOAD_CAPTIONS", "").lower() in {"1", "true"}
 
@@ -266,13 +270,14 @@ def finish_uploads(api, folder, ids, videos, edition_data):
     for kind, video_id in ids.items():
         if videos[video_id]["status"]["privacyStatus"] == "public":
             continue
-        thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
-        applied = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
-        if not applied.get("items"):
-            raise ValueError(f"YouTube did not acknowledge the {kind} thumbnail")
+        if upload_custom_thumbnails():
+            thumbnail = MediaFileUpload(str(folder / kind / "thumbnail.jpg"), mimetype="image/jpeg")
+            applied = api.thumbnails().set(videoId=video_id, media_body=thumbnail).execute(num_retries=3)
+            if not applied.get("items"):
+                raise ValueError(f"YouTube did not acknowledge the {kind} thumbnail")
+            print(f"YouTube confirmed the {kind} thumbnail: {video_id}")
         if upload_native_captions():
             verify_captions(api, video_id, folder / kind / "captions.srt", MediaFileUpload)
-        print(f"YouTube confirmed the {kind} thumbnail: {video_id}")
     verify_source(edition_data, datetime.now(TIMEZONE))
     for kind, video_id in ids.items():
         status = videos[video_id]["status"]

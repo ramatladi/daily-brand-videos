@@ -117,6 +117,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_UPLOAD_CAPTIONS: ${{ vars.YT_UPLOAD_CAPTIONS }}
+          YT_UPLOAD_THUMBNAILS: ${{ vars.YT_UPLOAD_THUMBNAILS }}
         run: |
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
