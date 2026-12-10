@@ -2,8 +2,6 @@ name: Global Newsflix edition videos
 
 on:
   schedule:
-    # 07:23 SAST, with two recovery windows for an incomplete edition pair.
-    - cron: '23 5,11,17 * * *'
     # Extra evening windows so newly authorized channels publish the same day.
     - cron: '23 18,19,20 * * *'
   workflow_dispatch:
