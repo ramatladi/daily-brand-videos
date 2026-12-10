@@ -140,8 +140,8 @@ def capture(country, kind, folder):
         page.keyboard.press("Escape")
         earlier = page.get_by_text(re.compile(r"^(Earlier|Older stories|Plus tôt|Articles plus anciens)$")).first
         if earlier.count() and earlier.is_visible():
-            earlier.scroll_into_view_if_needed()
-            page.mouse.wheel(0, 120)
+            earlier.evaluate("element => element.scrollIntoView({block: 'start'})")
+            page.mouse.wheel(0, -90)
             page.wait_for_load_state("networkidle")
             page.wait_for_timeout(1500)
         shot("earlier")
@@ -152,7 +152,8 @@ def capture(country, kind, folder):
         shot("country")
         letter = page.get_by_role("heading", name=re.compile(r"^(Your week in news|Votre semaine en actualités)")).first
         if letter.count() and letter.is_visible():
-            letter.scroll_into_view_if_needed()
+            letter.evaluate("element => element.scrollIntoView({block: 'start'})")
+            page.mouse.wheel(0, -90)
             page.wait_for_timeout(1200)
         shot("newsletter")
         page.evaluate("window.scrollTo(0, 0)")
@@ -242,8 +243,15 @@ def caption_layer(kind, country, text):
     tf = face(SANS_BOLD, 18 if kind == "video" else 22)
     margin = 40
     text_w = width - margin * 2 - (90 if kind == "video" else 140)
-    cf = face(SANS_BOLD, 34 if kind == "video" else 40)
-    rows = wrap(draw, text, cf, text_w)[:3 if kind == "video" else 6]
+    size = 34 if kind == "video" else 40
+    limit = 3 if kind == "video" else 6
+    cf = face(SANS_BOLD, size)
+    while len(wrap(draw, text, cf, text_w)) > limit and size > 24:
+        size -= 2
+        cf = face(SANS_BOLD, size)
+    rows = wrap(draw, text, cf, text_w)
+    if len(rows) > limit:
+        raise ValueError(f"Caption does not fit: {text}")
     line_h = int(cf.size * 1.25)
     bottom = height - (36 if kind == "video" else 330)
     y = bottom - line_h * len(rows)
