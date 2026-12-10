@@ -11,7 +11,7 @@ from .dispatch import recover_published, recover_recent_releases, stage_prepared
 from .editorial import source_fingerprint
 from .publish import daily_tags, video_snippet, verify_source, verify_timing, wait_for_videos
 from .source import Story
-from .staging import Staging
+from .staging import Staging, edition_asset_name
 
 
 CHANNEL = "UC" + "A" * 22
@@ -131,12 +131,64 @@ class StagingDeliveryTest(unittest.TestCase):
 
     def test_recovers_pending_assets_from_previous_day(self):
         staging = Mock()
-        staging.find_tickets.side_effect = lambda date, _: {SOURCE: {}} if date == "2026-12-09" else {}
+        staging.find_tickets.side_effect = lambda date, _, publishing=False: (
+            {SOURCE: {}} if date == "2026-12-09" and publishing else {}
+        )
         with patch("scripts.edition_video.dispatch.recover_published") as recover, \
              contextlib.redirect_stdout(io.StringIO()):
             recover_recent_releases(staging, Mock(), CHANNEL, "US", NOW)
         recover.assert_called_once()
         self.assertEqual("2026-12-09", recover.call_args.args[4].date().isoformat())
+
+    def test_preview_receipts_do_not_pin_or_replace_the_live_pair(self):
+        staging = Mock()
+        staging.find_tickets.side_effect = lambda _day, _edition, publishing=False: (
+            {} if publishing else {"b" * 16: {"video": ticket()}}
+        )
+        staging.stage.side_effect = lambda day, name, _path, _label: {
+            "name": name, "day": day, "digest": "sha256:" + DIGEST
+        }
+        manifest = {"edition": "US", "article_id": SOURCE}
+        with patch("scripts.edition_video.dispatch.load_manifest", return_value=manifest), \
+             patch("scripts.edition_video.dispatch.recover_published", return_value=(None, False)), \
+             patch("scripts.edition_video.dispatch.verify_source"), \
+             patch("scripts.edition_video.dispatch.verify_media"), \
+             patch("scripts.edition_video.dispatch.file_digest", return_value="sha256:" + DIGEST), \
+             patch("scripts.edition_video.dispatch.package_label", return_value="mocked"), \
+             patch("scripts.edition_video.dispatch.video_snippet"), \
+             patch("scripts.edition_video.dispatch.publish", return_value={"video": VIDEO, "short": SHORT}), \
+             patch("scripts.edition_video.dispatch.delivery_rows", return_value={VIDEO: video(), SHORT: video("short")}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            staging.remove_processed_upload.return_value = True
+            stage_prepared(Path("/unused"), staging, NOW, Mock(), CHANNEL)
+        staging.restore.assert_not_called()
+        self.assertEqual([f"globalnewsflix-us-{SOURCE}-publish-{kind}.mp4" for kind in ("video", "short")],
+                         [call.args[1] for call in staging.stage.call_args_list])
+        self.assertEqual([call.args[1] for call in staging.stage.call_args_list],
+                         [call.args[0]["name"] for call in staging.remove_processed_upload.call_args_list])
+
+    def test_namespace_discovery_preserves_each_version(self):
+        staging = Staging("test-token")
+        preview = {**ticket(), "id": 1, "state": "uploaded", "size": 14,
+                   "browser_download_url": "https://example.com/preview"}
+        live = {**preview, "id": 2, "name": edition_asset_name("US", SOURCE, "video", publishing=True)}
+        with patch.object(staging, "lookup_release", return_value={"assets": [preview, live]}):
+            self.assertEqual(1, staging.find_tickets("2026-12-10", "US")[SOURCE]["video"]["id"])
+            self.assertEqual(2, staging.find_tickets("2026-12-10", "US", publishing=True)[SOURCE]["video"]["id"])
+
+    def test_historical_legacy_asset_requires_exact_published_hash(self):
+        staging = Mock()
+        staging.remove_processed_upload.return_value = True
+        videos = {VIDEO: video(), SHORT: video("short")}
+        wrong = {**ticket("short"), "digest": "sha256:" + "a" * 64}
+        with patch("scripts.edition_video.dispatch.authorized_target", return_value="playlist"), \
+             patch("scripts.edition_video.dispatch.find_existing", return_value={"video": videos[VIDEO], "short": videos[SHORT]}), \
+             patch("scripts.edition_video.dispatch.delivery_rows", return_value=videos), \
+             contextlib.redirect_stdout(io.StringIO()):
+            recover_published(staging, Mock(), CHANNEL, "US", NOW, {},
+                              legacy={SOURCE: {"video": ticket(), "short": wrong}})
+        staging.remove_processed_upload.assert_called_once()
+        self.assertEqual(ticket()["name"], staging.remove_processed_upload.call_args.args[0]["name"])
 
 
 class MetadataTest(unittest.TestCase):
