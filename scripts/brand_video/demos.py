@@ -358,11 +358,16 @@ def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executa
                     raise DemoError(f"The public demo page did not load successfully ({response.status if response else 'no response'})")
                 if urlsplit(page.url).hostname != urlsplit(url).hostname:
                     raise DemoError("The public demo redirected to an unexpected site")
-                if brand == "contifield":
-                    try:
-                        page.get_by_role("button", name="Reject analytics", exact=True).click(timeout=1800)
-                    except PlaywrightTimeout:
-                        pass
+                # Privacy banners can appear late and cover the demo; dismiss them whenever they show.
+                consent = page.get_by_role("button", name=re.compile(r"^(Reject analytics|Reject all|Decline|Decline all)$"))
+                try:
+                    page.add_locator_handler(consent.first, lambda button: button.click(timeout=3000))
+                except AttributeError:
+                    pass
+                try:
+                    consent.first.click(timeout=4000)
+                except PlaywrightTimeout:
+                    pass
                 observed = run_offering(page, proof, trusted)
                 if urlsplit(page.url).hostname != urlsplit(url).hostname:
                     raise DemoError("The result appeared on a different site from the demo")
