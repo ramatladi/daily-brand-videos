@@ -80,19 +80,26 @@ def dismiss_consent(page):
 
 
 def dismiss_location(page):
-    prompt = page.get_by_text(re.compile(r"Is this your location|Est-ce votre emplacement|Ist das Ihr Standort")).first
-    if prompt.count() and prompt.is_visible():
-        close = page.get_by_role("button", name="Close")
-        for index in range(close.count()):
-            button = close.nth(index)
+    prompt = page.get_by_text(re.compile(r"Is this your location|Est-ce votre emplacement|Ist das Ihr Standort|votre emplacement", re.I)).first
+    if not (prompt.count() and prompt.is_visible()):
+        return
+    closers = page.locator("button").filter(has_text=re.compile(r"^\s*[\u2715\u00d7xX]\s*$"))
+    named = page.get_by_role("button", name=re.compile(r"^(Close|Fermer|Schlie\u00dfen|Dismiss)$", re.I))
+    for group in (closers, named):
+        for index in range(group.count()):
+            button = group.nth(index)
             if button.is_visible():
                 try:
                     button.click(timeout=2000)
                     page.wait_for_timeout(400)
                 except Exception:
                     pass
-        if prompt.is_visible():
-            raise ValueError("The location prompt is still covering the page")
+            if not prompt.is_visible():
+                return
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    if prompt.is_visible():
+        raise ValueError("The location prompt is still covering the page")
 
 
 def capture(country, kind, folder):
