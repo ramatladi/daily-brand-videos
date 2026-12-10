@@ -1,0 +1,48 @@
+name: Polish launch uploads
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply the changes (off = report only)
+        default: false
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  polish:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        target: [edition-WW, edition-US, edition-GB, edition-CA, edition-ZA, edition-AU, edition-NZ, edition-IE,
+                 edition-DE, edition-AT, edition-CH, edition-NL, edition-LU, edition-DK, edition-NO, edition-IS,
+                 edition-IL, edition-AE, edition-HK, edition-SG, edition-MC,
+                 brand-contifield, brand-glaciermodels, brand-mutualchapter, brand-nunagaming, brand-frontier36,
+                 brand-tenthcommerce]
+    environment: ${{ format('youtube-{0}', matrix.target) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet google-api-python-client google-auth==2.62.0
+      - name: Polish this channel's launch uploads
+        env:
+          TARGET: ${{ matrix.target }}
+          APPLY: ${{ inputs.apply }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          options=()
+          if [ "$APPLY" = true ]; then options+=(--apply); fi
+          python -m scripts.launch_polish.polish "${TARGET%%-*}" "${TARGET#*-}" "${options[@]}"
