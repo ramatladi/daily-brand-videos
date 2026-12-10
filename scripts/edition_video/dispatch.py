@@ -214,7 +214,8 @@ def main():
                     or any(not VIDEO_ID.fullmatch(video_id) for video_id in recover)):
         parser.error("--recover-existing requires --publish and two distinct YouTube video IDs")
     recovery_ids = dict(zip(FORMATS, recover)) if recover else {}
-    channel = os.environ.get("YT_CHANNEL_ID", "")
+    channel = os.environ.get("YT_CHANNEL_ID", "") or json.loads(
+        (Path(__file__).resolve().parent.parent / "channels.json").read_text())["editions"].get(args.edition, "")
     staging = Staging(os.environ.get("GH_TOKEN", ""))
     api = load_api() if args.publish else None
     now = datetime.now(TIMEZONE)

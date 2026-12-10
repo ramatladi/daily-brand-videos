@@ -4,6 +4,8 @@ on:
   schedule:
     # 07:23 SAST, with two recovery windows for an incomplete edition pair.
     - cron: '23 5,11,17 * * *'
+    # Extra evening windows so newly authorized channels publish the same day.
+    - cron: '23 18,19,20 * * *'
   workflow_dispatch:
     inputs:
       edition:
@@ -55,7 +57,7 @@ jobs:
           scheduled = os.environ['GITHUB_EVENT_NAME'] == 'schedule'
           publish = scheduled or os.environ.get('REQUEST_PUBLISH') == 'true'
           if scheduled:
-              editions = json.loads(os.environ.get('READY_EDITIONS') or '[]')
+              editions = sorted(EDITION_NAMES)
           else:
               editions = [os.environ['REQUESTED_EDITION']]
           if not isinstance(editions, list) or any(
@@ -119,6 +121,10 @@ jobs:
           YT_UPLOAD_CAPTIONS: ${{ vars.YT_UPLOAD_CAPTIONS }}
           YT_UPLOAD_THUMBNAILS: ${{ vars.YT_UPLOAD_THUMBNAILS }}
         run: |
+          if [ "$PUBLISH" = true ] && [ -z "$YT_REFRESH_TOKEN" ]; then
+            echo "::warning::No YouTube sign-in stored for this channel yet; skipping until YT_REFRESH_TOKEN is added to its environment."
+            exit 0
+          fi
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
           if [ -n "$ENGLISH_SCRIPT" ]; then

@@ -228,7 +228,8 @@ def main():
     now = datetime.now(TIMEZONE)
     day = now.date().isoformat()
     staging = Staging(os.environ.get("GH_TOKEN", ""))
-    channel = os.environ.get("YT_CHANNEL_ID", "")
+    channel = os.environ.get("YT_CHANNEL_ID", "") or json.loads(
+        (Path(__file__).resolve().parent.parent / "channels.json").read_text())["brands"].get(args.brand, "")
     api = load_api() if args.publish else None
     if api and (existing := recover_brand(staging, api, args.brand, channel, now)):
         print(json.dumps(existing, ensure_ascii=False))

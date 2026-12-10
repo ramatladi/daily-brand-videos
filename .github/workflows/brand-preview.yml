@@ -4,6 +4,8 @@ on:
   schedule:
     # Start after the edition jobs, with two recovery windows on the same day.
     - cron: '41 5,11,17 * * *'
+    # Extra evening windows so newly authorized channels publish the same day.
+    - cron: '41 18,19,20 * * *'
   workflow_dispatch:
     inputs:
       brand:
@@ -46,7 +48,7 @@ jobs:
 
           known = {'contifield', 'frontier36', 'nunagaming', 'tenthcommerce', 'mutualchapter', 'glaciermodels'}
           scheduled = os.environ['GITHUB_EVENT_NAME'] == 'schedule'
-          brands = json.loads(os.environ.get('READY_BRANDS') or '[]') if scheduled else [os.environ['REQUESTED_BRAND']]
+          brands = sorted(known) if scheduled else [os.environ['REQUESTED_BRAND']]
           if not isinstance(brands, list) or any(not isinstance(brand, str) or brand not in known for brand in brands) or len(set(brands)) != len(brands):
               raise SystemExit('Expected a JSON list of unique, supported brand names')
           publish = scheduled or os.environ.get('REQUEST_PUBLISH') == 'true'
@@ -118,6 +120,10 @@ jobs:
           YT_UPLOAD_CAPTIONS: ${{ vars.YT_UPLOAD_CAPTIONS }}
           YT_UPLOAD_THUMBNAILS: ${{ vars.YT_UPLOAD_THUMBNAILS }}
         run: |
+          if [ "$PUBLISH" = true ] && [ -z "$YT_REFRESH_TOKEN" ]; then
+            echo "::warning::No YouTube sign-in stored for this channel yet; skipping until YT_REFRESH_TOKEN is added to its environment."
+            exit 0
+          fi
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
           python -m scripts.brand_video.preview "$BRAND" --offering "$OFFERING" "${options[@]}"
