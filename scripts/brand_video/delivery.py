@@ -385,7 +385,9 @@ def send_presentation(staging, api, folder, presentation, checkpoint, tags, tick
     if len(set(ids.values())) != len(FORMATS):
         raise ValueError("YouTube did not identify two separate daily brand uploads")
     expected = {kind: set(snippets[kind]["tags"][:4]) for kind in FORMATS}
-    confirmed = wait_for_videos(api, ids, channel_id, expected)
+    expected_copy = {kind: {field: snippet[field] for field in ("title", "description")}
+                     for kind, snippet in snippets.items()}
+    confirmed = wait_for_videos(api, ids, channel_id, expected, expected_copy=expected_copy)
     if upload_custom_thumbnails():
         for kind, video_id in ids.items():
             if confirmed[video_id]["status"]["privacyStatus"] != "public":
