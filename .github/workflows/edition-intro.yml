@@ -1,0 +1,51 @@
+name: Edition introduction preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition with no eligible local article (LU, SG or MC)
+        type: choice
+        options: [LU, SG, MC]
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          python -m pip install --quiet playwright kokoro-onnx soundfile pillow
+          python -m playwright install --with-deps chromium
+          if ! command -v ffmpeg >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Render the introduction video and Short (no YouTube access)
+        env:
+          EDITION: ${{ inputs.edition }}
+        run: python -m scripts.edition_intro.render "$EDITION" "$RUNNER_TEMP/intro"
+      - name: Stage the files for review
+        env:
+          EDITION: ${{ inputs.edition }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          lower=$(echo "$EDITION" | tr 'A-Z' 'a-z')
+          cd "$RUNNER_TEMP/intro"
+          cp video.mp4 "edition-intro-$lower-video.mp4"; cp short.mp4 "edition-intro-$lower-short.mp4"; cp metadata.json "edition-intro-$lower-metadata.json"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "edition-intro-$lower-video.mp4" "edition-intro-$lower-short.mp4" "edition-intro-$lower-metadata.json"
