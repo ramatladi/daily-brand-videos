@@ -159,8 +159,15 @@ def qr_studio(page, proof, _day):
     from PIL import Image
     from playwright.sync_api import expect
 
-    field = page.get_by_role("textbox", name="Website address", exact=False)
-    expect(field).to_be_visible(timeout=180000)
+    link_mode = page.get_by_role("button", name="Link", exact=True)
+    field = page.get_by_placeholder("https://example.com", exact=True)
+    try:
+        expect(link_mode).to_be_visible(timeout=90_000)
+        if link_mode.get_attribute("aria-pressed") != "true":
+            link_mode.click()
+        expect(field).to_be_visible(timeout=30_000)
+    except AssertionError as error:
+        raise DemoError(f"The QR Studio link editor did not load at {urlsplit(page.url).path} ({page.title()})") from error
     preview = page.get_by_role("img", name="QR code preview", exact=True)
     expect(preview).to_be_visible()
     with proof.frame("tool", field):
