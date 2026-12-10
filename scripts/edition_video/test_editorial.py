@@ -1,10 +1,15 @@
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from dataclasses import replace
+from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from .editorial import Scene, facts_from, make_metadata, plan_story, source_fingerprint, verify_plan
-from .render import copy_for, video_chapters, write_captions
+from .render import copy_for, read_daily_review, select_issue, video_chapters, write_captions
 from .source import Story
 
 
@@ -27,6 +32,20 @@ STORY = Story(
     "https://globalnewsflix.com/a/a1b2c3d4e5f60708/bay-rail-expansion",
     ["https://example.org/council/vote"],
 )
+ISSUE_DATE = date(2026, 12, 10)
+ISSUE_TIME = datetime(2026, 12, 9, 22, 30, tzinfo=timezone.utc)
+
+
+def approved_script(story):
+    return {"version": 1, "date": ISSUE_DATE.isoformat(), "edition": story.country, "article_id": story.id,
+            "review_status": "approved", "source_content_sha256": source_fingerprint(story),
+            "title": HEADLINE, "synopsis": LEAD, "paragraphs": PARAGRAPHS}
+
+
+def write_review(root, record):
+    folder = root / ISSUE_DATE.isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{record['edition']}.json").write_text(json.dumps(record), encoding="utf-8")
 
 
 class EditorialTest(unittest.TestCase):
@@ -66,6 +85,72 @@ class EditorialTest(unittest.TestCase):
         changed = replace(STORY, paragraphs=STORY.paragraphs + ["The council corrected the date."])
         self.assertEqual(source_fingerprint(STORY), source_fingerprint(replace(STORY)))
         self.assertNotEqual(source_fingerprint(STORY), source_fingerprint(changed))
+
+    def test_manual_translation_needs_approval_and_an_exact_fingerprint(self):
+        localized = replace(STORY, country="DE", language="de")
+        review = approved_script(localized)
+        del review["review_status"]
+        with self.assertRaisesRegex(ValueError, "editorial approval"):
+            copy_for(localized, review)
+        review["review_status"] = "approved"
+        del review["source_content_sha256"]
+        with self.assertRaisesRegex(ValueError, "exact fingerprint"):
+            copy_for(localized, review)
+
+    def test_scheduled_translation_uses_the_johannesburg_issue_date(self):
+        localized = replace(STORY, country="DE", language="de")
+        record = approved_script(localized)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "reviewed-editions"
+            write_review(root, record)
+            with patch("scripts.edition_video.render.get_story_by_id", return_value=localized) as original, \
+                    patch("scripts.edition_video.render.iter_stories") as candidates:
+                self.assertEqual((localized, record), select_issue("DE", now=ISSUE_TIME, review_root=root))
+        original.assert_called_once_with("DE", localized.id, now=ISSUE_TIME)
+        candidates.assert_not_called()
+
+    def test_corrected_review_yields_to_current_english_reporting_in_the_same_edition(self):
+        localized = replace(STORY, country="DE", language="de")
+        next_english = replace(STORY, country="DE", id="e" * 16, language="en-GB")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "reviewed-editions"
+            write_review(root, approved_script(localized))
+            with patch("scripts.edition_video.render.get_story_by_id",
+                       return_value=replace(localized, synopsis="Corrected report.")), \
+                    patch("scripts.edition_video.render.iter_stories", return_value=iter([next_english])) as candidates, \
+                    redirect_stderr(io.StringIO()) as output:
+                self.assertEqual((next_english, None), select_issue("DE", now=ISSUE_TIME, review_root=root))
+        candidates.assert_called_once_with("DE", now=ISSUE_TIME, language="en")
+        self.assertIn("corrected source article", output.getvalue())
+
+    def test_resumed_article_cannot_be_replaced_by_a_new_daily_review(self):
+        pinned = replace(STORY, country="DE", language="de")
+        newer = replace(pinned, id="e" * 16)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "reviewed-editions"
+            write_review(root, approved_script(newer))
+            with patch("scripts.edition_video.render.get_story_by_id", return_value=pinned) as original, \
+                    patch("scripts.edition_video.render.iter_stories") as candidates:
+                with self.assertRaisesRegex(ValueError, f"needs an English script for article {pinned.id}"):
+                    select_issue("DE", article_id=pinned.id, now=ISSUE_TIME, review_root=root)
+        original.assert_called_once_with("DE", pinned.id, now=ISSUE_TIME)
+        candidates.assert_not_called()
+
+    def test_review_file_rejects_wrong_version_and_path_escape(self):
+        localized = replace(STORY, country="DE", language="de")
+        record = approved_script(localized)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "reviewed-editions"
+            write_review(root, {**record, "version": 2})
+            with self.assertRaisesRegex(ValueError, "version 1"):
+                read_daily_review("DE", ISSUE_DATE, root)
+            review_path = root / ISSUE_DATE.isoformat() / "DE.json"
+            review_path.unlink()
+            outside = Path(temp) / "outside.json"
+            outside.write_text(json.dumps(record), encoding="utf-8")
+            review_path.symlink_to(outside)
+            with self.assertRaisesRegex(ValueError, "inside reviewed-editions"):
+                read_daily_review("DE", ISSUE_DATE, root)
 
     def test_metadata_leads_with_the_topic_and_preserves_provenance(self):
         plans = plan_story(LEAD, PARAGRAPHS)

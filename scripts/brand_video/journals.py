@@ -58,6 +58,22 @@ def clean(value):
     return " ".join(value.split())
 
 
+def cover_attribution(props):
+    credit = clean(props.get("data-image-credit") or "")
+    source = (props.get("data-image-source") or "").strip()
+    license_url = (props.get("data-image-license") or "").strip()
+    if not any((credit, source, license_url)):
+        return None
+    if not credit or len(credit) > 160:
+        raise JournalImageUnavailable("The published picture needs a concise creator credit")
+    for link in (source, license_url):
+        url = urlsplit(link)
+        if (url.scheme != "https" or not url.hostname or url.username or url.password
+                or len(link) > 600 or any(character.isspace() for character in link)):
+            raise JournalImageUnavailable("The published picture needs public source and license links")
+    return {"credit": credit, "source": source, "license": license_url}
+
+
 def image_url(value, site, *, allow_proxy=True):
     if not isinstance(value, str) or not value:
         return None
@@ -129,9 +145,10 @@ class JournalPage(HTMLParser):
         props = dict(attrs)
         classes = set((props.get("class") or "").split())
         if tag not in VOID:
-            self.stack.append((tag, classes))
-        in_article = any(name == "article" for name, _ in self.stack)
-        in_layout = any(name in EXCLUDED or bits & LAYOUT_CLASSES for name, bits in self.stack)
+            attribution = cover_attribution(props) if tag == "figure" and classes & COVER_CLASSES else None
+            self.stack.append((tag, classes, attribution))
+        in_article = any(name == "article" for name, _, _ in self.stack)
+        in_layout = any(name in EXCLUDED or bits & LAYOUT_CLASSES for name, bits, _ in self.stack)
         if tag == "meta":
             self.meta[props.get("property") or props.get("name")] = props.get("content") or ""
         elif tag == "link" and props.get("rel") == "canonical":
@@ -141,11 +158,12 @@ class JournalPage(HTMLParser):
         elif tag == "time" and not self.published:
             self.published = props.get("datetime") or ""
         elif tag == "img" and not in_layout:
-            in_hero = any(bits & COVER_CLASSES for _, bits in self.stack) or bool(classes & COVER_CLASSES)
+            in_hero = any(bits & COVER_CLASSES for _, bits, _ in self.stack) or bool(classes & COVER_CLASSES)
             if in_article or in_hero:
+                attribution = next((credit for _, _, credit in reversed(self.stack) if credit), None)
                 for value in (props.get("src"), props.get("data-src")):
                     if value:
-                        self.image_candidates.append((value, props.get("alt") or "", in_hero))
+                        self.image_candidates.append((value, props.get("alt") or "", in_hero, attribution))
         elif (tag == "h1" and not self.title) or (in_article and not in_layout and tag in {"h2", "p", "li"}):
             self.capture = tag
             self.buffer = []
@@ -191,10 +209,10 @@ def read_journal(site, url, page, day):
         raise ValueError("Journal page is dated after the edition date")
     social_image = image_url(page.meta.get("og:image"), site)
     candidates = {}
-    for reference, alt, is_cover in page.image_candidates:
+    for reference, alt, is_cover, attribution in page.image_candidates:
         hosted = image_url(reference, site)
-        if hosted and (is_cover or hosted == social_image):
-            candidates.setdefault(hosted, alt)
+        if hosted and (is_cover or hosted == social_image) and (hosted not in candidates or attribution):
+            candidates[hosted] = (alt, attribution)
     if social_image in candidates:
         photo = social_image
     elif len(candidates) == 1 and not social_image:
@@ -204,12 +222,14 @@ def read_journal(site, url, page, day):
     synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
     if not synopsis:
         raise ValueError("Journal page has no published article synopsis")
+    alt, attribution = candidates[photo]
     return {
         "url": canonical,
         "title": page.title,
         "image": photo,
-        "image_alt": candidates[photo],
-        "credit": f"Image as published by {site.title}",
+        "image_alt": alt,
+        "image_attribution": attribution,
+        "credit": attribution["credit"] if attribution else f"Image as published by {site.title}",
         "published": published.isoformat(),
         "synopsis": synopsis,
         "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
@@ -248,6 +268,13 @@ def episode_plan(brand, source, page):
     from .journals_editorial import episode_cuts
 
     video, short = episode_cuts(brand, source, page.sections)
+    attribution = source["image_attribution"]
+    if attribution:
+        for cut in (video, short):
+            cut["description"] += (
+                f"\n\nPhoto: {attribution['credit']}\n"
+                f"Image source: {attribution['source']}\nLicense: {attribution['license']}"
+            )
     return {
         "brand": brand,
         "source": source,
@@ -287,7 +314,8 @@ def capture_journal(plan, output, *, reader=fetch_public):
     site = SITES[plan["brand"]]
     expected = plan["source"]
     current = read_journal(site, expected["url"], parse_page(reader(expected["url"])), date.fromisoformat(expected["published"]))
-    if current["image"] != expected["image"] or current["article_sha256"] != expected["article_sha256"]:
+    if (current["image"] != expected["image"] or current["article_sha256"] != expected["article_sha256"]
+            or current["image_attribution"] != expected.get("image_attribution")):
         raise JournalImageUnavailable("Published article or thumbnail changed after episode planning")
     data, details = verified_image(current["image"], reader)
     if details != expected["image_details"]:

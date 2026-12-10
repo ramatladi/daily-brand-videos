@@ -253,22 +253,35 @@ def read_story(html, article_id, edition, now_ms):
                  list(dict.fromkeys(article.sources)), reported, expires, article.section)
 
 
+def _download_story(url, article_id, edition, now_ms, download):
+    try:
+        return read_story(download(url).decode("utf-8"), article_id, edition, now_ms)
+    except HTTPError as error:
+        if error.code not in {404, 410}:
+            raise
+    return None
+
+
 def get_story_by_id(edition, article_id, download=fetch, now=None):
     if edition not in EDITION_NAMES or not isinstance(article_id, str) or not ARTICLE_ID.fullmatch(article_id):
         raise ValueError("A verified edition and article ID are required")
     now = now or datetime.now(timezone.utc)
-    return read_story(download(f"{SITE}/a/{article_id}").decode("utf-8"), article_id, edition, int(now.timestamp() * 1000))
+    return _download_story(f"{SITE}/a/{article_id}", article_id, edition, int(now.timestamp() * 1000), download)
+
+
+def base_language(value):
+    return value.split("-", 1)[0].casefold() if isinstance(value, str) else ""
 
 
 def substantial(story):
     """Prefer a source that can support the long cut and a fact-driven Short."""
     body = " ".join(dict.fromkeys(story.paragraphs))
-    if story.language.lower().split("-")[0] == "zh":
+    if base_language(story.language) == "zh":
         return len(re.findall(r"[\u3400-\u9fff]", body)) >= 95
     return len(re.findall(r"[^\W_]+", body)) >= 65
 
 
-def edition_feed(edition, download, now):
+def edition_feed(edition, download, now, *, language=None):
     """Use the publisher's public article list if the front page offers no eligible item."""
     try:
         rows = json.loads(download(f"{SITE}/api/articles.json?country={edition}"))
@@ -278,6 +291,8 @@ def edition_feed(edition, download, now):
         return
     for row in rows:
         if not isinstance(row, dict) or row.get("country") != edition or not image_identity(row.get("image")):
+            continue
+        if language and base_language(row.get("lang")) not in {"", language}:
             continue
         url = site_url(row.get("url"))
         match = ARTICLE.fullmatch(urlsplit(url).path) if url else None
@@ -291,7 +306,8 @@ def edition_feed(edition, download, now):
             yield match[1], url
 
 
-def get_story(edition, download=fetch, now=None, *, exclude=()):
+def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None):
+    """Read the edition's front page once, then try its article feed if needed."""
     if edition not in EDITION_NAMES:
         raise ValueError(f"Unknown Global Newsflix edition {edition}")
     now = now or datetime.now(timezone.utc)
@@ -301,21 +317,19 @@ def get_story(edition, download=fetch, now=None, *, exclude=()):
     page.close()
     inspected = set(exclude)
     now_ms = int(now.timestamp() * 1000)
-    for candidates in (page.articles.items(), edition_feed(edition, download, now)):
+    for candidates in (page.articles.items(), edition_feed(edition, download, now, language=language)):
         checked = 0
         for article_id, url in candidates:
             if article_id in inspected:
                 continue
             inspected.add(article_id)
-            try:
-                story = read_story(download(url).decode("utf-8"), article_id, edition, now_ms)
-            except HTTPError as error:
-                if error.code not in {404, 410}:
-                    raise
-                story = None
-            if story and substantial(story):
-                return story
+            story = _download_story(url, article_id, edition, now_ms, download)
+            if story and (not language or base_language(story.language) == language) and substantial(story):
+                yield story
             checked += 1
             if checked >= MAX_CANDIDATES:
                 break
-    return None
+
+
+def get_story(edition, download=fetch, now=None, *, exclude=(), language=None):
+    return next(iter_stories(edition, download, now, exclude=exclude, language=language), None)

@@ -2,12 +2,16 @@ import hashlib
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from .delivery import DEMO_BRANDS, HANDLES, authorize_brand, deliver_brand, recover_brand, verify_capture
+from .delivery import (
+    DEMO_BRANDS, HANDLES, asset_name, authorize_brand, deliver_brand,
+    recent_brand_sources, recover_brand, verify_capture,
+)
+from .presentation import presentation_name, source_key
 from scripts.edition_video.staging import file_digest
 
 
@@ -31,7 +35,7 @@ def fixture(folder, brand):
         path = folder / kind
         path.mkdir()
         (path / "video.mp4").write_bytes(kind.encode())
-        (path / "thumbnail.jpg").write_bytes(b"thumbnail")
+        (path / "thumbnail.jpg").write_bytes(b"\xff\xd8" + kind.encode() + b" thumbnail\xff\xd9")
         (path / "captions.srt").write_bytes(b"timed captions")
         cuts[kind] = (recording, [frame], hero)
         plan[kind] = {"title": f"{brand} {kind}", "description": f"See actual usage.\n\n{source_url}",
@@ -60,6 +64,7 @@ def response(data):
 def mock_youtube(events, *, owner=CHANNEL, own_handle=CHANNEL, thumb_success=True):
     api = Mock()
     records = {}
+    api.thumbnail_success = thumb_success
 
     def channels(**params):
         events.append(("channels", params))
@@ -80,7 +85,7 @@ def mock_youtube(events, *, owner=CHANNEL, own_handle=CHANNEL, thumb_success=Tru
         kind = tags[0].split("-")[-1]
         video_id = IDS[kind]
         events.append(("upload", params["body"]["status"]["privacyStatus"]))
-        records[video_id] = {"id": video_id, "snippet": {"channelId": owner, "tags": tags},
+        records[video_id] = {"id": video_id, "snippet": {"channelId": owner, **params["body"]["snippet"]},
                              "status": {"privacyStatus": "private", "uploadStatus": "processed"},
                              "processingDetails": {"processingStatus": "succeeded"}}
         return Mock(next_chunk=Mock(return_value=(None, {"id": video_id})))
@@ -94,7 +99,7 @@ def mock_youtube(events, *, owner=CHANNEL, own_handle=CHANNEL, thumb_success=Tru
 
     def thumbnail(**params):
         events.append(("thumbnail", params["videoId"]))
-        return response({"items": [{"default": "thumbnail"}] if thumb_success else []})
+        return response({"items": [{"default": "thumbnail"}] if api.thumbnail_success else []})
 
     api.channels().list.side_effect = channels
     api.playlistItems().list.side_effect = uploaded
@@ -107,19 +112,61 @@ def mock_youtube(events, *, owner=CHANNEL, own_handle=CHANNEL, thumb_success=Tru
 
 def mock_staging(events):
     staging = Mock()
-    staging.lookup_release.return_value = None
+    assets = {}
+    staging.assets = assets
+    staging.lookup_release.side_effect = lambda day: {
+        "assets": [row for (date, _), (row, _) in assets.items() if date == day]
+    }
+    staging.receipt.side_effect = lambda row, _name, _day: row
+    staging.find_presentation.side_effect = lambda day, name: assets.get((day, name), (None, None))[0]
 
     def stage(day, name, path, label):
         events.append(("stage", name))
-        return {"name": name, "day": day, "digest": file_digest(path), "url": "https://example.com/" + name, "label": label}
+        body = path.read_bytes()
+        row = {"id": len(assets) + 1, "name": name, "day": day, "digest": file_digest(path),
+               "url": "https://example.com/" + name, "label": label, "size": len(body), "state": "uploaded"}
+        assets[(day, name)] = (row, body)
+        return row
+
+    def save_checkpoint(day, name, path):
+        events.append(("checkpoint", name))
+        return stage(day, name, path, None)
+
+    def download(ticket, path):
+        row, body = assets[(ticket["day"], ticket["name"])]
+        if row != ticket or "sha256:" + hashlib.sha256(body).hexdigest() != ticket["digest"]:
+            raise ValueError("GitHub download failed digest verification")
+        path.write_bytes(body)
 
     def remove(ticket, video, channel):
         events.append(("cleanup", ticket["name"]))
-        return video["status"]["privacyStatus"] == "public" and video["snippet"]["channelId"] == channel
+        if video["status"]["privacyStatus"] == "public" and video["snippet"]["channelId"] == channel:
+            assets.pop((ticket["day"], ticket["name"]), None)
+            return True
+        return False
+
+    def remove_checkpoint(ticket):
+        events.append(("checkpoint cleanup", ticket["name"]))
+        assets.pop((ticket["day"], ticket["name"]), None)
+        return True
 
     staging.stage.side_effect = stage
     staging.remove_verified.side_effect = remove
+    staging.stage_presentation.side_effect = save_checkpoint
+    staging.download_verified.side_effect = download
+    staging.remove_presentation.side_effect = remove_checkpoint
     return staging
+
+
+def history_item(video_id, brand, url, *, channel=CHANNEL, privacy="public", upload="processed",
+                 expected_url=None, date_tag="20261209", other_brand=None, digest=True):
+    source = hashlib.sha256((expected_url or url).encode()).hexdigest()[:16]
+    tags = [f"brand-{other_brand or brand}-{date_tag}-video", f"brand-source-{source}"]
+    if digest:
+        tags.append("gnf-sha256-" + "a" * 64)
+    return {"id": video_id, "snippet": {"channelId": channel, "tags": tags,
+                                      "description": f"Published source:\nhttps://[invalid\n{url}"},
+            "status": {"privacyStatus": privacy, "uploadStatus": upload}}
 
 
 class DeliveryTest(unittest.TestCase):
@@ -170,8 +217,150 @@ class DeliveryTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "did not acknowledge"):
                     deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
             self.assertEqual(2, staging.stage.call_count)
+            self.assertIn((DAY, presentation_name("contifield")), staging.assets)
             staging.remove_verified.assert_not_called()
             api.videos().update.assert_not_called()
+
+    def test_live_attempt_leaves_legacy_preview_files_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            events = []
+            api, staging = mock_youtube(events), mock_staging(events)
+            preview = asset_name("contifield", source_key(plan, "contifield"), "video")
+            staging.stage(DAY, preview, folder / "video" / "video.mp4", None)
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                recover_brand(staging, api, "contifield", CHANNEL, NOW)
+            self.assertEqual({(DAY, preview)}, set(staging.assets))
+            self.assertTrue(all("-publish-" in row.args[0]["name"] for row in staging.remove_verified.call_args_list))
+
+    def test_private_pair_retry_uses_exact_saved_thumbnail_and_existing_ids(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            events = []
+            api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
+            uploaded_thumbnails = []
+
+            def upload_file(filename, *, mimetype, **kwargs):
+                if mimetype == "image/jpeg":
+                    uploaded_thumbnails.append(Path(filename).read_bytes())
+                return Mock()
+
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=upload_file)}
+            originals = [(folder / kind / "thumbnail.jpg").read_bytes() for kind in IDS]
+            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                with self.assertRaisesRegex(ValueError, "thumbnail"):
+                    deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                for kind in IDS:
+                    (folder / kind / "thumbnail.jpg").write_bytes(b"unrelated rerender")
+                uploaded_thumbnails.clear()
+                api.thumbnail_success = True
+                links = recover_brand(staging, api, "contifield", CHANNEL, NOW)
+            self.assertEqual(originals, uploaded_thumbnails)
+            self.assertEqual(2, api.videos().insert.call_count)
+            self.assertIn(IDS["short"], links["short"])
+            self.assertEqual({}, staging.assets)
+
+    def test_corrupted_snapshot_preserves_private_uploads_and_staging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            events = []
+            api, staging = mock_youtube(events, thumb_success=False), mock_staging(events)
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                with self.assertRaisesRegex(ValueError, "thumbnail"):
+                    deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                checkpoint_key = DAY, presentation_name("contifield")
+                row, _ = staging.assets[checkpoint_key]
+                staging.assets[checkpoint_key] = (row, b"changed")
+                with self.assertRaisesRegex(ValueError, "digest"):
+                    recover_brand(staging, api, "contifield", CHANNEL, NOW)
+            self.assertEqual(3, len(staging.assets))
+            staging.remove_verified.assert_not_called()
+            api.videos().update.assert_not_called()
+
+    def test_pre_checkpoint_staging_failure_does_not_pin_the_next_live_attempt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            events = []
+            api, staging = mock_youtube(events), mock_staging(events)
+            real_stage = staging.stage.side_effect
+
+            def interrupted(day, name, path, label):
+                if name.endswith("-short.mp4"):
+                    raise OSError("test interruption")
+                return real_stage(day, name, path, label)
+
+            staging.stage.side_effect = interrupted
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                with self.assertRaisesRegex(OSError, "test interruption"):
+                    deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                staging.stage_presentation.assert_not_called()
+                api.videos().insert.assert_not_called()
+                inactive_asset, = tuple(staging.assets)
+                staging.stage.side_effect = real_stage
+                (folder / "video" / "video.mp4").write_bytes(b"A fresh, independently verified live render")
+                deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+            self.assertEqual({inactive_asset}, set(staging.assets))
+
+    def test_next_day_cleans_a_presentation_left_by_a_verified_public_pair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            plan, captures, proof = fixture(folder, "contifield")
+            events = []
+            api, staging = mock_youtube(events), mock_staging(events)
+            delete_checkpoint = staging.remove_presentation.side_effect
+            staging.remove_presentation.side_effect = OSError("temporary checkpoint cleanup failure")
+            modules = {"googleapiclient.http": SimpleNamespace(MediaFileUpload=Mock())}
+            with patch.dict(sys.modules, modules), patch("scripts.brand_video.delivery.verify_media"):
+                with self.assertRaisesRegex(OSError, "cleanup failure"):
+                    deliver_brand(plan, folder, captures, proof, staging=staging, now=NOW, api=api, channel_id=CHANNEL)
+                self.assertEqual({(DAY, presentation_name("contifield"))}, set(staging.assets))
+                staging.remove_presentation.side_effect = delete_checkpoint
+                self.assertIsNone(recover_brand(staging, api, "contifield", CHANNEL, NOW + timedelta(days=1)))
+            self.assertEqual({}, staging.assets)
+            self.assertEqual(2, api.videos().insert.call_count)
+
+    def test_history_accepts_only_own_verified_public_or_private_sources(self):
+        for brand, root, trailing in (("tenthcommerce", "p", "/"), ("mutualchapter", "dating-tips", "/"),
+                                      ("glaciermodels", "journal", "")):
+            with self.subTest(brand=brand):
+                base = f"https://{brand}.com/{root}/"
+                public, private = (base + path + trailing for path in ("public-source", "private-source"))
+                rows = [
+                    history_item("a" * 11, brand, public),
+                    history_item("b" * 11, brand, private, privacy="private", upload="uploaded"),
+                    history_item("c" * 11, brand, base + "foreign-channel" + trailing, channel=OTHER),
+                    history_item("d" * 11, brand, base + "wrong-source" + trailing, expected_url=public),
+                    history_item("e" * 11, brand, base + "failed-source" + trailing, upload="failed"),
+                    history_item("f" * 11, brand, base + "unlisted-source" + trailing, privacy="unlisted"),
+                    history_item("g" * 11, brand, base + "not-managed" + trailing, digest=False),
+                    history_item("h" * 11, brand, base + "wrong-brand" + trailing, other_brand="contifield"),
+                    history_item("i" * 11, brand, base + "invalid-day" + trailing, date_tag="20261243"),
+                ]
+                api = mock_youtube([])
+                api.playlistItems().list.side_effect = None
+                api.playlistItems().list.return_value = response(
+                    {"items": [{"contentDetails": {"videoId": row["id"]}} for row in rows]})
+                api.videos().list.side_effect = None
+                api.videos().list.return_value = response({"items": rows})
+                self.assertEqual({public, private}, recent_brand_sources(api, brand, CHANNEL))
+
+    def test_history_has_a_five_page_bound_and_skips_demo_brands(self):
+        api = mock_youtube([])
+        api.playlistItems().list.side_effect = None
+        api.playlistItems().list.return_value = response({"items": [], "nextPageToken": "additional"})
+        self.assertEqual(set(), recent_brand_sources(api, "tenthcommerce", CHANNEL))
+        self.assertEqual(5, api.playlistItems().list.call_count)
+        api.reset_mock()
+        self.assertEqual(set(), recent_brand_sources(api, "contifield", CHANNEL))
+        api.channels.assert_not_called()
 
 
 if __name__ == "__main__":

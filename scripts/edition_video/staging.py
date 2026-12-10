@@ -17,7 +17,10 @@ DIGEST = re.compile(r"sha256:([a-f0-9]{64})\Z")
 EDITION_TAG = re.compile(r"gnf-edition-([a-z]{2})-(\d{4})(\d{2})(\d{2})-(video|short)\Z")
 SOURCE_TAG = re.compile(r"gnf-source-([a-f0-9]{16})\Z")
 PACKAGE_LABEL = re.compile(r"gnf-package-sha256:([a-f0-9]{64})\Z")
-PRESENTATION_NAME = re.compile(r"globalnewsflix-[a-z]{2}-publish-presentation\.json\Z")
+PRESENTATION_NAME = re.compile(
+    r"(?:globalnewsflix-[a-z]{2}|tenthcommerce|contifield|frontier36|mutualchapter|glaciermodels|nunagaming)"
+    r"-publish-presentation\.json\Z"
+)
 
 
 class NoRedirects(HTTPRedirectHandler):

@@ -60,6 +60,22 @@ class JournalsTests(unittest.TestCase):
         with self.assertRaises(JournalImageUnavailable):
             select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
 
+    def test_licensed_cover_keeps_attribution_in_both_descriptions(self):
+        attributed = page().replace(
+            b'<figure class="article-cover">',
+            b'<figure class="article-cover" data-image-credit="freestocks.org" '
+            b'data-image-source="https://commons.wikimedia.org/wiki/File:Example.jpg" '
+            b'data-image-license="https://creativecommons.org/publicdomain/zero/1.0/">',
+        )
+        original = image_bytes()
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE,
+                              reader=lambda url, media=False: original if media else attributed)
+        for kind in ("video", "short"):
+            self.assertIn("Photo: freestocks.org", plan[kind]["description"])
+            self.assertIn("https://creativecommons.org/publicdomain/zero/1.0/", plan[kind]["description"])
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
+            capture_journal(plan, directory, reader=lambda url, media=False: original if media else page())
+
     def test_social_image_without_article_image_is_rejected(self):
         with self.assertRaises(JournalImageUnavailable):
             select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url: page(visible_image=""))

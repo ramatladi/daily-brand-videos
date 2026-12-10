@@ -15,7 +15,7 @@ from scripts.edition_video.publish import TIMEZONE, load_api
 from scripts.edition_video.render import SIZES, VOICE, speech_assets
 from scripts.edition_video.staging import Staging
 
-from .delivery import deliver_brand, recover_brand
+from .delivery import deliver_brand, recent_brand_sources, recover_brand
 
 
 DEMOS = frozenset(("contifield", "frontier36", "nunagaming"))
@@ -31,7 +31,7 @@ def probe(path):
     return json.loads(data)
 
 
-def source_for(brand, day, offering, folder):
+def source_for(brand, day, offering, folder, *, used_urls=()):
     if brand in DEMOS:
         from .demos import capture_demo, select_demo
 
@@ -52,7 +52,7 @@ def source_for(brand, day, offering, folder):
     if brand == "tenthcommerce":
         from .commerce import capture_commerce, select_commerce
 
-        plan = select_commerce(day, product_url_override=offering or None)
+        plan = select_commerce(day, product_url_override=offering or None, used_urls=used_urls)
         verified = capture_commerce(plan, folder)
         if not verified["verified"]:
             raise ValueError("Product specifications or the recording did not verify")
@@ -65,7 +65,7 @@ def source_for(brand, day, offering, folder):
                       for kind in ("video", "short")}, verified
     from .journals import capture_journal, select_journal
 
-    plan = select_journal(brand, day, article_url=offering or None)
+    plan = select_journal(brand, day, article_url=offering or None, used_urls=used_urls)
     proof = capture_journal(plan, folder)
     image = Path(proof["image"])
     return plan, {kind: (None, [None] * len(plan[kind]["beats"]), image) for kind in ("video", "short")}, proof
@@ -154,9 +154,10 @@ def main():
     if api and (existing := recover_brand(staging, api, args.brand, channel, now)):
         print(json.dumps(existing, ensure_ascii=False))
         return
+    used_urls = recent_brand_sources(api, args.brand, channel) if api else ()
     with tempfile.TemporaryDirectory(prefix="brand-video-") as workspace:
         folder = Path(workspace).resolve()
-        plan, captures, proof = source_for(args.brand, day, args.offering, folder / "capture")
+        plan, captures, proof = source_for(args.brand, day, args.offering, folder / "capture", used_urls=used_urls)
         voice = Kokoro(*speech_assets(Path("voice-assets")))
 
         def narrate(line, path):

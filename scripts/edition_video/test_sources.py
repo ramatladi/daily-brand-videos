@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from urllib.error import HTTPError
 
-from .source import EDITION_NAMES, SITE, get_story, get_story_by_id, read_story
+from .source import EDITION_NAMES, SITE, get_story, get_story_by_id, iter_stories, read_story
 from .translate import translated_draft
 
 
@@ -28,12 +28,13 @@ BODY = (
 
 
 def page(edition="US", article_id=ID, image=PHOTO, og=PHOTO, hero=VARIANT,
-         expires=NOW_MS + 60000, body=BODY, credit="Photo: Publisher"):
+         expires=NOW_MS + 60000, body=BODY, credit="Photo: Publisher", language=None):
+    language = language or ("zh-HK" if edition == "HK" else "en")
     canonical = f"{SITE}/a/{article_id}/the-council-plan"
     metadata = json.dumps({"id": article_id, "t": "The council plan", "c": edition, "i": image})
     return f"""<link rel="canonical" href="{canonical}">
     <meta property="og:image" content="{og}"><meta property="article:section" content="Local News">
-    <article data-article="{article_id}" data-lang="{'zh-HK' if edition == 'HK' else 'en'}" data-news-until="{expires}">
+    <article data-article="{article_id}" data-lang="{language}" data-news-until="{expires}">
     <p class="dek">The local council has approved an infrastructure plan.</p>
     <button id="saveBtn" data-save='{metadata}'></button>
     <figure class="figure"><div class="img photo"><img src="{hero}"></div><figcaption>{credit}</figcaption></figure>
@@ -108,6 +109,53 @@ class EditionSourceTests(unittest.TestCase):
 
         self.assertEqual(get_story_by_id("US", ID, download, NOW).id, ID)
         self.assertIsNone(get_story_by_id("GB", ID, download, NOW))
+
+    def test_english_candidates_keep_the_exact_edition_and_skip_known_localized_feed_items(self):
+        fallback_id, foreign_id, stale_id, no_credit_id, known_localized_id = (
+            character * 16 for character in "bcdef"
+        )
+        home = f"{SITE}/de/"
+        feed = f"{SITE}/api/articles.json?country=DE"
+        fallback = f"{SITE}/a/{fallback_id}/english"
+        local_titles = [ID, foreign_id, stale_id, no_credit_id]
+        responses = {home: "".join(f'<a href="/a/{id}/article">Report</a>' for id in local_titles),
+                     f"{SITE}/a/{ID}/article": page(edition="DE", language="de"),
+                     f"{SITE}/a/{foreign_id}/article": page(edition="GB", article_id=foreign_id, language="en-GB"),
+                     f"{SITE}/a/{stale_id}/article": page(edition="DE", article_id=stale_id, expires=NOW_MS),
+                     f"{SITE}/a/{no_credit_id}/article": page(edition="DE", article_id=no_credit_id, credit=""),
+                     fallback: page(edition="DE", article_id=fallback_id, language="en-US")}
+        reports = [
+            {"id": known_localized_id, "url": f"{SITE}/a/{known_localized_id}/known-localized", "lang": "de-DE"},
+            {"id": fallback_id, "url": fallback, "lang": "en-US"},
+        ]
+        responses[feed] = json.dumps([{**item, "country": "DE", "image": PHOTO,
+                                       "reported": "2026-12-10T07:00:00Z"} for item in reports])
+        calls = []
+
+        def download(url):
+            calls.append(url)
+            return responses[url].encode()
+
+        self.assertEqual([fallback_id], [story.id for story in iter_stories("DE", download, NOW, language="en")])
+        self.assertEqual(1, calls.count(home))
+        self.assertEqual(1, calls.count(feed))
+        self.assertNotIn(reports[0]["url"], calls)
+
+    def test_candidate_iterator_does_not_restart_the_edition_page(self):
+        home = f"{SITE}/de/"
+        responses = {home: f'<a href="/a/{ID}/first">First</a><a href="/a/{OTHER}/second">Second</a>',
+                     f"{SITE}/a/{ID}/first": page(edition="DE", article_id=ID),
+                     f"{SITE}/a/{OTHER}/second": page(edition="DE", article_id=OTHER)}
+        calls = []
+
+        def download(url):
+            calls.append(url)
+            return responses[url].encode()
+
+        choices = iter_stories("DE", download, NOW, language="en")
+        self.assertEqual(ID, next(choices).id)
+        self.assertEqual(OTHER, next(choices).id)
+        self.assertEqual(list(responses), calls)
 
     def test_translation_draft_is_tied_to_source_and_flags_numeric_changes(self):
         story = read_story(page(edition="AE"), ID, "AE", NOW_MS)

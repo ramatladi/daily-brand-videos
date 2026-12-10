@@ -6,14 +6,17 @@ import io
 import json
 import math
 import subprocess
+import sys
 import textwrap
+from datetime import datetime
 from pathlib import Path
 from urllib.request import urlopen
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .editorial import make_metadata, plan_story, source_fingerprint, verify_plan, words
-from .source import EDITION_NAMES, fetch, get_story, get_story_by_id
+from .publish import TIMEZONE
+from .source import ARTICLE_ID, EDITION_NAMES, base_language, fetch, get_story_by_id, iter_stories
 
 
 VOICE = "af_heart"
@@ -21,6 +24,8 @@ SIZES = {"video": (1280, 720), "short": (720, 1280)}
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MODEL_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
+REVIEW_ROOT = Path(__file__).resolve().parents[2] / "reviewed-editions"
+SCRIPT_LIMIT = 256 * 1024
 
 
 def speech_assets(directory):
@@ -39,15 +44,17 @@ def speech_assets(directory):
 
 
 def copy_for(story, reviewed):
-    if story.language.split("-")[0].lower() == "en":
+    english = base_language(story.language) == "en"
+    if english and reviewed is None:
         return story.title, story.synopsis, story.paragraphs
-    if not reviewed or reviewed.get("article_id") != story.id or reviewed.get("edition") != story.country:
+    if not isinstance(reviewed, dict) or reviewed.get("article_id") != story.id or reviewed.get("edition") != story.country:
         raise ValueError(f"{story.country} needs an English script for article {story.id}")
-    if reviewed.get("machine_translation") and reviewed.get("review_status") != "approved":
-        raise ValueError("Machine-translated copy needs editorial approval before narration")
-    fingerprint = reviewed.get("source_content_sha256")
-    if fingerprint and fingerprint != source_fingerprint(story):
-        raise ValueError("The English script needs review against the corrected source article")
+    if reviewed.get("review_status") != "approved":
+        raise ValueError("The English script needs editorial approval before narration")
+    if reviewed.get("source_content_sha256") != source_fingerprint(story):
+        raise ValueError("The English script needs an exact fingerprint of the current or corrected source article")
+    if english:
+        return story.title, story.synopsis, story.paragraphs
     title, synopsis, paragraphs = (reviewed.get(key) for key in ("title", "synopsis", "paragraphs"))
     if (
         not isinstance(title, str) or not title.strip()
@@ -57,6 +64,82 @@ def copy_for(story, reviewed):
     ):
         raise ValueError("An English title, synopsis and article paragraphs are required")
     return title, synopsis, paragraphs
+
+
+def read_english_script(path):
+    with path.open("rb") as stream:
+        payload = stream.read(SCRIPT_LIMIT + 1)
+    if not payload or len(payload) > SCRIPT_LIMIT:
+        raise ValueError("The English script is empty or exceeds its size limit")
+    record = json.loads(payload.decode("utf-8"))
+    if not isinstance(record, dict):
+        raise ValueError("The English script must be a JSON object")
+    return record
+
+
+def read_daily_review(edition, issue_date, root=REVIEW_ROOT):
+    """Load the opt-in, versioned review from today's contained repository path."""
+    if edition not in EDITION_NAMES:
+        raise ValueError("A known edition is required for an approved script")
+    path = root / issue_date.isoformat() / f"{edition}.json"
+    try:
+        resolved = path.resolve(strict=True)
+    except FileNotFoundError:
+        return None
+    except (OSError, RuntimeError) as error:
+        raise ValueError("The approved English script path could not be resolved") from error
+    if not resolved.is_relative_to(root.absolute()) or not resolved.is_file():
+        raise ValueError("The approved English script must be a file inside reviewed-editions")
+    record = read_english_script(resolved)
+    article_id = record.get("article_id")
+    if (type(record.get("version")) is not int or record["version"] != 1
+            or record.get("date") != issue_date.isoformat() or record.get("edition") != edition
+            or not isinstance(article_id, str) or not ARTICLE_ID.fullmatch(article_id)):
+        raise ValueError("The approved English script needs version 1 and the exact edition, date and article ID")
+    return record
+
+
+def select_issue(edition, *, reviewed=None, article_id=None, now=None, review_root=REVIEW_ROOT):
+    """Respect a resumed or chosen article; otherwise choose one eligible report in a single pass."""
+    now = now or datetime.now(TIMEZONE)
+    pinned = reviewed is not None or article_id is not None
+    if reviewed is not None:
+        if not isinstance(reviewed, dict):
+            raise ValueError("The English script must be a JSON object")
+        reviewed_id = reviewed.get("article_id")
+        if reviewed.get("edition") != edition or not isinstance(reviewed_id, str) or not ARTICLE_ID.fullmatch(reviewed_id):
+            raise ValueError("The English script must identify a source article in the selected edition")
+        if article_id and article_id != reviewed_id:
+            raise ValueError("The English script does not match the article being resumed")
+    else:
+        try:
+            reviewed = read_daily_review(edition, now.astimezone(TIMEZONE).date(), review_root)
+        except (OSError, ValueError) as error:
+            print(f"Held the approved script for {edition}. {error}", file=sys.stderr)
+        if article_id and reviewed and article_id != reviewed["article_id"]:
+            reviewed = None
+
+    selected_id = article_id or (reviewed["article_id"] if reviewed else None)
+    if selected_id:
+        try:
+            story = get_story_by_id(edition, selected_id, now=now)
+            if not story:
+                raise ValueError(f"Article {selected_id} is no longer a current illustrated report in {edition}")
+            _, synopsis, paragraphs = copy_for(story, reviewed)
+            verify_plan(plan_story(synopsis, paragraphs))
+            return story, reviewed
+        except ValueError as error:
+            if pinned:
+                raise
+            print(f"Held the approved article {selected_id} for {edition}. {error}", file=sys.stderr)
+
+    for story in iter_stories(edition, now=now, language="en"):
+        try:
+            verify_plan(plan_story(story.synopsis, story.paragraphs))
+            return story, None
+        except ValueError as error:
+            print(f"Skipped article {story.id} for {edition}. {error}", file=sys.stderr)
+    raise ValueError(f"No current illustrated English report in {edition} passed editorial checks and no approved script was usable")
 
 
 def scripts(title, synopsis, paragraphs, edition):
@@ -263,30 +346,11 @@ def main():
     parser.add_argument("--english-script", type=Path)
     parser.add_argument("--resume-article-id", help="reuse the source article of this day's staged or uploaded cut")
     args = parser.parse_args()
-    reviewed = json.loads(args.english_script.read_text(encoding="utf-8")) if args.english_script else None
-    article_id = args.resume_article_id
-    if reviewed is not None:
-        if reviewed.get("edition") != args.edition or not reviewed.get("article_id"):
-            raise SystemExit("The English script must identify a source article in the selected edition")
-        if article_id and article_id != reviewed["article_id"]:
-            raise SystemExit("The English script does not match the article being resumed")
-        article_id = reviewed["article_id"]
-    story = get_story_by_id(args.edition, article_id) if article_id else get_story(args.edition)
-    rejected = set()
-    while story:
-        _, synopsis, paragraphs = copy_for(story, reviewed)
-        try:
-            verify_plan(plan_story(synopsis, paragraphs))
-        except ValueError as error:
-            if article_id:
-                raise
-            rejected.add(story.id)
-            print(f"Skipping {story.id}: {error}")
-            story = get_story(args.edition, exclude=rejected)
-            continue
-        break
-    if not story:
-        raise SystemExit(f"No current illustrated article in {args.edition} passed editorial checks")
+    try:
+        reviewed = read_english_script(args.english_script) if args.english_script else None
+        story, reviewed = select_issue(args.edition, reviewed=reviewed, article_id=args.resume_article_id)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
     from kokoro_onnx import Kokoro
     import soundfile
     model = Kokoro(*speech_assets(Path("voice-assets")))
