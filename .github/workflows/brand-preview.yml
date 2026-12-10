@@ -79,9 +79,15 @@ jobs:
         with:
           python-version: '3.12'
       - name: Prepare the browser and media tools
+        env:
+          BRAND: ${{ matrix.brand }}
         run: |
           python -m pip install --quiet playwright kokoro-onnx soundfile pillow google-api-python-client google-auth==2.62.0
-          if test -x /usr/bin/google-chrome; then
+          if [ "$BRAND" = frontier36 ]; then
+            python -m playwright install --with-deps firefox
+            python -m playwright install ffmpeg
+            printf 'FRONTIER_CAPTURE_BROWSER=firefox\n' >> "$GITHUB_ENV"
+          elif test -x /usr/bin/google-chrome; then
             python -m playwright install ffmpeg
             printf 'CHROME=/usr/bin/google-chrome\n' >> "$GITHUB_ENV"
           else
