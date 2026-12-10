@@ -1,19 +1,12 @@
-"""Improve a channel's existing launch uploads in place, keeping every video ID.
-
-Adds the launch video and Short to a channel playlist, sets English as the video and
-audio language, keeps the synthetic-media label off, and appends a channel call to
-action when the description has none. Tags are preserved because the publishing
-pipeline uses them to find each day's uploads.
-"""
+"""Update the metadata and playlists for public launch uploads."""
 
 import argparse
 import json
-import os
 import re
 from pathlib import Path
 
 from scripts.edition_video.publish import load_api
-from scripts.edition_video.source import EDITION_NAMES
+from scripts.edition_video.source import EDITION_NAMES, edition_url
 
 CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())
 BRANDS = {
@@ -30,31 +23,77 @@ BRANDS = {
     "tenthcommerce": ("TenthCommerce", "https://tenthcommerce.com",
                       "Shop laptops, monitors, printers and IT gear at https://tenthcommerce.com"),
 }
-FORMAT_TAG = re.compile(r"-(video|short)\Z")
+FORMAT_TAG = re.compile(r"\d{8}-(video|short)\Z")
 
 
 def channel_profile(kind, key):
     if kind == "edition":
         name = "Global Newsflix" + ("" if key == "WW" else f" {EDITION_NAMES[key]}")
-        site = "https://globalnewsflix.com" + ("/?global=1" if key == "WW" else f"/{key.lower()}/")
+        site = edition_url(key)
         cta = f"Read today's top stories on the {name} edition: {site}"
         return CHANNELS["editions"][key], name, site, cta, f"Latest from {name}"
     name, site, cta = BRANDS[key]
     return CHANNELS["brands"][key], name, site, cta, f"{name}: Latest Videos"
 
 
-def kind_of(video):
-    for tag in video["snippet"].get("tags", []):
-        if match := FORMAT_TAG.search(tag):
-            return match.group(1)
-    seconds = iso_seconds(video["contentDetails"]["duration"])
-    return "short" if seconds <= 180 else "video"
+def upload_kind(video, target, key):
+    prefix = f"gnf-edition-{key.lower()}-" if target == "edition" else f"brand-{key}-"
+    formats = {
+        match.group(1)
+        for tag in video["snippet"].get("tags", [])
+        if tag.startswith(prefix) and (match := FORMAT_TAG.fullmatch(tag[len(prefix):]))
+    }
+    return next(iter(formats)) if len(formats) == 1 else None
 
 
 def iso_seconds(value):
     match = re.fullmatch(r"P(?:\d+D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", value)
     hours, minutes, seconds = (int(part or 0) for part in match.groups()) if match else (0, 0, 0)
     return hours * 3600 + minutes * 60 + seconds
+
+
+def pages(resource, **params):
+    while True:
+        page = resource.list(**params).execute(num_retries=3)
+        yield page.get("items", [])
+        token = page.get("nextPageToken")
+        if not token:
+            return
+        params["pageToken"] = token
+
+
+def public_uploads(api, uploads, channel_id):
+    for batch in pages(api.playlistItems(), part="contentDetails", playlistId=uploads, maxResults=50):
+        ids = [item["contentDetails"]["videoId"] for item in batch]
+        if not ids:
+            continue
+        response = api.videos().list(part="snippet,status,contentDetails", id=",".join(ids)).execute(num_retries=3)
+        for video in response.get("items", []):
+            if video["snippet"]["channelId"] == channel_id and video["status"]["privacyStatus"] == "public":
+                yield video
+
+
+def metadata_update(snippet, name, site, cta):
+    writable = ("title", "categoryId", "tags", "defaultLanguage", "defaultAudioLanguage")
+    updated = {field: snippet[field] for field in writable if field in snippet}
+    description = snippet.get("description", "")
+    updated["description"] = description
+    additions = []
+    if site.split("?")[0].rstrip("/") not in description:
+        additions.append(cta)
+    if not re.search(r"\bsubscribe\b", description, re.IGNORECASE):
+        additions.append(f"Subscribe to {name} for new videos and Shorts.")
+    changes = []
+    if additions:
+        revised = "\n\n".join(part for part in [description.rstrip(), *additions] if part)
+        if len(revised.encode("utf-8")) <= 5000:
+            updated["description"] = revised
+            changes.append("added call to action")
+    for field in ("defaultLanguage", "defaultAudioLanguage"):
+        if not updated.get(field):
+            updated[field] = "en"
+            changes.append(f"set {field}")
+    return updated, changes
 
 
 def main():
@@ -65,76 +104,61 @@ def main():
     args = parser.parse_args()
     channel_id, name, site, cta, playlist_title = channel_profile(args.kind, args.key)
     api = load_api()
-    mine = api.channels().list(part="id,contentDetails", mine=True).execute()["items"]
+    mine = api.channels().list(part="id,contentDetails", mine=True).execute(num_retries=3).get("items", [])
     if len(mine) != 1 or mine[0]["id"] != channel_id:
         raise SystemExit(f"OAuth authorization does not select {name} ({channel_id})")
     uploads = mine[0]["contentDetails"]["relatedPlaylists"]["uploads"]
-    items = api.playlistItems().list(part="contentDetails", playlistId=uploads, maxResults=50).execute()["items"]
-    ids = [item["contentDetails"]["videoId"] for item in items]
-    if not ids:
-        print(json.dumps({"channel": name, "videos": [], "note": "no uploads yet"}))
-        return
-    videos = api.videos().list(part="snippet,status,contentDetails", id=",".join(ids)).execute()["items"]
-    public = [video for video in videos if video["status"]["privacyStatus"] == "public"]
-    # Launch uploads: the earliest public video and the earliest public Short.
-    launch = {}
-    for video in sorted(public, key=lambda item: item["snippet"]["publishedAt"]):
-        launch.setdefault(kind_of(video), video)
 
-    playlists = api.playlists().list(part="snippet", mine=True, maxResults=50).execute().get("items", [])
-    playlist = next((item for item in playlists if item["snippet"]["title"] == playlist_title), None)
-    report = {"channel": name, "playlist": playlist_title, "changes": {}}
-    if playlist is None and args.apply:
-        playlist = api.playlists().insert(part="snippet,status", body={
-            "snippet": {"title": playlist_title, "defaultLanguage": "en",
-                        "description": f"{cta}\n\nNew videos and Shorts from {name}, newest first."},
-            "status": {"privacyStatus": "public"}}).execute()
-        report["playlist_created"] = playlist["id"]
+    launch = {}
+    unclassified = []
+    for video in sorted(public_uploads(api, uploads, channel_id), key=lambda item: item["snippet"]["publishedAt"]):
+        kind = upload_kind(video, args.kind, args.key)
+        if kind:
+            launch.setdefault(kind, video)
+        else:
+            unclassified.append(video["id"])
+    report = {"channel": name, "playlist": playlist_title, "changes": {}, "applied": args.apply,
+              "missing": sorted({"video", "short"} - set(launch)), "unclassified_public_ids": unclassified}
+    if not launch:
+        print("POLISH_REPORT " + json.dumps(report, ensure_ascii=False))
+        return
+
+    playlist = next((item for page in pages(api.playlists(), part="snippet", mine=True, maxResults=50)
+                     for item in page if item["snippet"]["title"] == playlist_title), None)
+    if playlist is None:
+        report["playlist_needed"] = True
+        if args.apply:
+            playlist = api.playlists().insert(part="snippet,status", body={
+                "snippet": {"title": playlist_title, "defaultLanguage": "en",
+                            "description": f"{cta}\n\nVideos and Shorts from {name}."},
+                "status": {"privacyStatus": "public"},
+            }).execute(num_retries=3)
+            report["playlist_created"] = playlist["id"]
+
     listed = set()
     if playlist is not None:
-        page = api.playlistItems().list(part="contentDetails", playlistId=playlist["id"], maxResults=50).execute()
-        listed = {item["contentDetails"]["videoId"] for item in page.get("items", [])}
+        listed = {item["contentDetails"]["videoId"]
+                  for page in pages(api.playlistItems(), part="contentDetails", playlistId=playlist["id"], maxResults=50)
+                  for item in page}
 
     for kind, video in launch.items():
-        changes = []
-        snippet, status = video["snippet"], video["status"]
-        description = snippet.get("description", "")
-        new_snippet = {key: snippet[key] for key in ("title", "categoryId", "tags") if key in snippet}
-        new_snippet["description"] = description
-        if site.split("?")[0].rstrip("/") not in description or "subscribe" not in description.lower():
-            addition = ""
-            if site.split("?")[0].rstrip("/") not in description:
-                addition += f"\n\n{cta}"
-            if "subscribe" not in description.lower():
-                addition += f"\n\nSubscribe to {name} for a new video and Short every day."
-            if len(description) + len(addition) <= 4900:
-                new_snippet["description"] = description.rstrip() + addition
-                changes.append("added call to action")
-        for field in ("defaultLanguage", "defaultAudioLanguage"):
-            if snippet.get(field) != "en" and not (field == "defaultLanguage" and snippet.get(field, "").startswith("en")):
-                changes.append(f"set {field}")
-            new_snippet[field] = snippet.get(field) if str(snippet.get(field, "")).startswith("en") else "en"
-        new_status = {key: status[key] for key in ("privacyStatus", "license", "embeddable",
-                                                   "publicStatsViewable") if key in status}
-        new_status["selfDeclaredMadeForKids"] = False
-        if status.get("containsSyntheticMedia") is not False:
-            new_status["containsSyntheticMedia"] = False
-            changes.append("synthetic-media label off")
+        video_id = video["id"]
+        snippet, changes = metadata_update(video["snippet"], name, site, cta)
         if args.apply and changes:
-            api.videos().update(part="snippet,status", body={
-                "id": video["id"], "snippet": new_snippet, "status": new_status}).execute(num_retries=3)
-        if playlist is not None and video["id"] not in listed:
+            result = api.videos().update(part="snippet", body={"id": video_id, "snippet": snippet}).execute(num_retries=3)
+            if result.get("id") != video_id:
+                raise ValueError(f"YouTube did not confirm the metadata change for {video_id}")
+        if video_id not in listed:
             changes.append("added to playlist")
             if args.apply:
                 api.playlistItems().insert(part="snippet", body={"snippet": {
                     "playlistId": playlist["id"],
-                    "resourceId": {"kind": "youtube#video", "videoId": video["id"]}}}).execute(num_retries=3)
-        report["changes"][kind] = {"id": video["id"], "title": snippet["title"],
-                                   "url": (f"https://www.youtube.com/shorts/{video['id']}" if kind == "short"
-                                           else f"https://www.youtube.com/watch?v={video['id']}"),
+                    "resourceId": {"kind": "youtube#video", "videoId": video_id},
+                }}).execute(num_retries=3)
+        url = f"https://www.youtube.com/shorts/{video_id}" if kind == "short" else f"https://www.youtube.com/watch?v={video_id}"
+        report["changes"][kind] = {"id": video_id, "title": snippet["title"], "url": url,
                                    "seconds": iso_seconds(video["contentDetails"]["duration"]),
-                                   "done": changes}
-    report["missing"] = sorted({"video", "short"} - set(launch))
+                                   "done": changes if args.apply else [], "planned": [] if args.apply else changes}
     print("POLISH_REPORT " + json.dumps(report, ensure_ascii=False))
 
 

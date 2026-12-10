@@ -25,6 +25,9 @@ jobs:
                  brand-contifield, brand-glaciermodels, brand-mutualchapter, brand-nunagaming, brand-frontier36,
                  brand-tenthcommerce]
     environment: ${{ format('youtube-{0}', matrix.target) }}
+    concurrency:
+      group: launch-polish-${{ matrix.target }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
