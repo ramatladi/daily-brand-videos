@@ -141,14 +141,19 @@ def capture(country, kind, folder):
         earlier = page.get_by_text(re.compile(r"^(Earlier|Older stories|Plus tôt|Articles plus anciens)$")).first
         if earlier.count() and earlier.is_visible():
             earlier.scroll_into_view_if_needed()
+            page.mouse.wheel(0, 120)
+            page.wait_for_load_state("networkidle")
+            page.wait_for_timeout(1500)
         shot("earlier")
         editions = page.get_by_role("heading", name=re.compile(r"^(Around the world|Autour du monde)$")).first
         if editions.count() and editions.is_visible():
             editions.scroll_into_view_if_needed()
+            page.wait_for_timeout(1500)
         shot("country")
         letter = page.get_by_role("heading", name=re.compile(r"^(Your week in news|Votre semaine en actualités)")).first
         if letter.count() and letter.is_visible():
             letter.scroll_into_view_if_needed()
+            page.wait_for_timeout(1200)
         shot("newsletter")
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_timeout(500)
@@ -233,8 +238,6 @@ def caption_layer(kind, country, text):
         shade.putpixel((0, y), int(240 * min(1.0, (y / band) * 1.6)))
     layer.paste(Image.new("RGBA", (width, band), NAVY + (255,)), (0, top), shade.resize((width, band)))
     draw = ImageDraw.Draw(layer)
-    bug = logo("gn-circle-512.png", 72 if kind == "video" else 88)
-    layer.alpha_composite(bug, (width - bug.width - 24, 24 if kind == "video" else 150))
     tag = f"{country.upper()} EDITION \u00b7 SITE TOUR"
     tf = face(SANS_BOLD, 18 if kind == "video" else 22)
     margin = 40
@@ -248,6 +251,9 @@ def caption_layer(kind, country, text):
     ImageDraw.Draw(panel).rounded_rectangle([margin - 18, y - tf.size - 44, width - margin + 18 - (0 if kind == "video" else 100), bottom + 16],
                                             radius=14, fill=NAVY + (232,))
     layer.alpha_composite(panel)
+    bug = logo("gn-circle-512.png", 64 if kind == "video" else 76)
+    panel_right = width - margin + 18 - (0 if kind == "video" else 100)
+    layer.alpha_composite(bug, (panel_right - bug.width - 14, y - tf.size - 34))
     draw = ImageDraw.Draw(layer)
     tw = draw.textlength(tag, font=tf) + 24
     draw.rectangle([margin, y - tf.size - 28, margin + tw, y - 10], fill=RED)
