@@ -1,9 +1,6 @@
 name: Verified brand videos
 
 on:
-  schedule:
-    # Extra evening windows so newly authorized channels publish the same day.
-    - cron: '41 18,19,20 * * *'
   workflow_dispatch:
     inputs:
       brand:

@@ -135,7 +135,7 @@ def write_captions(folder, kind, cues):
     (folder / "captions.ass").write_text("\n".join(script) + "\n", encoding="utf-8")
 
 
-def framing_card(path, size, kind, brand, heading, destination=""):
+def framing_card(path, size, kind, brand, heading, destination="", logo_path=None):
     inset, top, right, bottom = SAFE_AREA[kind]
     max_width = min(right - inset, int(size[0] * 0.82))
     pad, gap = 22, 8
@@ -145,22 +145,60 @@ def framing_card(path, size, kind, brand, heading, destination=""):
     canvas = Image.new("RGBA", size)
     draw = ImageDraw.Draw(canvas)
     rows = wrap_text(heading, heading_font, max_width - 2 * pad - 2)
-    pieces = [(brand, brand_font, "#8ff1d3"), *((row, heading_font, "#ffffff") for row in rows)]
+    mark = None
+    if logo_path and Path(logo_path).is_file():
+        mark = Image.open(logo_path).convert("RGBA")
+        mark.thumbnail((max_width - 2 * pad, 64 if kind == "video" else 72), Image.LANCZOS)
+    pieces = [*([] if mark else [(brand, brand_font, "#8ff1d3")]), *((row, heading_font, "#ffffff") for row in rows)]
     if destination:
         pieces.append((destination, link_font, "#d0d9e7"))
-    width = math.ceil(max(draw.textlength(value, font=font) for value, font, _ in pieces) + 2 * pad)
-    height = sum(font.size + gap for _, font, _ in pieces) + 2 * pad - gap
+    logo_h = (mark.height + 14) if mark else 0
+    width = math.ceil(max([draw.textlength(value, font=font) for value, font, _ in pieces] + [mark.width if mark else 0]) + 2 * pad)
+    height = sum(font.size + gap for _, font, _ in pieces) + 2 * pad - gap + logo_h
     if inset + width > right or top + height > bottom:
         raise ValueError(f"The {kind} title or call to action does not fit in the player-safe area")
     draw.rounded_rectangle((inset, top, inset + width, top + height), radius=16, fill=(10, 19, 34, 242))
     y = top + pad
+    if mark:
+        plate = Image.new("RGBA", (mark.width + 16, mark.height + 8), (255, 255, 255, 235))
+        canvas.alpha_composite(plate, (inset + pad - 8, y - 4))
+        canvas.alpha_composite(mark, (inset + pad, y))
+        y += logo_h
     for value, font, color in pieces:
         draw.text((inset + pad, y), value, font=font, fill=color, anchor="lt")
         y += font.size + gap
     canvas.save(path)
 
 
-def render_cut(cut, kind, capture, folder, narrate, *, source_url):
+def brand_logo(brand, folder):
+    """Capture the brand's official logo as shown in its own site header."""
+    from playwright.sync_api import sync_playwright
+
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "brand-logo.png"
+    selectors = ("header a[href='/'] img", "header a[href='/'] svg", "header [class*='logo' i] img",
+                 "header [class*='logo' i] svg", "header [class*='brand' i]", "a[aria-label*='home' i] img",
+                 "header img", "nav a[href='/']")
+    with sync_playwright() as playwright:
+        engine = playwright.firefox if os.environ.get("FRONTIER_CAPTURE_BROWSER") == "firefox" else playwright.chromium
+        browser = engine.launch(executable_path=None if engine is playwright.firefox else os.environ.get("CHROME"))
+        try:
+            page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=3)
+            page.goto(f"https://{brand}.com/", wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(1500)
+            for selector in selectors:
+                element = page.locator(selector).first
+                if element.count() and element.is_visible():
+                    box = element.bounding_box()
+                    if box and box["width"] >= 24 and box["height"] >= 12:
+                        element.screenshot(path=str(path), omit_background=True)
+                        return path
+        finally:
+            browser.close()
+    return None
+
+
+def render_cut(cut, kind, capture, folder, narrate, *, source_url, logo_path=None):
     recording, intervals, hero = capture
     folder.mkdir(parents=True)
     w, h = SIZES[kind]
@@ -204,10 +242,11 @@ def render_cut(cut, kind, capture, folder, narrate, *, source_url):
     framing = cut["framing"]
     brand = framing["brand"]
     action = framing["action"].removesuffix(f" with {brand}").removesuffix(f" on {brand}").replace(f" {brand} ", " ")
-    framing_card(folder / "opening.png", (w, h), kind, brand, cut["title"].removesuffix(f" | {brand}"))
-    framing_card(folder / "closing.png", (w, h), kind, brand, action, urlsplit(source_url).netloc)
+    framing_card(folder / "opening.png", (w, h), kind, brand, cut["title"].removesuffix(f" | {brand}"), logo_path=logo_path)
+    framing_card(folder / "closing.png", (w, h), kind, brand, action, urlsplit(source_url).netloc, logo_path=logo_path)
     opening_end, closing_start = min(3, seconds / 3), max(seconds - 5, seconds * 2 / 3)
-    vf = ("[0:v]ass=captions.ass[captioned];"
+    # Narrator only: captions.ass stays available for a closed-caption track and is never burned in.
+    vf = ("[0:v]null[captioned];"
           f"[captioned][1:v]overlay=enable='lt(t,{opening_end:.3f})'[opening];"
           f"[opening][2:v]overlay=enable='gte(t,{closing_start:.3f})'[framed]")
     command("-f", "concat", "-i", "segments.txt", "-i", "opening.png", "-i", "closing.png",
@@ -249,8 +288,11 @@ def main():
             return len(audio) / rate
 
         kinds = ("video", "short")
+        logo_path = brand_logo(args.brand, folder / "logo")
+        print(f"Official logo {'captured' if logo_path else 'not found'} for {args.brand}")
         for kind in kinds:
-            render_cut(plan[kind], kind, captures[kind], folder / kind, narrate, source_url=plan["source"]["url"])
+            render_cut(plan[kind], kind, captures[kind], folder / kind, narrate, source_url=plan["source"]["url"],
+                       logo_path=logo_path)
         result = deliver_brand(plan, folder, captures, proof, staging=staging, now=now, api=api, channel_id=channel)
         print(json.dumps(result, ensure_ascii=False))
 

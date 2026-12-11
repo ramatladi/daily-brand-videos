@@ -1,9 +1,6 @@
 name: Global Newsflix edition videos
 
 on:
-  schedule:
-    # Extra evening windows so newly authorized channels publish the same day.
-    - cron: '23 18,19,20 * * *'
   workflow_dispatch:
     inputs:
       edition:

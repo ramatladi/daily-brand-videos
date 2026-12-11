@@ -1,0 +1,94 @@
+name: Global Newsflix v2 bulletins
+
+on:
+  schedule:
+    # Morning (06:17 SAST) and evening (17:17 SAST) bulletins.
+    - cron: '17 4,15 * * *'
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition code (WW for global)
+        type: string
+        required: true
+      publish:
+        description: Publish to the edition's YouTube channel
+        default: false
+        type: boolean
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      editions: ${{ steps.plan.outputs.editions }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - id: plan
+        env:
+          REQUESTED: ${{ inputs.edition }}
+          PUBLISH: ${{ inputs.publish }}
+          BULLETIN_EDITIONS: ${{ vars.V2_BULLETIN_EDITIONS }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            echo "editions=${BULLETIN_EDITIONS:-[]}" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "editions=[\"$REQUESTED\"]" >> "$GITHUB_OUTPUT"; echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          fi
+  bulletin:
+    needs: plan
+    if: needs.plan.outputs.editions != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        edition: ${{ fromJSON(needs.plan.outputs.editions) }}
+    concurrency:
+      group: v2-bulletin-${{ matrix.edition }}
+      cancel-in-progress: false
+    environment: ${{ needs.plan.outputs.publish == 'true' && format('youtube-edition-{0}', matrix.edition) || 'edition-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0
+          if ! command -v ffmpeg >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-dejavu-extra
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Render the bulletin (narrator only)
+        env:
+          EDITION: ${{ matrix.edition }}
+        run: python -m scripts.v2.bulletin "$EDITION" "$RUNNER_TEMP/bulletin"
+      - name: Stage for review
+        env:
+          EDITION: ${{ matrix.edition }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          lower=$(echo "$EDITION" | tr 'A-Z' 'a-z'); cd "$RUNNER_TEMP/bulletin"
+          cp video.mp4 "v2-bulletin-$lower-video.mp4"; cp short.mp4 "v2-bulletin-$lower-short.mp4"; cp bulletin.json "v2-bulletin-$lower.json"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "v2-bulletin-$lower-video.mp4" "v2-bulletin-$lower-short.mp4" "v2-bulletin-$lower.json"
+      - name: Publish
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          EDITION: ${{ matrix.edition }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v2.publish "$EDITION" "$RUNNER_TEMP/bulletin"

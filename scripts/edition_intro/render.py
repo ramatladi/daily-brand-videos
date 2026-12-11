@@ -19,6 +19,13 @@ EDITIONS = {"LU": "Luxembourg", "SG": "Singapore", "MC": "Monaco"}
 SITE = "https://globalnewsflix.com"
 SIZE = {"video": (1280, 720), "short": (720, 1280)}
 VIEWPORT = {"video": {"width": 1280, "height": 720}, "short": {"width": 412, "height": 732}}
+SCALE = {"video": 1.5, "short": 2}
+ROOT = Path(__file__).resolve().parents[2]
+BRAND = ROOT / "assets" / "brand" / "globalnewsflix"
+NAVY = (17, 21, 33)
+SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+FPS = 25
 RED = (225, 29, 42)
 INK = (11, 15, 25)
 EDITION_STOPS = {
@@ -72,6 +79,29 @@ def dismiss_consent(page):
                 pass
 
 
+def dismiss_location(page):
+    prompt = page.get_by_text(re.compile(r"Is this your location|Est-ce votre emplacement|Ist das Ihr Standort|votre emplacement", re.I)).first
+    if not (prompt.count() and prompt.is_visible()):
+        return
+    closers = page.locator("button").filter(has_text=re.compile(r"^\s*[\u2715\u00d7xX]\s*$"))
+    named = page.get_by_role("button", name=re.compile(r"^(Close|Fermer|Schlie\u00dfen|Dismiss)$", re.I))
+    for group in (closers, named):
+        for index in range(group.count()):
+            button = group.nth(index)
+            if button.is_visible():
+                try:
+                    button.click(timeout=2000)
+                    page.wait_for_timeout(400)
+                except Exception:
+                    pass
+            if not prompt.is_visible():
+                return
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    if prompt.is_visible():
+        raise ValueError("The location prompt is still covering the page")
+
+
 def capture(country, kind, folder):
     from playwright.sync_api import sync_playwright
 
@@ -80,7 +110,7 @@ def capture(country, kind, folder):
     shots = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        context = browser.new_context(viewport=VIEWPORT[kind], device_scale_factor=2 if kind == "short" else 1,
+        context = browser.new_context(viewport=VIEWPORT[kind], device_scale_factor=SCALE[kind],
                                       locale="en-US", is_mobile=kind == "short", has_touch=kind == "short")
         page = context.new_page()
         page.goto(home, wait_until="domcontentloaded", timeout=60000)
@@ -89,6 +119,8 @@ def capture(country, kind, folder):
         page.wait_for_timeout(1500)
 
         def shot(name):
+            dismiss_consent(page)
+            dismiss_location(page)
             path = folder / f"{kind}-{name}.png"
             page.screenshot(path=str(path))
             shots[name] = path
@@ -108,15 +140,21 @@ def capture(country, kind, folder):
         page.keyboard.press("Escape")
         earlier = page.get_by_text(re.compile(r"^(Earlier|Older stories|Plus tôt|Articles plus anciens)$")).first
         if earlier.count() and earlier.is_visible():
-            earlier.scroll_into_view_if_needed()
+            earlier.evaluate("element => element.scrollIntoView({block: 'start'})")
+            page.mouse.wheel(0, -90)
+            page.wait_for_load_state("networkidle")
+            page.wait_for_timeout(1500)
         shot("earlier")
         editions = page.get_by_role("heading", name=re.compile(r"^(Around the world|Autour du monde)$")).first
         if editions.count() and editions.is_visible():
             editions.scroll_into_view_if_needed()
+            page.wait_for_timeout(1500)
         shot("country")
         letter = page.get_by_role("heading", name=re.compile(r"^(Your week in news|Votre semaine en actualités)")).first
         if letter.count() and letter.is_visible():
-            letter.scroll_into_view_if_needed()
+            letter.evaluate("element => element.scrollIntoView({block: 'start'})")
+            page.mouse.wheel(0, -90)
+            page.wait_for_timeout(1200)
         shot("newsletter")
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_timeout(500)
@@ -141,46 +179,94 @@ def wrap(draw, text, face, width):
     return rows + [row] if row else rows
 
 
-def frame(kind, country, step, text, shot, out):
+def logo(name, width):
+    image = Image.open(BRAND / name).convert("RGBA")
+    return image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+
+
+def face(path, size):
+    return ImageFont.truetype(path, size)
+
+
+def ident(kind, country):
     width, height = SIZE[kind]
-    canvas = Image.new("RGB", (width, height), INK)
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle([0, 0, width, 6], fill=RED)
-    draw.text((32, 22), "GLOBAL NEWSFLIX", font=font(26 if kind == "video" else 30, True), fill="white")
-    draw.text((32, 56 if kind == "video" else 60), f"{country.upper()} EDITION · SITE TOUR", font=font(18 if kind == "video" else 22, True), fill=(248, 160, 160))
-    top = 96 if kind == "video" else 110
-    caption_h = 150 if kind == "video" else 300
-    if step in ("intro", "outro"):
-        title = f"Global Newsflix {country}" if step == "intro" else f"globalnewsflix.com/{EDITION_CODE[country].lower()}/"
-        sub = "A quick tour of the edition" if step == "intro" else "Visit the edition and subscribe"
-        size = 54 if kind == "video" else 52
-        y = height // 2 - 90
-        text_w = width // 2 - 40 if kind == "video" else width - 80
-        title_face = font(size, True)
-        while step == "outro" and draw.textlength(title, font=title_face) > text_w:
-            size -= 1
-            title_face = font(size, True)
-        for row in wrap(draw, title, title_face, text_w):
-            draw.text((40, y), row, font=title_face, fill="white")
-            y += size + 10
-        draw.text((40, y + 10), sub, font=font(30), fill=(248, 160, 160))
-        image = Image.open(shot).convert("RGB")
-        thumb_w = width // 3 if kind == "video" else width - 80
-        image.thumbnail((thumb_w, height // 3))
-        if kind == "video":
-            canvas.paste(image, (width - image.width - 40, height // 2 - image.height // 2))
-        else:
-            canvas.paste(image, (40, height - image.height - 120))
+    layer = Image.new("RGBA", (width, height), NAVY + (255,))
+    mark = logo("wordmark-white.png", int(width * (0.62 if kind == "video" else 0.82)))
+    x, y = (width - mark.width) // 2, height // 2 - mark.height
+    layer.alpha_composite(mark, (x, y))
+    draw = ImageDraw.Draw(layer)
+    draw.rectangle([x, y + mark.height + 26, x + mark.width, y + mark.height + 32], fill=RED)
+    for text, size, top, colour in ((country.upper(), 36 if kind == "video" else 42, 52, "white"),
+                                    ("EDITION TOUR", 22 if kind == "video" else 26, 104 if kind == "video" else 112, (248, 160, 160))):
+        f = face(SANS_BOLD, size)
+        draw.text(((width - draw.textlength(text, font=f)) // 2, y + mark.height + top), text, font=f, fill=colour)
+    return layer
+
+
+def outro(kind, country):
+    width, height = SIZE[kind]
+    layer = Image.new("RGBA", (width, height), NAVY + (255,))
+    mark = logo("wordmark-white.png", int(width * (0.5 if kind == "video" else 0.78)))
+    y = height // 2 - mark.height - (60 if kind == "video" else 140)
+    layer.alpha_composite(mark, ((width - mark.width) // 2, y))
+    draw = ImageDraw.Draw(layer)
+    y += mark.height + 40
+    url = f"globalnewsflix.com/{EDITION_CODE[country].lower()}/"
+    for text, f, colour in ((f"Explore the {country} edition", face(SANS, 32 if kind == "video" else 36), (205, 210, 220)),
+                            (url, face(SANS_BOLD, 44 if kind == "video" else 46), "white")):
+        draw.text(((width - draw.textlength(text, font=f)) // 2, y), text, font=f, fill=colour)
+        y += int(f.size * 1.5)
+    button = f"Subscribe to Global Newsflix {country}"
+    size = 26 if kind == "video" else 28
+    f = face(SANS_BOLD, size)
+    while draw.textlength(button, font=f) + 48 > width - 60:
+        size -= 1
+        f = face(SANS_BOLD, size)
+    bw = draw.textlength(button, font=f) + 48
+    bx, by = (width - bw) // 2, y + 24
+    draw.rounded_rectangle([bx, by, bx + bw, by + f.size + 30], radius=(f.size + 30) // 2, fill=RED)
+    draw.text((bx + 24, by + 14), button, font=f, fill="white")
+    return layer
+
+
+def caption_layer(kind, country, text):
+    """Narrator only: the tour shows the edition tag and GN mark, never the narration."""
+    width, height = SIZE[kind]
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    tag = f"{country.upper()} EDITION \u00b7 SITE TOUR"
+    tf = face(SANS_BOLD, 18 if kind == "video" else 22)
+    bug = logo("gn-circle-512.png", 58 if kind == "video" else 72)
+    tw = int(draw.textlength(tag, font=tf)) + 24
+    x, y = 28, height - (28 if kind == "video" else 320) - bug.height
+    panel_w = bug.width + 16 + tw + 20
+    ImageDraw.Draw(layer).rounded_rectangle([x - 10, y - 10, x + panel_w, y + bug.height + 10], radius=14,
+                                            fill=NAVY + (225,))
+    layer.alpha_composite(bug, (x, y))
+    draw = ImageDraw.Draw(layer)
+    ty = y + (bug.height - tf.size - 16) // 2
+    draw.rectangle([x + bug.width + 16, ty, x + bug.width + 16 + tw, ty + tf.size + 16], fill=RED)
+    draw.text((x + bug.width + 28, ty + 8), tag, font=tf, fill="white")
+    return layer
+
+
+def segment(kind, background, overlay, wav, out, still):
+    width, height = SIZE[kind]
+    seconds = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+                                             "csv=p=0", str(wav)]).decode()) + 0.5
+    frames = int(seconds * FPS)
+    if still:
+        base = f"[0:v]scale={width}:{height},format=yuv420p[bg]"
+        inputs = ["-loop", "1", "-t", f"{seconds:.2f}", "-i", str(background)]
     else:
-        image = Image.open(shot).convert("RGB")
-        area = (width - 64, height - top - caption_h - 16)
-        image.thumbnail(area)
-        canvas.paste(image, ((width - image.width) // 2, top))
-        face = font(28 if kind == "video" else 34)
-        y = height - caption_h + 8
-        for row in wrap(draw, text, face, width - 64)[:4]:
-            draw.text((32, y), row, font=face, fill="white"); y += face.size + 8
-    canvas.save(out)
+        base = (f"[0:v]scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,crop={width * 2}:{height * 2},"
+                f"zoompan=z='min(1+0.0006*on,1.06)':x='iw/2-(iw/zoom/2)':y='0':d={frames}:s={width}x{height}:fps={FPS}[bg]")
+        inputs = ["-i", str(background)]
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-loop", "1", "-t", f"{seconds:.2f}",
+                    "-i", str(overlay), "-i", str(wav), "-filter_complex",
+                    f"{base};[1:v]format=rgba[ov];[bg][ov]overlay=0:0:shortest=1,format=yuv420p[v];[2:a]apad[a]",
+                    "-map", "[v]", "-map", "[a]", "-t", f"{seconds:.2f}", "-r", str(FPS), "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-ar", "48000", "-ac", "2", str(out)], check=True)
 
 
 def render(country, kind, folder, model):
@@ -192,14 +278,12 @@ def render(country, kind, folder, model):
         audio, rate = model.create(line, voice=VOICE, speed=1.02, lang="en-us")
         wav = folder / f"{kind}-{index}.wav"
         soundfile.write(wav, audio, rate)
-        png = folder / f"{kind}-{index}.png"
-        frame(kind, country, step, line, shots[step], png)
+        overlay = folder / f"{kind}-{index}.png"
+        still = step in ("intro", "outro")
+        layer = ident(kind, country) if step == "intro" else outro(kind, country) if step == "outro" else caption_layer(kind, country, line)
+        layer.save(overlay)
         clip = folder / f"{kind}-{index}.mp4"
-        width, height = SIZE[kind]
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", str(png), "-i", str(wav),
-                        "-af", "apad=pad_dur=0.45", "-shortest", "-r", "24", "-c:v", "libx264", "-preset", "veryfast",
-                        "-pix_fmt", "yuv420p", "-vf", f"scale={width}:{height}", "-c:a", "aac", "-ar", "48000", "-ac", "2",
-                        str(clip)], check=True)
+        segment(kind, overlay if still else shots[step], overlay, wav, clip, still)
         parts.append(clip)
     listing = folder / f"{kind}-list.txt"
     listing.write_text("".join(f"file '{part.name}'\n" for part in parts))
