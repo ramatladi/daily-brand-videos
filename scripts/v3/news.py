@@ -16,7 +16,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, read_english_script, speech_assets
@@ -56,6 +56,22 @@ def ident_card(kind):
     mark = logo("wordmark-white.png", int(width * (0.5 if kind == "video" else 0.74)))
     card.paste(mark, ((width - mark.width) // 2, (height - mark.height) // 2), mark)
     return card
+
+
+def frame_photo(photo, kind):
+    """The whole photo, never cut off: if its shape differs from the frame's, it is
+    fitted inside the frame over a soft, darkened blur of itself (no bars, no text)."""
+    width, height = (round(v * PAN) for v in SIZE[kind])
+    frame_ratio, photo_ratio = width / height, photo.width / photo.height
+    if 0.8 <= photo_ratio / frame_ratio <= 1.25:
+        return ImageOps.fit(photo, (width, height), Image.LANCZOS)
+    back = ImageOps.fit(photo, (width // 8, height // 8), Image.LANCZOS).filter(ImageFilter.GaussianBlur(6))
+    back = back.resize((width, height), Image.LANCZOS)
+    back = Image.blend(back, Image.new("RGB", back.size, NAVY), 0.35)
+    scale = min(width / photo.width, height / photo.height) / PAN * 0.98  # stays whole while panning
+    front = photo.resize((round(photo.width * scale), round(photo.height * scale)), Image.LANCZOS)
+    back.paste(front, ((width - front.width) // 2, (height - front.height) // 2))
+    return back
 
 
 def sentences(text):
@@ -160,7 +176,7 @@ def render(kind, edition, stories, folder, model):
         if total + len(text.split()) / 2.5 + 8 > LIMIT[kind]:
             break
         background = folder / f"{kind}-{number}.jpg"
-        ImageOps.fit(photo, (round(width * PAN), round(height * PAN)), Image.LANCZOS).save(background, quality=93)
+        frame_photo(photo, kind).save(background, quality=93)
         add(f"story{number}", text, background, number, False, bug)
         credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"
         used.append({"id": story.id, "title": story.title, "url": story.canonical, "credit": credit})
