@@ -1,0 +1,112 @@
+name: Global Newsflix v3 daily (2 Shorts + 1 video, 4K, narrator only)
+
+# Sello's standard (11 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00),
+# 4K, official logo, narration only, no on-screen text. English-language editions run on their own;
+# other editions need an approved English script and go through v3-news.yml.
+on:
+  schedule:
+    - cron: '17 8 * * *'   # 10:17 SAST, after the YouTube allowance resets: Short + video
+    - cron: '47 15 * * *'  # 17:47 SAST: second Short
+  workflow_dispatch:
+    inputs:
+      kinds:
+        description: short, video or short,video
+        default: short
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      kinds: ${{ steps.k.outputs.kinds }}
+    steps:
+      - id: k
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT: ${{ inputs.kinds }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            [ "$SCHEDULE" = '17 8 * * *' ] && k='short,video' || k='short'
+          else k="$INPUT"; fi
+          echo "kinds=$k" >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        edition: [WW, US, GB, CA, ZA, AU, NZ, IE, IS, SG]
+    concurrency:
+      group: v3-news-${{ matrix.edition }}
+      cancel-in-progress: false
+    environment: youtube-edition-${{ matrix.edition }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Render (4K, official logo, narration only, no on-screen text)
+        env:
+          EDITION: ${{ matrix.edition }}
+          KINDS: ${{ needs.plan.outputs.kinds }}
+          ENGLISH_SCRIPT: ''
+        run: |
+          set -- --kinds "$KINDS"
+          if [ -n "$ENGLISH_SCRIPT" ]; then
+            printf '%s\n' "$ENGLISH_SCRIPT" > "$RUNNER_TEMP/english-script.json"
+            set -- "$@" --script "$RUNNER_TEMP/english-script.json"
+          fi
+          python -m scripts.v3.news "$EDITION" "$RUNNER_TEMP/v3" "$@"
+      - name: Check every file (4K, length limits, audio present)
+        working-directory: ${{ runner.temp }}/v3
+        run: |
+          for f in short.mp4 video.mp4; do
+            [ -f "$f" ] || continue
+            ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of json "$f" > "$f.probe.json"
+            python - "$f" <<'EOF'
+          import json, sys
+          name = sys.argv[1]; probe = json.load(open(name + ".probe.json"))
+          video = [s for s in probe["streams"] if s["codec_type"] == "video"][0]
+          assert any(s["codec_type"] == "audio" for s in probe["streams"]), "no narration"
+          size = (video["width"], video["height"]); seconds = float(probe["format"]["duration"])
+          want = (2160, 3840) if name.startswith("short") else (3840, 2160)
+          assert size == want, f"{name} is {size}, not 4K {want}"
+          assert seconds <= (179 if name.startswith("short") else 300), f"{name} runs {seconds:.1f}s"
+          print(name, size, round(seconds, 1), "OK")
+          EOF
+          done
+      - name: Stage for review
+        env:
+          EDITION: ${{ matrix.edition }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          lower=$(echo "$EDITION" | tr 'A-Z' 'a-z'); cd "$RUNNER_TEMP/v3"
+          files=("v3-$lower.json"); cp result.json "v3-$lower.json"
+          for k in short video; do [ -f "$k.mp4" ] && cp "$k.mp4" "v3-$lower-$k.mp4" && files+=("v3-$lower-$k.mp4"); done
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+      - name: Publish
+        env:
+          EDITION: ${{ matrix.edition }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.publish "$EDITION" "$RUNNER_TEMP/v3"
