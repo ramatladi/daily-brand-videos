@@ -8,6 +8,7 @@ Shorts are 2160x3840 and at most 2 min 59 s; videos are 3840x2160 and at most 5 
 """
 
 import argparse
+import dataclasses
 import io
 import json
 import re
@@ -108,8 +109,7 @@ def reviewed_story(edition, script_path, now):
     paragraphs = record["paragraphs"]
     if isinstance(paragraphs, str):
         paragraphs = json.loads(paragraphs)
-    story.title, story.synopsis, story.paragraphs = record["title"], record["synopsis"], paragraphs
-    return story
+    return dataclasses.replace(story, title=record["title"], synopsis=record["synopsis"], paragraphs=paragraphs)
 
 
 def pick_stories(edition, now, count, scripts):
