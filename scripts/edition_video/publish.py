@@ -61,25 +61,43 @@ def load_api():
     return build("youtube", "v3", credentials=credentials, cache_discovery=False)
 
 
+# YouTube quota (Sello, 11 Dec 2026): every playlistItems.list / videos.list call costs quota from the project's
+# shared 10,000-unit daily pool, and one run used to re-read the same upload playlist up to 8 times (today plus
+# seven earlier days, then the source history). Pages are now read once per run and reused; any upload clears them.
+_PLAYLIST_PAGES = {}
+
+
+def forget_playlist_pages():
+    _PLAYLIST_PAGES.clear()
+
+
+def playlist_page(api, playlist, page_token):
+    """One page of the upload playlist plus its videos (snippet, status), read at most once per run."""
+    key = (id(api), playlist, page_token)
+    if key not in _PLAYLIST_PAGES:
+        response = api.playlistItems().list(part="snippet,contentDetails", playlistId=playlist,
+                                            maxResults=50, pageToken=page_token).execute(num_retries=3)
+        ids = [item["contentDetails"]["videoId"] for item in response.get("items", [])]
+        videos = api.videos().list(part="snippet,status", id=",".join(ids)).execute(num_retries=3) if ids else {}
+        _PLAYLIST_PAGES[key] = (response, videos)
+    return _PLAYLIST_PAGES[key]
+
+
 def find_existing(api, playlist, channel_id, tags, start):
     found = {}
     next_page = None
     for _ in range(5):
-        response = api.playlistItems().list(part="snippet,contentDetails", playlistId=playlist,
-                                           maxResults=50, pageToken=next_page).execute(num_retries=3)
+        response, results = playlist_page(api, playlist, next_page)
         items = response.get("items", [])
-        ids = [item["contentDetails"]["videoId"] for item in items]
-        if ids:
-            results = api.videos().list(part="snippet,status", id=",".join(ids)).execute(num_retries=3)
-            for item in results.get("items", []):
-                if item["snippet"]["channelId"] != channel_id:
-                    continue
-                marks = set(item["snippet"].get("tags", []))
-                for kind, tag in tags.items():
-                    if tag in marks:
-                        if kind in found and found[kind]["id"] != item["id"]:
-                            raise ValueError(f"Multiple YouTube uploads already exist for {tag}")
-                        found[kind] = item
+        for item in results.get("items", []):
+            if item["snippet"]["channelId"] != channel_id:
+                continue
+            marks = set(item["snippet"].get("tags", []))
+            for kind, tag in tags.items():
+                if tag in marks:
+                    if kind in found and found[kind]["id"] != item["id"]:
+                        raise ValueError(f"Multiple YouTube uploads already exist for {tag}")
+                    found[kind] = item
         next_page = response.get("nextPageToken")
         if not next_page or (items and all(datetime.fromisoformat(item["snippet"]["publishedAt"]) < start for item in items)):
             return found
@@ -390,6 +408,7 @@ def publish(api, folder, channel_id, now, tickets):
             continue
         media = MediaFileUpload(str(folder / kind / "video.mp4"), mimetype="video/mp4",
                                 chunksize=8 * 1024 * 1024, resumable=True)
+        forget_playlist_pages()
         upload = api.videos().insert(part="snippet,status", media_body=media, body={
             "snippet": snippets[kind],
             "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False},

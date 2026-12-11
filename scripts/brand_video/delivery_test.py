@@ -16,6 +16,7 @@ from .editorial import BRAND_NAMES, editorial_cut
 from .presentation import presentation_name, source_key
 from scripts.edition_video.render import SIZES
 from scripts.edition_video.staging import file_digest
+from scripts.edition_video.publish import forget_playlist_pages
 
 
 CHANNEL = "UC" + "A" * 22
@@ -186,6 +187,9 @@ def history_item(video_id, brand, url, *, channel=CHANNEL, privacy="public", upl
 
 
 class DeliveryTest(unittest.TestCase):
+    def setUp(self):
+        forget_playlist_pages()
+
     def test_every_brand_is_proof_gated_and_uses_its_exact_youtube_handle(self):
         for brand, handle in HANDLES.items():
             with self.subTest(brand=brand), tempfile.TemporaryDirectory() as temp:
@@ -420,10 +424,22 @@ class DeliveryTest(unittest.TestCase):
                 api.videos().list.return_value = response({"items": rows})
                 self.assertEqual({public, private}, recent_brand_sources(api, brand, CHANNEL))
 
-    def test_history_has_a_five_page_bound_and_skips_demo_brands(self):
+    def test_playlist_pages_are_read_once_per_run_until_an_upload(self):
+        from scripts.edition_video.publish import playlist_page
         api = mock_youtube([])
         api.playlistItems().list.side_effect = None
-        api.playlistItems().list.return_value = response({"items": [], "nextPageToken": "additional"})
+        api.playlistItems().list.return_value = response({"items": []})
+        for _ in range(7):
+            playlist_page(api, "UUx", None)
+        self.assertEqual(1, api.playlistItems().list.call_count)
+        forget_playlist_pages()
+        playlist_page(api, "UUx", None)
+        self.assertEqual(2, api.playlistItems().list.call_count)
+
+    def test_history_has_a_five_page_bound_and_skips_demo_brands(self):
+        forget_playlist_pages()
+        api = mock_youtube([])
+        api.playlistItems().list.side_effect = [response({"items": [], "nextPageToken": f"page{n}"}) for n in range(9)]
         self.assertEqual(set(), recent_brand_sources(api, "tenthcommerce", CHANNEL))
         self.assertEqual(5, api.playlistItems().list.call_count)
         api.reset_mock()

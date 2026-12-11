@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 from scripts.edition_video.dispatch import publication_links
 from scripts.edition_video.presentation import PRESENTATION_LIMIT, verify_receipts
 from scripts.edition_video.publish import (
-    CHANNEL_ID, FORMATS, TIMEZONE, VIDEO_ID, delivery_match, delivery_rows, find_existing,
+    CHANNEL_ID, FORMATS, TIMEZONE, VIDEO_ID, delivery_match, delivery_rows, find_existing, forget_playlist_pages,
+    playlist_page,
     processed, upload_custom_thumbnails, verify_media, video_snippet, wait_for_videos,
 )
 from scripts.edition_video.render import SIZES
@@ -165,12 +166,10 @@ def recent_brand_sources(api, brand, channel_id):
     sources = set()
     token = None
     for _ in range(5):
-        page = api.playlistItems().list(part="contentDetails", playlistId=playlist,
-                                        maxResults=50, pageToken=token).execute(num_retries=3)
+        page, videos = playlist_page(api, playlist, token)
         ids = {video_id for row in page.get("items", [])[:50]
                if VIDEO_ID.fullmatch(video_id := row.get("contentDetails", {}).get("videoId", ""))}
         if ids:
-            videos = api.videos().list(part="snippet,status", id=",".join(sorted(ids))).execute(num_retries=3)
             for item in videos.get("items", []):
                 if item.get("id") in ids and (source := history_source(item, brand, channel_id, canonicalize)):
                     sources.add(source)
@@ -299,6 +298,7 @@ def presentation_label(plan, folder, kind):
 
 
 def insert_private(api, folder, snippet, upload_file):
+    forget_playlist_pages()
     upload = api.videos().insert(part="snippet,status", media_body=upload_file(
         str(folder / "video.mp4"), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True),
         body={"snippet": snippet, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}})
