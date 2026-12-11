@@ -1,0 +1,101 @@
+name: Global Newsflix v3 (4K, narrator only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition code (WW for global)
+        type: string
+        required: true
+      kinds:
+        description: short, video or short,video
+        default: short
+        type: string
+        required: true
+      english_script:
+        description: Approved English script JSON (non-English editions only)
+        default: ''
+        type: string
+        required: false
+      publish:
+        description: Publish to the edition's YouTube channel
+        default: false
+        type: boolean
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    concurrency:
+      group: v3-news-${{ inputs.edition }}
+      cancel-in-progress: false
+    environment: ${{ inputs.publish && format('youtube-edition-{0}', inputs.edition) || 'edition-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Render (4K, official logo, narration only, no on-screen text)
+        env:
+          EDITION: ${{ inputs.edition }}
+          KINDS: ${{ inputs.kinds }}
+          ENGLISH_SCRIPT: ${{ inputs.english_script }}
+        run: |
+          set -- --kinds "$KINDS"
+          if [ -n "$ENGLISH_SCRIPT" ]; then
+            printf '%s\n' "$ENGLISH_SCRIPT" > "$RUNNER_TEMP/english-script.json"
+            set -- "$@" --script "$RUNNER_TEMP/english-script.json"
+          fi
+          python -m scripts.v3.news "$EDITION" "$RUNNER_TEMP/v3" "$@"
+      - name: Check every file (4K, length limits, audio present)
+        working-directory: ${{ runner.temp }}/v3
+        run: |
+          for f in short.mp4 video.mp4; do
+            [ -f "$f" ] || continue
+            ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of json "$f" > "$f.probe.json"
+            python - "$f" <<'EOF'
+          import json, sys
+          name = sys.argv[1]; probe = json.load(open(name + ".probe.json"))
+          video = [s for s in probe["streams"] if s["codec_type"] == "video"][0]
+          assert any(s["codec_type"] == "audio" for s in probe["streams"]), "no narration"
+          size = (video["width"], video["height"]); seconds = float(probe["format"]["duration"])
+          want = (2160, 3840) if name.startswith("short") else (3840, 2160)
+          assert size == want, f"{name} is {size}, not 4K {want}"
+          assert seconds <= (179 if name.startswith("short") else 300), f"{name} runs {seconds:.1f}s"
+          print(name, size, round(seconds, 1), "OK")
+          EOF
+          done
+      - name: Stage for review
+        env:
+          EDITION: ${{ inputs.edition }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          lower=$(echo "$EDITION" | tr 'A-Z' 'a-z'); cd "$RUNNER_TEMP/v3"
+          files=("v3-$lower.json"); cp result.json "v3-$lower.json"
+          for k in short video; do [ -f "$k.mp4" ] && cp "$k.mp4" "v3-$lower-$k.mp4" && files+=("v3-$lower-$k.mp4"); done
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+      - name: Publish
+        if: inputs.publish
+        env:
+          EDITION: ${{ inputs.edition }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.publish "$EDITION" "$RUNNER_TEMP/v3"
