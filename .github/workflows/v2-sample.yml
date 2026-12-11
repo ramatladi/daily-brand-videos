@@ -28,13 +28,13 @@ jobs:
         with:
           path: voice-assets
           key: edition-voice-v1.0
-      - name: Render the Austria sample (no YouTube access)
-        run: python -m scripts.v2.news AT "$RUNNER_TEMP/v2" --english-script assets/samples/AT.json
+      - name: Render the UK bulletin sample (no YouTube access)
+        run: python -m scripts.v2.bulletin GB "$RUNNER_TEMP/v2"
       - name: Stage the sample for review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="staging-$(TZ=Africa/Johannesburg date +%F)"
           cd "$RUNNER_TEMP/v2"
-          cp video.mp4 v2-sample-at-video.mp4; cp short.mp4 v2-sample-at-short.mp4; cp result.json v2-sample-at-result.json
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber v2-sample-at-video.mp4 v2-sample-at-short.mp4 v2-sample-at-result.json
+          cp video.mp4 v3-bulletin-gb-video.mp4; cp short.mp4 v3-bulletin-gb-short.mp4; cp metadata.json v3-bulletin-gb-metadata.json
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber v3-bulletin-gb-video.mp4 v3-bulletin-gb-short.mp4 v3-bulletin-gb-metadata.json

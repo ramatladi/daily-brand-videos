@@ -158,7 +158,7 @@ def segment(kind, background, overlay, wav, out, index, still=False):
         video = (f"[0:v]zoompan=z='min(1+0.0009*on,1.14)':{direction}:y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={FPS}[bg]")
         inputs = ["-i", background]
     run(*inputs, "-loop", "1", "-t", f"{frames / FPS:.2f}", "-i", overlay, "-i", wav,
-        "-filter_complex", f"{video};[1:v]format=rgba,fade=in:st=0:d=0.35:alpha=1[ov];[bg][ov]overlay=0:0:shortest=1,format=yuv420p[v];[2:a]apad[a]",
+        "-filter_complex", f"{video};[1:v]format=rgba{',fade=in:st=0:d=0.35:alpha=1' if still else ''}[ov];[bg][ov]overlay=0:0:shortest=1,format=yuv420p[v];[2:a]apad[a]",
         "-map", "[v]", "-map", "[a]", "-t", f"{frames / FPS:.2f}", "-r", FPS, "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "21", "-c:a", "aac", "-ar", "48000", "-ac", "2", out)
 
