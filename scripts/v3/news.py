@@ -265,6 +265,11 @@ def main():
     model = Kokoro(*speech_assets(Path("voice-assets")))
     stories = pick_stories(args.edition, now, max(STORIES[k] for k in kinds), args.script)
     result = {"edition": args.edition, "date": now.date().isoformat()}
+    if not stories:   # no current illustrated story in this edition: nothing honest to narrate today
+        result["skipped"] = "no current illustrated story"
+        (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+        print("V3_SKIPPED no current illustrated story")
+        return
     for kind in kinds:
         path, seconds, used = render(kind, args.edition, stories[:STORIES[kind]], folder, model)
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), **metadata(args.edition, now, kind, used)}
