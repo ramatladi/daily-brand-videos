@@ -1,0 +1,139 @@
+name: Brand channels v3 (2 Shorts + 1 video a day, 4K, narrator only)
+
+# Sello's standard (11-12 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00), 4K,
+# the channel's official logo, narration only, no on-screen text. Topics, live-site capture and the editorial
+# check come from scripts/brand_video; rendering is scripts/v3/brand.py.
+on:
+  schedule:
+    - cron: '47 8 * * *'   # 10:47 SAST: Short + video
+    - cron: '17 16 * * *'  # 18:17 SAST: second Short
+  push:
+    branches: [v3-brands]   # preview-only QA renders of this branch; never publishes
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: One brand, or blank for all six
+        default: ''
+        type: string
+      kinds:
+        description: short, video or short,video
+        default: short
+        type: string
+      publish:
+        description: Publish to the brand's channel
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      kinds: ${{ steps.p.outputs.kinds }}
+      brands: ${{ steps.p.outputs.brands }}
+      publish: ${{ steps.p.outputs.publish }}
+    steps:
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          KINDS: ${{ inputs.kinds }}
+          BRAND: ${{ inputs.brand }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          all='["contifield","glaciermodels","mutualchapter","nunagaming","frontier36","tenthcommerce"]'
+          if [ "$EVENT" = schedule ]; then
+            [ "$SCHEDULE" = '47 8 * * *' ] && k='short,video' || k='short'
+            b="$all"; pub=true
+          else
+            k="${KINDS:-short,video}"; [ "$PUBLISH" = true ] && pub=true || pub=false
+            case "$BRAND" in "") b="$all";; contifield|glaciermodels|mutualchapter|nunagaming|frontier36|tenthcommerce) b="[\"$BRAND\"]";; *) echo "unknown brand"; exit 1;; esac
+          fi
+          { echo "kinds=$k"; echo "brands=$b"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        brand: ${{ fromJSON(needs.plan.outputs.brands) }}
+    concurrency:
+      group: brand-v3-${{ matrix.brand }}
+      cancel-in-progress: false
+    environment: ${{ needs.plan.outputs.publish == 'true' && format('youtube-brand-{0}', matrix.brand) || 'brand-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Prepare the browser and media tools
+        env:
+          BRAND: ${{ matrix.brand }}
+        run: |
+          python -m pip install --quiet playwright kokoro-onnx soundfile pillow google-api-python-client google-auth==2.62.0 numpy
+          if [ "$BRAND" = frontier36 ]; then
+            python -m playwright install --with-deps firefox
+            python -m playwright install ffmpeg
+            printf 'FRONTIER_CAPTURE_BROWSER=firefox\n' >> "$GITHUB_ENV"
+          elif test -x /usr/bin/google-chrome; then
+            python -m playwright install ffmpeg
+            printf 'CHROME=/usr/bin/google-chrome\n' >> "$GITHUB_ENV"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          if ! command -v ffmpeg >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Render (4K, official logo, narration only, no on-screen text)
+        env:
+          BRAND: ${{ matrix.brand }}
+          KINDS: ${{ needs.plan.outputs.kinds }}
+        run: python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" --kinds "$KINDS"
+      - name: Check every file (4K, length limits, audio present)
+        working-directory: ${{ runner.temp }}/v3
+        run: |
+          for f in short.mp4 video.mp4; do
+            [ -f "$f" ] || continue
+            ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of json "$f" > "$f.probe.json"
+            python - "$f" <<'PY'
+          import json, sys
+          name = sys.argv[1]; probe = json.load(open(name + ".probe.json"))
+          video = [s for s in probe["streams"] if s["codec_type"] == "video"][0]
+          assert any(s["codec_type"] == "audio" for s in probe["streams"]), "no narration"
+          size = (video["width"], video["height"]); seconds = float(probe["format"]["duration"])
+          want = (2160, 3840) if name.startswith("short") else (3840, 2160)
+          assert size == want, f"{name} is {size}, not 4K {want}"
+          assert seconds <= (179 if name.startswith("short") else 300), f"{name} runs {seconds:.1f}s"
+          print(name, size, round(seconds, 1), "OK")
+          PY
+          done
+      - name: Stage for review
+        env:
+          BRAND: ${{ matrix.brand }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          cd "$RUNNER_TEMP/v3"; files=("v3-brand-$BRAND.json"); cp result.json "v3-brand-$BRAND.json"
+          for k in short video; do [ -f "$k.mp4" ] && cp "$k.mp4" "v3-brand-$BRAND-$k.mp4" && files+=("v3-brand-$BRAND-$k.mp4"); done
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+      - name: Publish
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          BRAND: ${{ matrix.brand }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.publish "$BRAND" "$RUNNER_TEMP/v3" --category 22
