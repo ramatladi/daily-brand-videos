@@ -27,6 +27,10 @@ SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
 INK = (10, 19, 34)
 FPS = 25
+MIN_SECONDS = 10
+# The site footage or photo sits in its own box; the logo mark sits in the margin, never on top of content.
+BOX = {"video": (3302, 1858, 269, 151), "short": (1772, 3150, 194, 420)}   # width, height, left, top
+MARK = {"video": (210, 30, 90), "short": (240, 960, 110)}                   # size, left, top
 CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())["brands"]
 
 
@@ -65,8 +69,8 @@ def cards(kind, logo, folder):
     card.paste(mark, ((width - size) // 2, (height - size) // 2), mark)
     card.save(folder / f"{kind}-card.png")
     bug = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    small = logo.resize((210, 210) if kind == "video" else (240, 240), Image.LANCZOS)
-    bug.alpha_composite(small, (90, 80) if kind == "video" else (110, 330))
+    size, left, top = MARK[kind]
+    bug.alpha_composite(logo.resize((size, size), Image.LANCZOS), (left, top))
     bug.save(folder / f"{kind}-bug.png")
 
 
@@ -95,18 +99,27 @@ def render(kind, cut, capture, folder, voice):
         total += duration
         if total + 2.4 > LIMIT[kind] - 2:
             raise ValueError(f"The {kind} narration does not fit within its limit")
+        bw, bh, left, top = BOX[kind]
         if recording:
             span = max(0.3, float(interval["end"]) - float(interval["start"]))
             source = ["-ss", interval["start"], "-i", recording]
             speed = min(1.0, duration / span)
-            timing = f"trim=duration={span},setpts={speed}*(PTS-STARTPTS),"
+            frame = (f"[0:v]trim=duration={span},setpts={speed}*(PTS-STARTPTS),"
+                     f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                     f"pad={width}:{height}:{left}+({bw}-iw)/2:{top}+({bh}-ih)/2:color=0x0a1322,fps={FPS},"
+                     f"tpad=stop_mode=clone:stop_duration={duration},setsar=1[s];")
         else:
-            source = ["-loop", 1, "-i", hero]
-            timing = ""
-        frame = (f"[0:v]{timing}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,"
-                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x0a1322,fps={FPS},"
-                 f"tpad=stop_mode=clone:stop_duration={duration},setsar=1[s];"
-                 f"[s][1:v]overlay=0:0,format=yuv420p[v];[2:a]apad[a]")
+            # A still: shown whole, drifting slowly, over a blurred, darkened fill of itself.
+            source = ["-loop", 1, "-framerate", FPS, "-i", hero]
+            zw, zh = int(bw * 1.06) // 2 * 2, int(bh * 1.06) // 2 * 2
+            drift = "(iw-ow)*t/%.3f" % duration if index % 2 == 0 else "(iw-ow)*(1-t/%.3f)" % duration
+            frame = (f"[0:v]split[a][b];[a]scale={width // 8}:{height // 8}:force_original_aspect_ratio=increase,"
+                     f"crop={width // 8}:{height // 8},gblur=sigma=6,scale={width}:{height},"
+                     f"eq=brightness=-0.28:saturation=0.8[bg];"
+                     f"[b]scale={zw}:{zh}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                     f"crop=trunc(iw/1.06/2)*2:trunc(ih/1.06/2)*2:x='{drift}':y='(ih-oh)/2'[fg];"
+                     f"[bg][fg]overlay=x='{left}+({bw}-w)/2':y='{top}+({bh}-h)/2',fps={FPS},setsar=1[s];")
+        frame += "[s][1:v]overlay=0:0,format=yuv420p[v];[2:a]apad[a]"
         out = folder / f"{kind}-beat-{index}.mp4"
         run(*source, "-loop", 1, "-i", folder / f"{kind}-bug.png", "-i", wav, "-filter_complex", frame,
             "-map", "[v]", "-map", "[a]", "-t", duration, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast",
@@ -120,7 +133,7 @@ def render(kind, cut, capture, folder, voice):
         "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
         "-movflags", "+faststart", output.name, cwd=folder)
     seconds = seconds_of(output)
-    if not 10 <= seconds <= LIMIT[kind]:
+    if not MIN_SECONDS <= seconds <= LIMIT[kind]:
         raise ValueError(f"The {kind} runs {seconds:.1f} s, outside its limit")
     return output, seconds
 
