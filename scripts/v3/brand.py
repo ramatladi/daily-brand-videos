@@ -1,0 +1,174 @@
+"""Brand channels v3: 4K, narrator-only Shorts and videos with the channel's official logo.
+
+Reuses the brand pipeline's topic selection, live-site capture and editorial check (scripts.brand_video),
+then renders to Sello's standard (11-12 Dec 2026): Shorts 2160x3840 <= 2:59, videos 3840x2160 <= 5:00;
+the official logo (the channel's own YouTube avatar) opens and closes each item with a small corner mark;
+the site footage fills the frame; narration only, with no captions, title cards or link cards on screen.
+Titles, links and details go in the description.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import tempfile
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from scripts.brand_video.editorial import verify_brand_editorial
+from scripts.brand_video.preview import source_for
+from scripts.edition_video.publish import TIMEZONE
+from scripts.edition_video.render import VOICE, speech_assets
+
+SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
+LIMIT = {"video": 300.0, "short": 179.0}
+INK = (10, 19, 34)
+FPS = 25
+MIN_SECONDS = 10
+# The site footage or photo sits in its own box; the logo mark sits in the margin, never on top of content.
+BOX = {"video": (3302, 1858, 269, 151), "short": (1772, 3150, 194, 420)}   # width, height, left, top
+MARK = {"video": (210, 30, 90), "short": (240, 960, 110)}                   # size, left, top
+CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())["brands"]
+
+
+def run(*args, cwd=None):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True, cwd=cwd)
+
+
+def seconds_of(path):
+    return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
+                                          "csv=p=0", str(path)]).decode())
+
+
+def official_logo(brand, folder):
+    """The channel's own avatar (its official logo), from the public channel page, as a circle."""
+    page = urllib.request.urlopen(urllib.request.Request(
+        f"https://www.youtube.com/channel/{CHANNELS[brand]}", headers={"User-Agent": "Mozilla/5.0",
+                                                                        "Accept-Language": "en"}), timeout=60).read()
+    match = re.search(rb'<meta property="og:image" content="([^"]+)"', page)
+    if not match:
+        raise ValueError("The channel's official logo could not be found")
+    url = re.sub(r"=s\d+[^\"]*$", "=s2048-no-rj", match.group(1).decode())
+    path = folder / "logo.png"
+    path.write_bytes(urllib.request.urlopen(url, timeout=60).read())
+    image = Image.open(path).convert("RGBA")
+    mask = Image.new("L", image.size, 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, image.width - 1, image.height - 1), fill=255)
+    image.putalpha(mask)
+    return image
+
+
+def cards(kind, logo, folder):
+    width, height = SIZE[kind]
+    card = Image.new("RGB", (width, height), INK)
+    size = int(min(width, height) * 0.55)
+    mark = logo.resize((size, size), Image.LANCZOS)
+    card.paste(mark, ((width - size) // 2, (height - size) // 2), mark)
+    card.save(folder / f"{kind}-card.png")
+    bug = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    size, left, top = MARK[kind]
+    bug.alpha_composite(logo.resize((size, size), Image.LANCZOS), (left, top))
+    bug.save(folder / f"{kind}-bug.png")
+
+
+def silent_card(kind, folder, name, seconds=2.4):
+    out = folder / f"{kind}-{name}.mp4"
+    run("-loop", 1, "-framerate", FPS, "-t", seconds, "-i", folder / f"{kind}-card.png",
+        "-f", "lavfi", "-t", seconds, "-i", "anullsrc=r=48000:cl=stereo",
+        "-vf", "format=yuv420p", "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 19,
+        "-c:a", "aac", "-b:a", "192k", "-shortest", out)
+    return out
+
+
+def render(kind, cut, capture, folder, voice):
+    import soundfile
+
+    recording, intervals, hero = capture
+    width, height = SIZE[kind]
+    parts = [silent_card(kind, folder, "intro")]
+    total = 2.4
+    for index, (beat, interval) in enumerate(zip(cut["beats"], intervals, strict=True)):
+        line = beat["narration"].strip()
+        audio, rate = voice.create(line, voice=VOICE, speed=1.0, lang="en-us")
+        wav = folder / f"{kind}-voice-{index}.wav"
+        soundfile.write(wav, audio, rate)
+        duration = len(audio) / rate + 0.35
+        total += duration
+        if total + 2.4 > LIMIT[kind] - 2:
+            raise ValueError(f"The {kind} narration does not fit within its limit")
+        bw, bh, left, top = BOX[kind]
+        if recording:
+            span = max(0.3, float(interval["end"]) - float(interval["start"]))
+            source = ["-ss", interval["start"], "-i", recording]
+            speed = min(1.0, duration / span)
+            frame = (f"[0:v]trim=duration={span},setpts={speed}*(PTS-STARTPTS),"
+                     f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                     f"pad={width}:{height}:{left}+({bw}-iw)/2:{top}+({bh}-ih)/2:color=0x0a1322,fps={FPS},"
+                     f"tpad=stop_mode=clone:stop_duration={duration},setsar=1[s];")
+        else:
+            # A still: shown whole, drifting slowly, over a blurred, darkened fill of itself.
+            source = ["-loop", 1, "-framerate", FPS, "-i", hero]
+            zw, zh = int(bw * 1.06) // 2 * 2, int(bh * 1.06) // 2 * 2
+            drift = "(iw-ow)*t/%.3f" % duration if index % 2 == 0 else "(iw-ow)*(1-t/%.3f)" % duration
+            frame = (f"[0:v]split[a][b];[a]scale={width // 8}:{height // 8}:force_original_aspect_ratio=increase,"
+                     f"crop={width // 8}:{height // 8},gblur=sigma=6,scale={width}:{height},"
+                     f"eq=brightness=-0.28:saturation=0.8[bg];"
+                     f"[b]scale={zw}:{zh}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                     f"crop=trunc(iw/1.06/2)*2:trunc(ih/1.06/2)*2:x='{drift}':y='(ih-oh)/2'[fg];"
+                     f"[bg][fg]overlay=x='{left}+({bw}-w)/2':y='{top}+({bh}-h)/2',fps={FPS},setsar=1[s];")
+        frame += "[s][1:v]overlay=0:0,format=yuv420p[v];[2:a]apad[a]"
+        out = folder / f"{kind}-beat-{index}.mp4"
+        run(*source, "-loop", 1, "-i", folder / f"{kind}-bug.png", "-i", wav, "-filter_complex", frame,
+            "-map", "[v]", "-map", "[a]", "-t", duration, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", 19, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", 48000, "-ac", 2, out)
+        parts.append(out)
+    parts.append(silent_card(kind, folder, "outro"))
+    listing = folder / f"{kind}.txt"
+    listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
+    output = folder / f"{kind}.mp4"
+    run("-f", "concat", "-safe", 0, "-i", listing.name, "-c:v", "libx264", "-preset", "veryfast", "-crf", 19,
+        "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", output.name, cwd=folder)
+    seconds = seconds_of(output)
+    if not MIN_SECONDS <= seconds <= LIMIT[kind]:
+        raise ValueError(f"The {kind} runs {seconds:.1f} s, outside its limit")
+    return output, seconds
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("brand", choices=CHANNELS)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--kinds", default="short")
+    parser.add_argument("--offering", default="")
+    args = parser.parse_args()
+    from kokoro_onnx import Kokoro
+
+    now = datetime.now(TIMEZONE)
+    folder = args.output.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
+    plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
+                                        Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture")
+    verify_brand_editorial(plan)
+    voice = Kokoro(*speech_assets(Path("voice-assets")))
+    logo = official_logo(args.brand, folder)
+    slot = "morning" if now.hour < 12 else "evening"
+    result = {"brand": args.brand, "date": now.date().isoformat()}
+    for kind in kinds:
+        cards(kind, logo, folder)
+        path, seconds = render(kind, plan[kind], captures[kind], folder, voice)
+        cut = plan[kind]
+        title = cut["title"] if kind == "video" else (cut["title"][:91].rstrip() + " #shorts")
+        result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
+                        "description": cut["description"],
+                        "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"]}
+    (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("V3_BRAND_RENDERED " + json.dumps({k: v["seconds"] for k, v in result.items() if isinstance(v, dict)}))
+
+
+if __name__ == "__main__":
+    main()
