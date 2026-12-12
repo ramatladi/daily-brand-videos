@@ -128,11 +128,45 @@ def reviewed_story(edition, script_path, now):
     return dataclasses.replace(story, title=record["title"], synopsis=record["synopsis"], paragraphs=paragraphs)
 
 
+_TRANSLATOR = None
+
+
+def english_story(story):
+    """Sello (12 Dec 2026): every edition is narrated in English. A non-English story is machine-translated
+    with the pinned local M2M100 model; any segment whose numbers differ from the source is dropped, and the
+    story is skipped if its headline or synopsis fails that check."""
+    global _TRANSLATOR
+    if story.language.lower().split("-")[0] == "en":
+        return story
+    from scripts.edition_video import translate
+
+    if _TRANSLATOR is None:
+        from huggingface_hub import snapshot_download
+
+        directory = snapshot_download(repo_id=translate.MODEL_REPO, revision=translate.MODEL_REVISION,
+                                      allow_patterns=translate.MODEL_FILES, token=False)
+        _TRANSLATOR = translate.local_translation(directory)
+    try:
+        draft = translate.translated_draft(story, _TRANSLATOR)
+    except ValueError:
+        return None
+    bad = set(draft["machine_translation"]["numeric_check_segments"])
+    if 0 in bad or 1 in bad:
+        return None
+    paragraphs = [text for index, text in enumerate(draft["paragraphs"], 2) if index not in bad]
+    return dataclasses.replace(story, title=draft["title"], synopsis=draft["synopsis"], paragraphs=paragraphs)
+
+
 def pick_stories(edition, now, count, scripts):
     picked = []
-    candidates = [reviewed_story(edition, path, now) for path in scripts] if scripts else \
-        iter_stories(edition, now=now, language="en")
+    if scripts:
+        candidates = [reviewed_story(edition, path, now) for path in scripts]
+    else:
+        english = list(iter_stories(edition, now=now, language="en"))
+        candidates = english if english else (english_story(s) for s in iter_stories(edition, now=now))
     for story in candidates:
+        if story is None:
+            continue
         try:
             photo = load_photo(story.image)
         except Exception:
@@ -231,6 +265,11 @@ def main():
     model = Kokoro(*speech_assets(Path("voice-assets")))
     stories = pick_stories(args.edition, now, max(STORIES[k] for k in kinds), args.script)
     result = {"edition": args.edition, "date": now.date().isoformat()}
+    if not stories:   # no current illustrated story in this edition: nothing honest to narrate today
+        result["skipped"] = "no current illustrated story"
+        (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+        print("V3_SKIPPED no current illustrated story")
+        return
     for kind in kinds:
         path, seconds, used = render(kind, args.edition, stories[:STORIES[kind]], folder, model)
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), **metadata(args.edition, now, kind, used)}

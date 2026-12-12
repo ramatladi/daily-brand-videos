@@ -1,8 +1,8 @@
 name: Global Newsflix v3 daily (2 Shorts + 1 video, 4K, narrator only)
 
 # Sello's standard (11 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00),
-# 4K, official logo, narration only, no on-screen text. English-language editions run on their own;
-# other editions need an approved English script and go through v3-news.yml.
+# 4K, official logo, narration only, no on-screen text. Every edition is narrated in English (Sello, 12 Dec 2026):
+# non-English stories are machine-translated with a numbers check.
 on:
   schedule:
     - cron: '17 8 * * *'   # 10:17 SAST, after the YouTube allowance resets: Short + video
@@ -39,7 +39,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        edition: [WW, US, GB, CA, ZA, AU, NZ, IE, IS, SG]
+        edition: [WW, US, GB, CA, ZA, AU, NZ, IE, IS, SG, DE, AT, CH, NL, LU, DK, NO, IL, AE, HK, MC]
     concurrency:
       group: v3-news-${{ matrix.edition }}
       cancel-in-progress: false
@@ -55,12 +55,16 @@ jobs:
           python-version: '3.12'
       - name: Install tools
         run: |
-          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0 ctranslate2 sentencepiece huggingface_hub
           command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: voice-assets
           key: edition-voice-v1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/huggingface
+          key: m2m100-translation-v1
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
           EDITION: ${{ matrix.edition }}
