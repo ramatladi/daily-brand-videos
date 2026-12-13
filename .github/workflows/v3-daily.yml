@@ -65,13 +65,20 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: m2m100-translation-v1
+      - name: Read what this channel already published (no repeats)
+        env:
+          KEY: ${{ matrix.edition }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.history "$KEY" "$RUNNER_TEMP/history.json"
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
           EDITION: ${{ matrix.edition }}
           KINDS: ${{ needs.plan.outputs.kinds }}
           ENGLISH_SCRIPT: ''
         run: |
-          set -- --kinds "$KINDS"
+          set -- --kinds "$KINDS" --used "$RUNNER_TEMP/history.json"
           if [ -n "$ENGLISH_SCRIPT" ]; then
             printf '%s\n' "$ENGLISH_SCRIPT" > "$RUNNER_TEMP/english-script.json"
             set -- "$@" --script "$RUNNER_TEMP/english-script.json"
@@ -105,6 +112,7 @@ jobs:
           lower=$(echo "$EDITION" | tr 'A-Z' 'a-z'); cd "$RUNNER_TEMP/v3"
           files=("v3-$lower.json"); cp result.json "v3-$lower.json"
           for k in short video; do [ -f "$k.mp4" ] && cp "$k.mp4" "v3-$lower-$k.mp4" && files+=("v3-$lower-$k.mp4"); done
+          for k in short video; do [ -f "$k-thumb.jpg" ] && cp "$k-thumb.jpg" "v3-$lower-$k-thumb.jpg" && files+=("v3-$lower-$k-thumb.jpg"); done
           gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
       - name: Publish
         env:

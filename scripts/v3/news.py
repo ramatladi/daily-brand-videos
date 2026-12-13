@@ -58,6 +58,18 @@ def ident_card(kind):
     return card
 
 
+def thumbnail(photo, kind, out):
+    """Custom YouTube thumbnail: the lead story's photo, whole and sharp, with the GN circle. No text."""
+    size = (1280, 720) if kind == "video" else (1080, 1920)
+    frame = frame_photo(photo, kind).resize(size, Image.LANCZOS).convert("RGBA")
+    mark = logo("gn-circle-512.png", 150 if kind == "video" else 190)
+    frame.alpha_composite(mark, (36, 30) if kind == "video" else (60, 170))
+    frame.convert("RGB").save(out, quality=90)
+    if out.stat().st_size > 2_000_000:
+        frame.convert("RGB").save(out, quality=78)
+    return out
+
+
 def frame_photo(photo, kind):
     """The whole photo, never cut off: if its shape differs from the frame's, it is
     fitted inside the frame over a soft, darkened blur of itself (no bars, no text)."""
@@ -157,7 +169,13 @@ def english_story(story):
     return dataclasses.replace(story, title=draft["title"], synopsis=draft["synopsis"], paragraphs=paragraphs)
 
 
-def pick_stories(edition, now, count, scripts):
+def pick_stories(edition, now, count, scripts, used=None):
+    """Fresh illustrated stories only: anything this channel already narrated (by link or title) is skipped."""
+    from scripts.v3.history import normal_title
+
+    used = used or {"urls": [], "titles": []}
+    seen_urls = {u.rstrip("/") for u in used["urls"]}
+    seen_titles = set(used["titles"])
     picked = []
     if scripts:
         candidates = [reviewed_story(edition, path, now) for path in scripts]
@@ -166,6 +184,8 @@ def pick_stories(edition, now, count, scripts):
         candidates = english if english else (english_story(s) for s in iter_stories(edition, now=now))
     for story in candidates:
         if story is None:
+            continue
+        if (story.canonical or "").rstrip("/") in seen_urls or normal_title(story.title) in seen_titles:
             continue
         try:
             photo = load_photo(story.image)
@@ -214,6 +234,8 @@ def render(kind, edition, stories, folder, model):
         add(f"story{number}", text, background, number, False, bug)
         credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"
         used.append({"id": story.id, "title": story.title, "url": story.canonical, "credit": credit})
+        if number == 1:
+            thumbnail(photo, kind, folder / f"{kind}-thumb.jpg")
     if not used:
         raise ValueError(f"No illustrated story fits the {kind}")
     add("outro", f"Read every story at global newsflix dot com, and subscribe to Global Newsflix {name}.",
@@ -253,6 +275,7 @@ def main():
     parser.add_argument("edition", choices=EDITION_NAMES)
     parser.add_argument("output", type=Path)
     parser.add_argument("--kinds", default="short", help="short, video or short,video")
+    parser.add_argument("--used", type=Path, help="Channel history from scripts.v3.history")
     parser.add_argument("--script", type=Path, action="append", default=[],
                         help="Approved English script (non-English editions); repeatable")
     args = parser.parse_args()
@@ -263,16 +286,28 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
     model = Kokoro(*speech_assets(Path("voice-assets")))
-    stories = pick_stories(args.edition, now, max(STORIES[k] for k in kinds), args.script)
+    used = json.loads(args.used.read_text()) if args.used and args.used.exists() else None
+    stories = pick_stories(args.edition, now, sum(STORIES[k] for k in kinds), args.script, used)
     result = {"edition": args.edition, "date": now.date().isoformat()}
     if not stories:   # no current illustrated story in this edition: nothing honest to narrate today
         result["skipped"] = "no current illustrated story"
         (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
         print("V3_SKIPPED no current illustrated story")
         return
-    for kind in kinds:
-        path, seconds, used = render(kind, args.edition, stories[:STORIES[kind]], folder, model)
-        result[kind] = {"file": path.name, "seconds": round(seconds, 1), **metadata(args.edition, now, kind, used)}
+    leads = set()
+    for position, kind in enumerate(kinds):
+        # The Short and the video must not open on the same story (same title = a duplicate upload):
+        # each later kind starts after the stories earlier kinds led with, and is dropped if none is left.
+        order = stories[position * STORIES[kinds[0]]:] + stories[:position * STORIES[kinds[0]]] if position else stories
+        order = [item for item in order if item[0].canonical not in leads] + \
+                [item for item in order if item[0].canonical in leads]
+        if not order or order[0][0].canonical in leads:
+            print(f"V3_SKIPPED {kind}: no fresh lead story left after the earlier upload")
+            continue
+        path, seconds, used_stories = render(kind, args.edition, order[:STORIES[kind]], folder, model)
+        leads.add(used_stories[0]["url"])
+        result[kind] = {"file": path.name, "seconds": round(seconds, 1), "thumbnail": f"{kind}-thumb.jpg",
+                        **metadata(args.edition, now, kind, used_stories)}
     (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print("V3_RENDERED " + json.dumps({k: v["seconds"] for k, v in result.items() if isinstance(v, dict)}))
 

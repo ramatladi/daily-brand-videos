@@ -16,10 +16,10 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from scripts.brand_video.editorial import verify_brand_editorial
-from scripts.brand_video.preview import source_for
+from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
 
@@ -72,6 +72,24 @@ def cards(kind, logo, folder):
     size, left, top = MARK[kind]
     bug.alpha_composite(logo.resize((size, size), Image.LANCZOS), (left, top))
     bug.save(folder / f"{kind}-bug.png")
+
+
+def thumbnail(kind, hero, logo, out):
+    """Custom YouTube thumbnail: the item's own site still, whole, over a soft fill of itself, with the
+    channel's logo in the corner. No text, so it never repeats or contradicts the title."""
+    size = (1280, 720) if kind == "video" else (1080, 1920)
+    still = Image.open(hero).convert("RGB")
+    back = ImageOps.fit(still, (size[0] // 8, size[1] // 8), Image.LANCZOS).filter(ImageFilter.GaussianBlur(5))
+    frame = back.resize(size, Image.LANCZOS).point(lambda v: int(v * 0.72)).convert("RGBA")
+    inner = (int(size[0] * 0.9), int(size[1] * 0.78))
+    front = ImageOps.contain(still, inner, Image.LANCZOS)
+    frame.paste(front, ((size[0] - front.width) // 2, (size[1] - front.height) // 2))
+    mark = logo.resize((140, 140) if kind == "video" else (180, 180), Image.LANCZOS)
+    frame.alpha_composite(mark, (30, 26) if kind == "video" else (50, 60))
+    frame.convert("RGB").save(out, quality=90)
+    if out.stat().st_size > 2_000_000:
+        frame.convert("RGB").save(out, quality=78)
+    return out
 
 
 def silent_card(kind, folder, name, seconds=2.4):
@@ -144,6 +162,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--kinds", default="short")
     parser.add_argument("--offering", default="")
+    parser.add_argument("--used", type=Path, help="Channel history from scripts.v3.history")
     args = parser.parse_args()
     from kokoro_onnx import Kokoro
 
@@ -157,6 +176,9 @@ def main():
         # Four rotating themes (Review, Compare, Pairings, Spec Decoder): the morning Short, the video and the
         # evening Short each get their own theme and product. Only the requested formats are captured.
         extra = {"slots": ("short-morning" if slot == "morning" else "short-evening", "video"), "kinds": tuple(kinds)}
+    used = json.loads(args.used.read_text()) if args.used and args.used.exists() else {"urls": [], "titles": []}
+    if args.brand not in DEMOS:
+        extra["used_urls"] = tuple(used["urls"])   # journals and products: never a story already posted
     plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
                                         Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture", **extra)
     verify_brand_editorial(plan)
@@ -166,9 +188,11 @@ def main():
     for kind in kinds:
         cards(kind, logo, folder)
         path, seconds = render(kind, plan[kind], captures[kind], folder, voice)
+        thumbnail(kind, captures[kind][2], logo, folder / f"{kind}-thumb.jpg")
         cut = plan[kind]
         title = cut["title"] if kind == "video" else (cut["title"][:91].rstrip() + " #shorts")
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
+                        "thumbnail": f"{kind}-thumb.jpg",
                         "description": cut["description"],
                         "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"]}
         if cut.get("theme"):

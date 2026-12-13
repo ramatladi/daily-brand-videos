@@ -1,29 +1,47 @@
 """Publish rendered v3 media (Short and/or video) to the verified channel.
 
-Idempotent: an upload already carrying the item's unique tag is reused, never duplicated.
+Idempotent: an upload already carrying the item's unique tag is reused, never duplicated, and an item whose
+title matches anything among the channel's latest 50 uploads (or the other item of this run) is not uploaded
+at all (duplicate check, Sello 13 Dec 2026). Each new upload gets its rendered custom thumbnail.
 Uploads are public, not made for kids, and not labelled as altered or synthetic media.
 """
 
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 from scripts.edition_video.publish import load_api
+from scripts.v3.history import normal_title
 
 CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())
 
 
-def existing(api, uploads, tag):
+def latest(api, uploads):
     page = api.playlistItems().list(part="contentDetails", playlistId=uploads, maxResults=50).execute(num_retries=3)
     ids = [item["contentDetails"]["videoId"] for item in page.get("items", [])]
     if not ids:
-        return None
-    for video in api.videos().list(part="snippet", id=",".join(ids)).execute(num_retries=3).get("items", []):
-        if tag in video["snippet"].get("tags", []):
-            return video
-    return None
+        return []
+    return api.videos().list(part="snippet", id=",".join(ids)).execute(num_retries=3).get("items", [])
+
+
+def set_thumbnail(api, video_id, path):
+    """Best effort: a channel without custom-thumbnail rights (unverified) answers 403; the upload still stands."""
+    from googleapiclient.http import MediaFileUpload
+
+    if not path.exists():
+        return False
+    try:
+        answer = api.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(path), mimetype="image/jpeg")
+                                      ).execute(num_retries=3)
+    except Exception as error:
+        print(f"::warning::Thumbnail not applied to {video_id}: {error}", file=sys.stderr)
+        return False
+    ok = bool(answer.get("items"))
+    print(("V3_THUMBNAIL set " if ok else "::warning::YouTube did not acknowledge the thumbnail for ") + video_id)
+    return ok
 
 
 def main():
@@ -42,15 +60,21 @@ def main():
     if len(mine) != 1 or mine[0]["id"] != channel:
         raise SystemExit("The stored sign-in does not select this channel")
     uploads = mine[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    recent = latest(api, uploads)
+    titles = {normal_title(video["snippet"]["title"]): video["id"] for video in recent}
     links = {}
     for kind in ("short", "video"):
         if kind not in result:
             continue
         meta = result[kind]
-        found = existing(api, uploads, meta["tags"][-1])
+        found = next((v for v in recent if meta["tags"][-1] in v["snippet"].get("tags", [])), None)
         if found:
             video_id = found["id"]
         else:
+            key = normal_title(meta["title"])
+            if key in titles:
+                print(f"V3_DUPLICATE_SKIPPED {kind}: '{meta['title']}' is already on the channel as {titles[key]}")
+                continue
             body = {"snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
                                 "categoryId": args.category, "defaultLanguage": "en", "defaultAudioLanguage": "en"},
                     "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
@@ -62,6 +86,9 @@ def main():
             while response is None:
                 _, response = request.next_chunk(num_retries=3)
             video_id = response["id"]
+            titles[key] = video_id
+            if meta.get("thumbnail"):
+                set_thumbnail(api, video_id, args.folder / meta["thumbnail"])
         links[kind] = (f"https://www.youtube.com/shorts/{video_id}" if kind == "short"
                        else f"https://www.youtube.com/watch?v={video_id}")
         time.sleep(2)

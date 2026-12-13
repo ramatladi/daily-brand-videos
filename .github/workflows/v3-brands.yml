@@ -95,11 +95,18 @@ jobs:
         with:
           path: voice-assets
           key: edition-voice-v1.0
+      - name: Read what this channel already published (no repeats)
+        env:
+          KEY: ${{ matrix.brand }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.history "$KEY" "$RUNNER_TEMP/history.json"
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
           BRAND: ${{ matrix.brand }}
           KINDS: ${{ needs.plan.outputs.kinds }}
-        run: python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" --kinds "$KINDS"
+        run: python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" --kinds "$KINDS" --used "$RUNNER_TEMP/history.json"
       - name: Check every file (4K, length limits, audio present)
         working-directory: ${{ runner.temp }}/v3
         run: |
@@ -127,6 +134,7 @@ jobs:
           gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
           cd "$RUNNER_TEMP/v3"; files=("v3-brand-$BRAND.json"); cp result.json "v3-brand-$BRAND.json"
           for k in short video; do [ -f "$k.mp4" ] && cp "$k.mp4" "v3-brand-$BRAND-$k.mp4" && files+=("v3-brand-$BRAND-$k.mp4"); done
+          for k in short video; do [ -f "$k-thumb.jpg" ] && cp "$k-thumb.jpg" "v3-brand-$BRAND-$k-thumb.jpg" && files+=("v3-brand-$BRAND-$k-thumb.jpg"); done
           gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
       - name: Publish
         if: needs.plan.outputs.publish == 'true'

@@ -1,0 +1,62 @@
+name: v3 duplicate check (report only)
+
+# Lists repeated uploads (same title, newest first) on every v3 channel. Never deletes anything:
+# removals are done only after Sello approves the list.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {key: WW, env: youtube-edition-WW}
+          - {key: US, env: youtube-edition-US}
+          - {key: GB, env: youtube-edition-GB}
+          - {key: CA, env: youtube-edition-CA}
+          - {key: ZA, env: youtube-edition-ZA}
+          - {key: AU, env: youtube-edition-AU}
+          - {key: NZ, env: youtube-edition-NZ}
+          - {key: IE, env: youtube-edition-IE}
+          - {key: IS, env: youtube-edition-IS}
+          - {key: SG, env: youtube-edition-SG}
+          - {key: DE, env: youtube-edition-DE}
+          - {key: AT, env: youtube-edition-AT}
+          - {key: CH, env: youtube-edition-CH}
+          - {key: NL, env: youtube-edition-NL}
+          - {key: LU, env: youtube-edition-LU}
+          - {key: DK, env: youtube-edition-DK}
+          - {key: NO, env: youtube-edition-NO}
+          - {key: IL, env: youtube-edition-IL}
+          - {key: AE, env: youtube-edition-AE}
+          - {key: HK, env: youtube-edition-HK}
+          - {key: MC, env: youtube-edition-MC}
+          - {key: contifield, env: youtube-brand-contifield}
+          - {key: glaciermodels, env: youtube-brand-glaciermodels}
+          - {key: mutualchapter, env: youtube-brand-mutualchapter}
+          - {key: nunagaming, env: youtube-brand-nunagaming}
+          - {key: frontier36, env: youtube-brand-frontier36}
+          - {key: tenthcommerce, env: youtube-brand-tenthcommerce}
+    environment: ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet google-api-python-client google-auth==2.62.0
+      - name: Report repeats
+        env:
+          KEY: ${{ matrix.key }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.history "$KEY" "$RUNNER_TEMP/history.json" --report
