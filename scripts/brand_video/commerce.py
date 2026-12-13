@@ -28,7 +28,7 @@ IDENTITY = r"[\w-]+(?:\.[\w-]+)*"
 
 
 FACT_PATTERNS = (
-    ("Processor", re.compile(r"\b(?:Intel\s+)?Core\s+(?:Ultra\s+[3579]\s+\d{3}[A-Z]{0,2}|i[3579][ -]\d{4,6}[A-Z]{0,2})\b|\b(?:AMD\s+)?Ryzen\s+(?:AI\s+)?[3579]\s+(?:HX\s+)?\d{3,5}[A-Z]{0,3}\b", re.I)),
+    ("Processor", re.compile(r"\b(?:Intel\s+)?(?:Core\s+)?Ultra\s+[3579]\s+\d{3}[A-Z]{0,2}\b|\b(?:Intel\s+)?Core\s+(?:Ultra\s+[3579]\s+\d{3}[A-Z]{0,2}|i[3579][ -]\d{4,6}[A-Z]{0,2})\b|\b(?:AMD\s+)?Ryzen\s+(?:AI\s+)?[3579]\s+(?:HX\s+)?\d{3,5}[A-Z]{0,3}\b", re.I)),
     ("Memory", re.compile(r"\b\d{1,3}\s*GB\s+(?:of\s+)?(?:(?:LP)?DDR[345]X?(?:\s+RAM)?|RAM)\b|\b(?:RAM|memory)\s*:\s*\d{1,3}\s*GB\b", re.I)),
     ("Storage", re.compile(r"\b\d{1,4}(?:\.\d)?\s*(?:TB|GB)\s+(?:(?:PCIe\s+)?NVMe\s+)?(?:SSD|HDD|solid[- ]state drive|hard drive)\b|\bstorage\s*:\s*\d{1,4}(?:\.\d)?\s*(?:TB|GB)\b", re.I)),
     ("Display", re.compile(r'\b\d{1,2}(?:\.\d)?\s*(?:[”\"]|[- ]?inch(?:es)\b)(?:\s+(?:FHD|QHD|4K|WUXGA|OLED|IPS))?', re.I)),
@@ -73,6 +73,9 @@ def one_line(value):
     return " ".join(value.split())
 
 
+STRICT = {"Graphics", "Networking"}
+
+
 def extract_facts(title, about, specifications, definitions=()):
     """Match only visible, product-local text. Similar products never enter this function."""
     facts = []
@@ -82,7 +85,12 @@ def extract_facts(title, about, specifications, definitions=()):
         structured = next((one_line(value) for name, value in definitions
                            if one_line(name).rstrip(":").casefold() in fields
                            and len(one_line(value)) <= 100
-                           and one_line(value).casefold() not in {"", "-", "n/a", "no", "none", "not specified"}), None)
+                           and one_line(value).casefold() not in {"", "-", "n/a", "no", "none", "not specified"}
+                           and (label not in STRICT or pattern.search(one_line(value)))), None)
+        if label == "Processor" and structured and not re.search(r"[A-Za-z]{2}", structured):
+            family = next((one_line(value) for name, value in definitions
+                           if one_line(name).rstrip(":").casefold() == "processor family"), "")
+            structured = f"{family} {structured}".strip() if family else None
         if structured:
             facts.append({"label": label, "value": structured, "evidence": "Specifications"})
         else:
@@ -157,8 +165,14 @@ def product_detail(page, expected_url):
     }
 
 
+def open_read_more(main):
+    """"How it compares" and "Goes well with" sit in a collapsed "Read more" panel."""
+    main.locator("details:not([open])").evaluate_all("panels => panels.forEach(panel => { panel.open = true; })")
+
+
 def linked_products(main, name, own_url):
     """Product links the store itself lists under one heading ("How it compares" or "Goes well with")."""
+    open_read_more(main)
     heading = main.get_by_role("heading", name=name).first
     if not heading.count():
         return []
@@ -190,8 +204,15 @@ def linked_products(main, name, own_url):
     return result[:6]
 
 
+SPEC_START = re.compile(r"\s(?:Intel|AMD|Core|Ultra|Ryzen|i[3579]-|\d+\s*(?:GB|TB)\b|\d+(?:\.\d)?[- ]?(?:inch|in)\b|Notebook,|Desktop PC,)", re.I)
+
+
 def short_name(title, width=60):
     model = title.split(",", 1)[0]
+    cut = SPEC_START.search(model)
+    if cut and len(model[:cut.start()].split()) >= 3:
+        model = model[:cut.start()]
+    model = model.strip(" -–,")
     return shorten(model, width=width, placeholder="") or model[:width]
 
 
@@ -202,6 +223,8 @@ WORDS_PER_SECOND = 2.6
 # What each kind of accessory adds. Only the store's own "Goes well with" links are used, so the
 # pairing itself is the store's; these lines explain the role and say what to confirm on the listing.
 ROLES = (
+    (re.compile(r"keyboard.{0,30}mouse|mouse.{0,30}keyboard|desktop set", re.I),
+     "a keyboard and mouse", "A wireless set clears cables off the desk, and a full-size keyboard is easier on your hands over a long day."),
     (re.compile(r"\b(?:backpack|bag|sleeve|briefcase|topload|case|cover|folio)\b", re.I),
      "a bag or case", "It protects the device on the move. Check the size range on its listing against your screen size."),
     (re.compile(r"\b(?:dock|docking|hub|port replicator)\b", re.I),
@@ -611,6 +634,14 @@ def capture_commerce(plan, output, *, kind="video", headless=True):
                         page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
                     else:
                         heading = main.get_by_role("heading", name=FOCUS[stop["focus"]]).first
+                        if stop["focus"] in ("compares", "pairs") and not heading.is_visible():
+                            summary = main.locator("details:not([open]) > summary").first
+                            if summary.count():
+                                summary.scroll_into_view_if_needed()
+                                page.wait_for_timeout(400)
+                                summary.click(timeout=8_000)
+                                page.wait_for_timeout(600)
+                            open_read_more(main)
                         heading.wait_for(state="visible", timeout=15_000)
                         heading.evaluate("element => window.scrollBy({top: element.getBoundingClientRect().top - 95, behavior: 'instant'})")
                         box = heading.bounding_box()
