@@ -31,7 +31,7 @@ def editorial_cut(brand, topic, summary, url, action, spoken_action, beats, tags
     scenes = [dict(beat) for beat in beats]
     scenes[-1]["narration"] = f"{scenes[-1]['narration']} {spoken_action}"
     return {"title": branded_title(topic, publisher), "description": description,
-            "tags": list(tags), "beats": scenes, "framing": {"brand": publisher, "action": action}}
+            "tags": list(tags), "beats": scenes, "framing": {"brand": publisher, "action": action}, "url": url}
 
 
 def verify_brand_editorial(plan):
@@ -43,6 +43,10 @@ def verify_brand_editorial(plan):
         raise ValueError("The video needs the complete public offering URL")
     for kind in ("video", "short"):
         cut = plan[kind]
+        url = cut.get("url", plan["source"]["url"])
+        target = urlsplit(url)
+        if target.scheme != "https" or target.netloc != f"{plan['brand']}.com" or target.path in {"", "/"}:
+            raise ValueError(f"The {kind} needs the complete public offering URL")
         beats, framing = cut["beats"], cut.get("framing", {})
         description, title = cut["description"], cut["title"]
         action = framing.get("action", "")

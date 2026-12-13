@@ -1,4 +1,5 @@
-"""Create a specs-based TenthCommerce review backed by a live storefront capture."""
+"""TenthCommerce channel items in four rotating themes (Review, Compare, Pairings, Spec Decoder), each
+backed by a live browser walk through the exact listings it talks about."""
 
 import argparse
 import json
@@ -20,6 +21,9 @@ PRODUCT = re.compile(r"/p/[a-z\d]+(?:-[a-z\d]+)*/?\Z")
 FEATURED = SITE + "/p/dell-pro-16-plus-intel-core-ultra-5-236v-notebook-bto201-pb16250-emea-bto201-pb16250-emea/"
 SPEC_HEADING = re.compile(r"^(?:(?:technical|product) )?specifications$", re.I)
 ABOUT = re.compile(r"^about this product$", re.I)
+COMPARES = re.compile(r"^how it compares$", re.I)
+PAIRS = re.compile(r"^goes well with$", re.I)
+FOCUS = {"specs": SPEC_HEADING, "compares": COMPARES, "pairs": PAIRS}
 IDENTITY = r"[\w-]+(?:\.[\w-]+)*"
 
 
@@ -148,60 +152,263 @@ def product_detail(page, expected_url):
         "url": expected_url, "title": title, "image": image["selected"], "image_id": image_id,
         "credit": "Product image as shown in the TenthCommerce listing",
         "facts": facts, "mpn": mpn.group(1) if mpn else None,
+        "compares": linked_products(main, COMPARES, expected_url),
+        "pairings": linked_products(main, PAIRS, expected_url),
     }
+
+
+def linked_products(main, name, own_url):
+    """Product links the store itself lists under one heading ("How it compares" or "Goes well with")."""
+    heading = main.get_by_role("heading", name=name).first
+    if not heading.count():
+        return []
+    found = heading.evaluate(r"""heading => {
+      const level = Number(heading.tagName.slice(1)) || 3;
+      const stop = node => /^H[1-6]$/.test(node.tagName) && Number(node.tagName.slice(1)) <= level;
+      let start = heading;
+      while (start && !start.nextElementSibling && start.parentElement && start.parentElement.tagName !== 'MAIN') start = start.parentElement;
+      const items = [];
+      for (let node = start.nextElementSibling; node; node = node.nextElementSibling) {
+        if (stop(node) || [...node.querySelectorAll('h1,h2,h3,h4')].some(h => Number(h.tagName.slice(1)) <= level && !h.closest('a') && !h.querySelector('a'))) break;
+        for (const link of node.querySelectorAll('a[href*="/p/"]')) {
+          if (!link.getClientRects().length) continue;
+          const item = link.closest('li, article') || link.parentElement;
+          items.push({href: link.href, name: link.innerText, context: item ? item.innerText : link.innerText});
+        }
+      }
+      return items;
+    }""")
+    seen, result = {own_url}, []
+    for item in found:
+        url = product_url(item["href"])
+        name_text = one_line(item["name"])
+        if url and url not in seen and name_text:
+            seen.add(url)
+            context = one_line(item["context"]).casefold()
+            label = "spend less" if "spend less" in context else "step up" if "step up" in context else ""
+            result.append({"url": url, "name": name_text, "label": label})
+    return result[:6]
+
+
+def short_name(title, width=60):
+    model = title.split(",", 1)[0]
+    return shorten(model, width=width, placeholder="") or model[:width]
+
+
+THEMES = ("review", "compare", "pairings", "decoder")
+SLOTS = {"short-morning": 0, "video": 1, "short-evening": 2}
+WORDS_PER_SECOND = 2.6
+
+# What each kind of accessory adds. Only the store's own "Goes well with" links are used, so the
+# pairing itself is the store's; these lines explain the role and say what to confirm on the listing.
+ROLES = (
+    (re.compile(r"\b(?:backpack|bag|sleeve|briefcase|topload|case|cover|folio)\b", re.I),
+     "a bag or case", "It protects the device on the move. Check the size range on its listing against your screen size."),
+    (re.compile(r"\b(?:dock|docking|hub|port replicator)\b", re.I),
+     "a dock", "One cable gives you external displays, wired network, extra USB ports and charging at your desk. Confirm your device's ports support the dock's connection type."),
+    (re.compile(r"\b(?:mouse|mice)\b", re.I),
+     "a mouse", "A proper mouse is easier on your wrist than a trackpad over a long day, and it frees up desk space when it's wireless."),
+    (re.compile(r"\b(?:keyboard)\b", re.I),
+     "a keyboard", "A full-size keyboard lets you raise the screen to eye level on a stand and still type comfortably."),
+    (re.compile(r"\b(?:headset|headphones?|earbuds?|speakerphone)\b", re.I),
+     "a headset", "Better audio for calls and meetings, and noise control when you need to focus."),
+    (re.compile(r"\b(?:webcam|camera)\b", re.I),
+     "a webcam", "A separate camera can sit at eye level on top of an external monitor for video calls."),
+    (re.compile(r"\b(?:monitor|display)\b", re.I),
+     "a monitor", "A second, larger screen gives you room for side-by-side work. Match the monitor's inputs to the ports you have."),
+    (re.compile(r"\b(?:ups|surge|power bank|battery)\b", re.I),
+     "backup power", "It keeps you working through short power cuts and gives you time to save and shut down safely."),
+    (re.compile(r"\b(?:charger|adapter|power supply)\b", re.I),
+     "a spare charger", "A second charger can live in your bag so the main one stays at your desk."),
+    (re.compile(r"\b(?:ssd|hard drive|hdd|flash drive|memory card|microsd)\b", re.I),
+     "extra storage", "Extra storage holds backups and large files. Check the interface and form factor on its listing."),
+    (re.compile(r"\b(?:pen|stylus)\b", re.I),
+     "a pen", "A pen turns the screen into a notepad and sketchbook. Check that it's listed as compatible with your model."),
+    (re.compile(r"\b(?:printer|toner|ink)\b", re.I),
+     "printing", "Printing for documents and labels. Check the cartridge or toner it uses."),
+)
+
+# Plain-language explanations of common specifications, for the Spec Decoder theme.
+DECODE = (
+    ("Processor", re.compile(r"\bUltra\s+[3579]\s+\d{3}V\b", re.I), "the Core Ultra V-series chip",
+     "Intel's Core Ultra chips combine the processor, graphics and an NPU, a small engine built for AI features, on one chip. The V series is designed for thin, efficient laptops, and its memory sits right on the chip package, which saves power. The trade-off is that the memory can't be upgraded later, so choose the amount you need now."),
+    ("Processor", re.compile(r"\bUltra\s+[3579]\s+\d{3}HX\b", re.I), "the HX processor",
+     "The HX suffix marks Intel's highest-performance laptop chips. They draw more power to sustain heavy loads like gaming, 3D and big compiles, so expect a larger cooling system and a bigger charger."),
+    ("Processor", re.compile(r"\bUltra\s+[3579]\s+\d{3}H\b", re.I), "the H-series processor",
+     "The H suffix marks Intel's performance laptop chips. They have more cores and higher power limits than the low-power U series, which helps with heavy multitasking, code builds and creative apps."),
+    ("Processor", re.compile(r"\bUltra\s+[3579]\s+\d{3}U\b", re.I), "the U-series processor",
+     "The U suffix marks Intel's low-power laptop chips. They're tuned for long battery life and quiet running in everyday office work, rather than sustained heavy loads."),
+    ("Processor", re.compile(r"\bRyzen\s+AI\b", re.I), "the Ryzen AI processor",
+     "AMD's Ryzen AI chips put the processor, graphics and an NPU, a dedicated engine for AI features, on one chip, so tasks like background blur and live captions use less battery."),
+    ("Processor", re.compile(r"\bUltra\s+[3579]\b", re.I), "the Core Ultra processor",
+     "Intel's Core Ultra name means the chip includes an NPU, a small engine for AI features, alongside the main processor and graphics. The number after Ultra, five, seven or nine, tells you where it sits in the range."),
+    ("Memory", re.compile(r"\bLPDDR5X?\b", re.I), "LPDDR5X memory",
+     "LP stands for low power. This memory is soldered to the board, which saves power and space, but it can't be upgraded later. Buy the capacity you'll need for the life of the machine."),
+    ("Memory", re.compile(r"\bDDR5\b", re.I), "DDR5 memory",
+     "DDR5 is the current generation of system memory. On many machines it sits in slots you can upgrade, so check the listing or the manual if you might add more later."),
+    ("Memory", re.compile(r"\b\d+\s*GB\b", re.I), "the memory size",
+     "Memory is the workspace for everything open right now: browser tabs, meetings, spreadsheets. Sixteen gigabytes suits everyday office work, while thirty-two or more helps with heavy multitasking, large datasets and creative apps."),
+    ("Storage", re.compile(r"\bNVMe\b", re.I), "the NVMe drive",
+     "NVMe drives talk to the processor over PCI Express lanes, which makes them several times faster than older SATA drives. You notice it when booting, opening big files and installing apps."),
+    ("Storage", re.compile(r"\d\s*(?:TB|GB)\b", re.I), "the storage capacity",
+     "Storage is where your files, apps and operating system live. The system and updates take a share first, so leave headroom. If you work offline with large projects, size up, or plan for an external drive."),
+    ("Display", re.compile(r"\bOLED\b", re.I), "the OLED screen",
+     "On an OLED screen every pixel makes its own light, so blacks are truly black and contrast is very high. It's excellent for photos and video."),
+    ("Display", re.compile(r"\d", re.I), "the screen size",
+     "Screen size is measured diagonally. Larger screens give you room for two windows side by side, while smaller ones make the machine lighter and easier to carry every day."),
+    ("Resolution", re.compile(r"\d", re.I), "the resolution",
+     "Resolution is the number of pixels across and down. More pixels make text sharper and give you more workspace, but they also ask more of the graphics and the battery."),
+    ("Refresh rate", re.compile(r"\d", re.I), "the refresh rate",
+     "Refresh rate is how many times a second the screen redraws. Sixty hertz is standard; a hundred and twenty or more makes scrolling and games look smoother."),
+    ("Graphics", re.compile(r"\bRTX\b", re.I), "the RTX graphics",
+     "A dedicated RTX graphics card has its own memory and processing power for games, 3D, video editing and many AI tools. It also uses more power, so battery life is usually shorter under load."),
+    ("Networking", re.compile(r"\bWi[- ]?Fi\s*7\b", re.I), "Wi-Fi 7",
+     "Wi-Fi 7 is the newest wireless standard. It can use wider channels and several bands at once, but you only get the full benefit with a Wi-Fi 7 router."),
+    ("Networking", re.compile(r"\bWi[- ]?Fi\s*6E\b", re.I), "Wi-Fi 6E",
+     "Wi-Fi 6E adds the six gigahertz band, which is usually less crowded than older bands. You need a 6E router to use it."),
+)
+
+
+def role_of(name):
+    for pattern, role, reason in ROLES:
+        if pattern.search(name):
+            return role, reason
+    return "an add-on", "Check its listing to confirm it works with your exact model."
+
+
+def decodable(facts):
+    out, used = [], set()
+    for fact in facts:
+        for label, pattern, term, text in DECODE:
+            if fact["label"] == label and label not in used and pattern.search(fact["value"]):
+                out.append({**fact, "term": term, "explain": text})
+                used.add(label)
+                break
+    return out
+
+
+def theme_for(day, slot):
+    """Three different themes a day; over four days every theme appears in every slot."""
+    return THEMES[(day.toordinal() * 3 + SLOTS[slot]) % len(THEMES)]
+
+
+def beat(stop, url, focus, narration, **evidence):
+    return {"heading": stop, "narration": narration, "action": stop, "evidence": {"url": url, "focus": focus, **evidence}}
+
+
+def number(beats):
+    for index, item in enumerate(beats):
+        item["action"] = f"b{index:02}-{item['evidence']['focus']}"
+    return beats
+
+
+def review_cut(source, kind, extras):
+    name, url, facts = short_name(source["title"]), source["url"], source["facts"]
+    count = 5 if kind == "video" else 3
+    beats = [beat("top", url, "top", f"Here's a TenthCommerce review of the {name}: what's actually in this configuration, and what it means for you.")]
+    for fact in facts[:count]:
+        beats.append(beat("spec", url, "specs", f"{fact['label']}: {fact['value']}. {USE_CASE[fact['label']]}", fact=fact))
+    pair = extras.get("pairings", [])[:1]
+    if pair:
+        role, reason = role_of(pair[0]["title"])
+        beats.append(beat("pair", url, "pairs", f"If it's on your list, the store pairs it with {role}, the {short_name(pair[0]['title'], 50)}. {reason}"))
+    if kind == "video":
+        identity = f" Use part number {source['mpn']} when you compare listings." if source.get("mpn") else ""
+        beats.append(beat("close", url, "top", "Bottom line: check each of these against how you'll actually use it, and don't pay for specs you won't need." + identity))
+    title = f"{name} Review: The Specs That Matter" if kind == "video" else f"{name}: Quick Review"
+    summary = (f"A spec-by-spec review of the {name}, straight from its live TenthCommerce listing." if kind == "video"
+               else f"The {name} in under a minute: {len(facts[:count])} specs to check on its TenthCommerce listing.")
+    details = ("Specs covered\n" + "\n".join(f"• {f['label']}: {f['value']}" for f in facts[:count]),)
+    return title, summary, beats, details, [name, "review", "laptop review"]
+
+
+def compare_cut(source, kind, extras):
+    rival = extras["rival"]
+    a, b = short_name(source["title"]), short_name(rival["title"], 50)
+    label = rival.get("label") or "alternative"
+    framing = {"spend less": "the option that costs less", "step up": "the step-up option"}.get(label, "an alternative")
+    shared = [(fa, next(fb for fb in rival["facts"] if fb["label"] == fa["label"]))
+              for fa in source["facts"] if any(fb["label"] == fa["label"] for fb in rival["facts"])]
+    shared = [(fa, fb) for fa, fb in shared][: 4 if kind == "video" else 2]
+    beats = [beat("top", source["url"], "top", f"The {a} or the {b}? On TenthCommerce, the store lists the {b} as {framing}. Here's how the two line up."),
+             beat("compares", source["url"], "compares", f"You'll find it under How it compares on the {a} listing.")]
+    for index, (fa, fb) in enumerate(shared):
+        same = one_line(fa["value"]).casefold() == one_line(fb["value"]).casefold()
+        line = (f"{fa['label']}: both list {fa['value']}." if same else
+                f"{fa['label']}: the {a} lists {fa['value']}, while the {b} lists {fb['value']}. {USE_CASE[fa['label']]}")
+        where = (source["url"], "specs") if index % 2 == 0 else (rival["url"], "specs")
+        beats.append(beat("versus", *where, line, a=fa, b=fb))
+    differences = [fa["label"].lower() for fa, fb in shared if one_line(fa["value"]).casefold() != one_line(fb["value"]).casefold()]
+    verdict = ((f"So the real difference is the {differences[0]}." if len(differences) == 1 else
+                f"So the real differences are the {differences[0]} and the {differences[1]}.") if differences else
+               "On these specs they match closely, so price and availability decide it.")
+    beats.append(beat("verdict", rival["url"], "top", verdict + (" If that difference matters to your work, it's worth paying for; if not, keep the money." if differences else "")))
+    title = f"{a} vs {b}: Which One Should You Buy?" if kind == "video" else f"{a} vs {b}"
+    summary = f"{a} compared with {b}, spec by spec, using both live TenthCommerce listings."
+    details = ("Head to head\n" + "\n".join(f"• {fa['label']}: {fa['value']} vs {fb['value']}" for fa, fb in shared),
+               f"Compared with: {rival['title']}\n{rival['url']}")
+    return title, summary, beats, details, [a, b, "comparison", "vs"]
+
+
+def pairings_cut(source, kind, extras):
+    name, url = short_name(source["title"]), source["url"]
+    pairs = extras["pairings"][: 4 if kind == "video" else 2]
+    roles = [role_of(p["title"]) for p in pairs]
+    listed = ", ".join(role for role, _ in roles[:-1]) + (f" and {roles[-1][0]}" if len(roles) > 1 else roles[0][0])
+    beats = [beat("top", url, "top", f"Just got the {name}? Here's what TenthCommerce pairs it with, and what each one adds."),
+             beat("pairs", url, "pairs", f"Under Goes well with, the listing picks {listed}.")]
+    for pair, (role, reason) in zip(pairs, roles):
+        beats.append(beat("pairing", pair["url"], "top", f"First up, {role}: the {short_name(pair['title'], 50)}. {reason}" if pair is pairs[0]
+                          else f"Then {role}: the {short_name(pair['title'], 50)}. {reason}", item=pair["url"]))
+    beats.append(beat("close", url, "top", f"Start with what you'll use every day. The {name} works on its own, and these turn it into a full setup."))
+    title = f"What to Pair With the {name}" if kind == "video" else f"{name}: {len(pairs)} Things to Pair It With"
+    summary = f"The accessories TenthCommerce pairs with the {name}, and what each one adds to your setup."
+    details = ("Paired on the listing\n" + "\n".join(f"• {p['title']}\n  {p['url']}" for p in pairs),)
+    return title, summary, beats, details, [name, "accessories", "desk setup", "what to buy with"]
+
+
+def decoder_cut(source, kind, extras):
+    name, url = short_name(source["title"]), source["url"]
+    terms = decodable(source["facts"])[: 3 if kind == "video" else 1]
+    names = [t["term"] for t in terms]
+    joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    beats = [beat("top", url, "top", f"Spec Decoder, on TenthCommerce. What {'does' if len(names) == 1 else 'do'} {joined} on the {name} actually mean for you?")]
+    for term in terms:
+        beats.append(beat("decode", url, "specs", f"The listing shows {term['value']}. {term['explain']}", fact=term))
+    beats.append(beat("close", url, "top", "Now you can read the spec sheet, not just the headline."))
+    lead = terms[0]["term"].removeprefix("the ")
+    title = (f"Spec Decoder: What the {name} Specs Really Mean" if kind == "video"
+             else f"{lead[0].upper() + lead[1:]}, Explained in a Minute")
+    summary = f"Plain-language explanations of the specs on the {name}, read from its live TenthCommerce listing."
+    details = ("Decoded\n" + "\n".join(f"• {t['label']}: {t['value']}" for t in terms),)
+    return title, summary, beats, details, [name, "specs explained", "tech explained", "spec decoder"]
+
+
+CUTS = {"review": review_cut, "compare": compare_cut, "pairings": pairings_cut, "decoder": decoder_cut}
+
+
+def themed_cut(theme, source, kind, extras):
+    title, summary, beats, details, tags = CUTS[theme](source, kind, extras)
+    beats = number(beats)
+    return {**editorial_cut("tenthcommerce", title, summary, source["url"], "View the Exact TenthCommerce Listing",
+                            "Find it at TenthCommerce dot com.", beats,
+                            [*tags, "TenthCommerce", theme], details=(*details, DISCLAIMER)),
+            "url": source["url"], "theme": theme}
+
+
+DISCLAIMER = "Specifications are read from the live listing on the day this was made. Check the listing for current price, stock and details."
 
 
 def review_plan(source):
-    headline = source["title"]
-    model = headline.split(",", 1)[0]
-    name = shorten(model, width=60, placeholder="") or model[:60]
-    facts = source["facts"]
-    listing = source["url"]
-    if product_url(listing) != listing or len({fact["label"] for fact in facts}) < 3:
+    """Single-product review (kept for callers that pass one source)."""
+    if product_url(source["url"]) != source["url"] or len({fact["label"] for fact in source["facts"]}) < 3:
         raise ValueError("Review requires one exact listing and three distinct observed specifications")
-    first_three = facts[:3]
-    listed_values = ", ".join(fact["value"] for fact in first_three)
-    beats = [{
-        "heading": "Find the exact listing",
-        "narration": f"Same model name, different specs. If you’re comparing the {name}, this TenthCommerce walkthrough shows what to check on the exact listing before you shop.",
-        "action": "show_live_product_page", "evidence": listing,
-    }]
-    for fact in facts[:5]:
-        beats.append({
-            "heading": fact["label"],
-            "narration": f"For {fact['label'].lower()}, the page lists {fact['value']}. {USE_CASE[fact['label']]}",
-            "action": "show_live_specifications", "evidence": {"url": listing, **fact},
-        })
-    identity = f" Use part number {source['mpn']} when you compare configurations." if source.get("mpn") else ""
-    beats.append({
-        "heading": "Compare like with like",
-        "narration": "Make a shortlist with one row for each configuration. Check which specs change before you compare prices." + identity,
-        "action": "show_live_product_page", "evidence": listing,
-    })
-    short_beats = [
-        {"heading": "Check the configuration", "narration": f"Comparing the {name}? Check the exact configuration on its TenthCommerce listing before you make a shortlist.", "action": "show_live_product_page", "evidence": listing},
-        {"heading": "Three listed specs", "narration": f"This listing shows {listed_values}. {USE_CASE[facts[0]['label']]}", "action": "show_live_specifications", "evidence": {"url": listing, "facts": first_three}},
-    ]
-    tags = [name, "TenthCommerce", "tech specs review", *(fact["label"] for fact in first_three)]
-    video_facts = "Listed configuration\n" + "\n".join(f"• {fact['label']}: {fact['value']}" for fact in facts[:5])
-    short_facts = "Three specs from the listing\n" + "\n".join(f"• {fact['label']}: {fact['value']}" for fact in first_three)
-    comparison = "Use these details to compare the configuration with your software, workspace, and budget. The review examines published specifications. Check the listing for current availability and product details."
-    if source.get("mpn"):
-        comparison += f" Match the manufacturer part number {source['mpn']} when comparing listings."
-    return {
-        "brand": "tenthcommerce", "source": source,
-        "video": editorial_cut("tenthcommerce", f"{name} Specs Review",
-                               f"Review the listed specifications for the {name} on TenthCommerce. See the exact configuration and how to compare it with the way you work.",
-                               listing, "View the Exact TenthCommerce Listing",
-                               "Check the current listing at TenthCommerce dot com and compare the configurations on your shortlist.",
-                               beats, tags, details=(video_facts, comparison)),
-        "short": editorial_cut("tenthcommerce", f"{name}: Three Specs to Check",
-                               f"Compare the {name} by checking three specifications on this TenthCommerce listing before you shop.",
-                               listing, "View the Exact TenthCommerce Listing",
-                               "Find the exact model at TenthCommerce dot com and check these three specs before you buy.",
-                               short_beats, tags, details=(short_facts, USE_CASE[first_three[0]["label"]])),
-        "qa": {"exact_storefront_listing": True, "observed_substantive_spec_count": len(facts), "review_method": "Published specifications", "live_capture_required": True},
-    }
+    plan = {"brand": "tenthcommerce", "source": source,
+            "video": themed_cut("review", source, "video", {}), "short": themed_cut("review", source, "short", {})}
+    plan.update(walks={kind: walk_of(plan[kind]) for kind in ("video", "short")},
+                sources={"video": source, "short": source}, themes={"video": "review", "short": "review"})
+    return plan
+
 
 
 def storefront_links(page):
@@ -214,8 +421,71 @@ def storefront_links(page):
     ))
 
 
-def select_commerce(day, *, product_url_override=None, used_urls=(), headless=True):
-    """Find an unused TenthCommerce product with enough visible specs for a review."""
+def light_detail(page, url):
+    """Load a linked listing (often an accessory) and read its exact title."""
+    page.goto(url, wait_until="domcontentloaded", timeout=22_000)
+    if product_url(page.url) != url:
+        raise ValueError("A linked listing redirected away")
+    title = one_line(page.locator("main h1").first.inner_text(timeout=15_000))
+    if not title:
+        raise ValueError("A linked listing has no product title")
+    return title
+
+
+def fits(theme, kind, source, page, cache):
+    """Return the extras a theme needs from this product, or None if the product can't carry it."""
+    extras = {}
+    if theme == "compare":
+        order = sorted(source["compares"], key=lambda item: item["label"] != ("step up" if kind == "video" else "spend less"))
+        for item in order[:3]:
+            try:
+                rival = cache.get(item["url"]) or product_detail_at(page, item["url"])
+            except ValueError:
+                continue
+            cache[item["url"]] = rival
+            if len({f["label"] for f in source["facts"]} & {f["label"] for f in rival["facts"]}) >= 2:
+                return {"rival": {**rival, "label": item["label"]}}
+        return None
+    if theme in ("pairings", "review"):
+        wanted = (4 if kind == "video" else 2) if theme == "pairings" else 1
+        pairs = []
+        for item in source["pairings"][:wanted + 2]:
+            try:
+                pairs.append({**item, "title": light_detail(page, item["url"])})
+            except ValueError:
+                continue
+            if len(pairs) == wanted:
+                break
+        if theme == "pairings" and len(pairs) < 2:
+            return None
+        extras["pairings"] = pairs
+        return extras
+    if theme == "decoder":
+        return extras if len(decodable(source["facts"])) >= (2 if kind == "video" else 1) else None
+    return extras
+
+
+def product_detail_at(page, url):
+    page.goto(url, wait_until="domcontentloaded", timeout=22_000)
+    return product_detail(page, url)
+
+
+def walk_of(cut):
+    stops = []
+    for item in cut["beats"]:
+        words = len(item["narration"].split())
+        stops.append({"id": item["action"], "url": item["evidence"]["url"], "focus": item["evidence"]["focus"],
+                      "hold": round(min(24.0, words / WORDS_PER_SECOND + 0.8), 2)})
+    return stops
+
+
+def select_commerce(day, *, slots=("short-morning", "video"), product_url_override=None, used_urls=(), headless=True):
+    """Plan today's themed TenthCommerce items: Review, Compare, Pairings or Spec Decoder.
+
+    Each slot gets its theme from theme_for(); each item uses a different product where possible. Every
+    claim comes from the live listings: the product's own specifications, the store's "How it compares"
+    rivals and its "Goes well with" pairings.
+    """
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
     day = date.fromisoformat(day) if isinstance(day, str) else day
@@ -223,41 +493,66 @@ def select_commerce(day, *, product_url_override=None, used_urls=(), headless=Tr
     if product_url_override and not explicit:
         raise ValueError("Expected an exact /p/ product listing on TenthCommerce")
     seen = {product_url(url) for url in used_urls}
+    plan = {"brand": "tenthcommerce", "walks": {}, "themes": {}}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless, executable_path=os.environ.get("CHROME"))
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 720}, locale="en-US")
-            if explicit:
-                urls = [explicit]
-            else:
-                urls = storefront_links(page)
-                if urls:
-                    offset = day.toordinal() % len(urls)
-                    urls = urls[offset:] + urls[:offset]
-            last_error = None
-            for url in [url for url in urls if url not in seen][:8]:
-                try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=22_000)
-                    return review_plan(product_detail(page, url))
-                except (BrowserTimeout, ValueError) as error:
-                    last_error = error
-            raise ValueError(f"No unused, sufficiently documented TenthCommerce product: {last_error or 'no product links'}")
+            links = [explicit] if explicit else storefront_links(page)
+            if not links:
+                raise ValueError("No product links on the TenthCommerce storefront")
+            cache, taken = {}, set()
+            for slot in slots:
+                kind = "video" if slot == "video" else "short"
+                offset = (day.toordinal() * 3 + SLOTS[slot]) % len(links)
+                order = [url for url in links[offset:] + links[:offset] if url not in seen]
+                order = [url for url in order if url not in taken] + [url for url in order if url in taken]
+                chosen, last_error = None, None
+                for theme in (theme_for(day, slot), "review"):
+                    for url in order[:10]:
+                        try:
+                            source = cache.get(url) or product_detail_at(page, url)
+                            cache[url] = source
+                            extras = fits(theme, kind, source, page, cache)
+                        except (BrowserTimeout, ValueError) as error:
+                            last_error = error
+                            continue
+                        if extras is not None:
+                            chosen = (theme, source, extras)
+                            break
+                    if chosen:
+                        break
+                if not chosen:
+                    raise ValueError(f"No sufficiently documented TenthCommerce product: {last_error or 'none fit'}")
+                theme, source, extras = chosen
+                taken.add(source["url"])
+                cut = themed_cut(theme, source, kind, extras)
+                plan[kind] = cut
+                plan["walks"][kind] = walk_of(cut)
+                plan["themes"][kind] = theme
+                if kind == "video" or "source" not in plan:
+                    plan["source"] = source
+                plan.setdefault("sources", {})[kind] = source
         finally:
             browser.close()
+    plan["qa"] = {"exact_storefront_listing": True, "review_method": "Published specifications and store-listed comparisons and pairings",
+                  "live_capture_required": True, "themes": plan["themes"]}
+    return plan
 
 
 def capture_commerce(plan, output, *, kind="video", headless=True):
-    """Record the actual product listing and its Specifications navigation."""
+    """Record a real browser walk through every listing the narration refers to, one stop per beat."""
     from playwright.sync_api import sync_playwright
 
     from .demos import video_properties
 
-    source = plan["source"]
-    url = product_url(source["url"])
-    if not url:
+    stops = plan["walks"][kind]
+    source = plan["sources"][kind]
+    if any(not product_url(stop["url"]) for stop in stops):
         raise ValueError("Cannot capture an unverified product URL")
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    frames, stills = {}, []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless, executable_path=os.environ.get("CHROME"))
         try:
@@ -266,40 +561,46 @@ def capture_commerce(plan, output, *, kind="video", headless=True):
             try:
                 page = context.new_page()
                 started = time.monotonic()
-                urls = storefront_links(page)
-                if url in urls:
-                    path = urlsplit(url).path
-                    link = page.locator(f'main a[href={json.dumps(path)}], main a[href={json.dumps(url)}]').first
-                    if link.count():
-                        link.click(timeout=12_000)
-                        page.wait_for_url(re.compile(re.escape(url.rstrip("/")) + r"/?(?:\?|$)"), timeout=15_000)
+                checked = set()
+                for index, stop in enumerate(stops):
+                    if product_url(page.url) != stop["url"]:
+                        page.goto(stop["url"], wait_until="domcontentloaded", timeout=22_000)
+                        try:
+                            page.wait_for_load_state("load", timeout=12_000)
+                        except Exception:
+                            pass
+                        if product_url(page.url) != stop["url"]:
+                            raise ValueError("A listing redirected during capture")
+                    main = page.locator("main").first
+                    if stop["url"] == source["url"] and stop["url"] not in checked:
+                        current = product_detail(page, stop["url"])
+                        if (current["title"], current["facts"]) != (source["title"], source["facts"]):
+                            raise ValueError("Visible product facts changed after planning")
+                    elif stop["url"] not in checked:
+                        main.locator("h1").first.wait_for(state="visible", timeout=15_000)
+                    checked.add(stop["url"])
+                    if stop["focus"] == "top":
+                        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
                     else:
-                        page.goto(url, wait_until="domcontentloaded", timeout=22_000)
-                else:
-                    page.goto(url, wait_until="domcontentloaded", timeout=22_000)
-                current = product_detail(page, url)
-                # A responsive image can select a different resolution from the same declaration.
-                if (current["title"], current["facts"], current["image_id"], current["mpn"]) != (
-                        source["title"], source["facts"], source.get("image_id", source["image"]), source["mpn"]):
-                    raise ValueError("Visible product facts or image changed after review planning")
-                hero = output / "product-listing.png"
-                specs = output / "product-specifications.png"
-                main = page.locator("main").first
-                main.locator("h1").first.scroll_into_view_if_needed()
-                listing_at = time.monotonic() - started
-                page.screenshot(path=hero, animations="disabled")
-                page.wait_for_timeout(1600)
-                heading = main.get_by_role("heading", name=SPEC_HEADING).first
-                specs_at = time.monotonic() - started
-                heading.evaluate("element => window.scrollBy({top: element.getBoundingClientRect().top - 95, behavior: 'instant'})")
-                box = heading.bounding_box()
-                if not box or box["y"] < -2 or box["y"] + box["height"] > viewport["height"]:
-                    raise ValueError("Specifications did not come into view during the site demonstration")
-                page.screenshot(path=specs, animations="disabled")
-                if hero.read_bytes() == specs.read_bytes():
-                    raise ValueError("The product and specifications captures must show different screen states")
-                page.wait_for_timeout(1800)
-                finished_at = time.monotonic() - started
+                        heading = main.get_by_role("heading", name=FOCUS[stop["focus"]]).first
+                        heading.wait_for(state="visible", timeout=15_000)
+                        heading.evaluate("element => window.scrollBy({top: element.getBoundingClientRect().top - 95, behavior: 'instant'})")
+                        box = heading.bounding_box()
+                        if not box or box["y"] < -2 or box["y"] + box["height"] > viewport["height"]:
+                            raise ValueError(f"The {stop['focus']} section did not come into view")
+                    page.wait_for_timeout(500)
+                    start = time.monotonic() - started
+                    if index == 0 or stop["focus"] != "top" and len(stills) < 2:
+                        shot = output / f"stop-{index:02}.png"
+                        page.screenshot(path=shot, animations="disabled")
+                        stills.append(str(shot))
+                    steps = max(1, int(stop["hold"] / 0.5))
+                    drift = 0 if stop["focus"] == "top" else min(240, 18 * steps) / steps
+                    for _ in range(steps):
+                        if drift:
+                            page.mouse.wheel(0, drift)
+                        page.wait_for_timeout(500)
+                    frames[stop["id"]] = {"start": start, "end": time.monotonic() - started}
                 video = page.video
             finally:
                 context.close()
@@ -309,22 +610,23 @@ def capture_commerce(plan, output, *, kind="video", headless=True):
             duration = video_properties(recording, SIZES[kind])
         finally:
             browser.close()
-    return {"verified": True, "source_url": url, "footage": str(recording), "stills": [str(hero), str(specs)],
-            "facts": current["facts"], "dimensions": list(SIZES[kind]),
-            "frames": {"show_live_product_page": {"start": listing_at, "end": min(specs_at, duration)},
-                       "show_live_specifications": {"start": specs_at, "end": min(finished_at, duration)}}}
+    for interval in frames.values():
+        interval["end"] = min(interval["end"], duration)
+    return {"verified": True, "source_url": source["url"], "footage": str(recording), "stills": stills,
+            "facts": source["facts"], "dimensions": list(SIZES[kind]), "frames": frames, "theme": plan["themes"][kind]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("day", type=date.fromisoformat)
     parser.add_argument("--product-url")
+    parser.add_argument("--slots", default="short-morning,video")
     parser.add_argument("--output", type=Path)
     arguments = parser.parse_args()
     try:
-        plan = select_commerce(arguments.day, product_url_override=arguments.product_url)
+        plan = select_commerce(arguments.day, slots=tuple(arguments.slots.split(",")), product_url_override=arguments.product_url)
         if arguments.output:
-            plan["capture"] = capture_commerce(plan, arguments.output)
+            plan["capture"] = {kind: capture_commerce(plan, arguments.output / kind, kind=kind) for kind in plan["walks"]}
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     print(json.dumps(plan, ensure_ascii=False, indent=2))

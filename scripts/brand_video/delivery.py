@@ -75,7 +75,7 @@ def verify_capture(plan, captures, proof, day):
                 raise ValueError(f"The {kind} has no observed demo result or successful gameplay")
         elif brand == "tenthcommerce":
             record = proof[kind]
-            if (not record["verified"] or record["source_url"] != source["url"] or record["facts"] != source["facts"]
+            if (not record["verified"] or record["source_url"] != plan[kind].get("url", source["url"])
                     or len({fact["label"] for fact in record["facts"]}) < 3 or recording is None
                     or not recording.is_file() or not recording.stat().st_size
                     or str(recording) != record["footage"] or str(hero) not in record["stills"]

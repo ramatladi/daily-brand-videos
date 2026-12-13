@@ -151,12 +151,17 @@ def main():
     folder = args.output.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
+    slot = "morning" if now.hour < 12 else "evening"
+    extra = {}
+    if args.brand == "tenthcommerce":
+        # Four rotating themes (Review, Compare, Pairings, Spec Decoder): the morning Short, the video and the
+        # evening Short each get their own theme and product. Only the requested formats are captured.
+        extra = {"slots": ("short-morning" if slot == "morning" else "short-evening", "video"), "kinds": tuple(kinds)}
     plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
-                                        Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture")
+                                        Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture", **extra)
     verify_brand_editorial(plan)
     voice = Kokoro(*speech_assets(Path("voice-assets")))
     logo = official_logo(args.brand, folder)
-    slot = "morning" if now.hour < 12 else "evening"
     result = {"brand": args.brand, "date": now.date().isoformat()}
     for kind in kinds:
         cards(kind, logo, folder)
@@ -166,6 +171,8 @@ def main():
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
                         "description": cut["description"],
                         "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"]}
+        if cut.get("theme"):
+            result[kind]["theme"] = cut["theme"]
     (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print("V3_BRAND_RENDERED " + json.dumps({k: v["seconds"] for k, v in result.items() if isinstance(v, dict)}))
 

@@ -1,26 +1,87 @@
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from .commerce import FEATURED, extract_facts, product_url, review_plan
+from .commerce import (FEATURED, SLOTS, THEMES, decodable, extract_facts, product_url, review_plan, role_of,
+                       theme_for, themed_cut, walk_of)
 from .editorial import verify_brand_editorial
 from .preview import source_for
 
+A = FEATURED
+B = "https://tenthcommerce.com/p/dell-pro-14-plus-pb14250-intel-core-ultra-7-268v-notebook-bto217-pb14250-emea/"
+BAG = "https://tenthcommerce.com/p/dell-pro-14-16-plus-ecoloop-backpack-cp5626-460-bffv/"
+DOCK = "https://tenthcommerce.com/p/dell-pro-thunderbolt-5-smart-dock-sd25tb5-210-brfn/"
 
-class CommerceTests(unittest.TestCase):
-    def test_verified_listing_has_three_distinct_substantive_facts(self):
-        title = "Dell Pro 16 Plus Notebook, Intel Core Ultra 5 236V, 16GB RAM, 512GB SSD"
-        facts = extract_facts(title, "", "")
-        self.assertEqual([fact["value"] for fact in facts], ["Intel Core Ultra 5 236V", "16GB RAM", "512GB SSD"])
-        self.assertTrue(all(fact["evidence"] == "Product title" for fact in facts))
-        plan = review_plan({"url": FEATURED, "title": title, "facts": facts, "mpn": "BTO201_PB16250_EMEA"})
+
+def source(url, title):
+    facts = extract_facts(title, "", "")
+    return {"url": url, "title": title, "facts": facts, "mpn": None, "compares": [], "pairings": []}
+
+
+SOURCE = source(A, "Dell Pro 16 Plus Notebook, Intel Core Ultra 5 238V, 32GB LPDDR5X RAM, 512GB SSD")
+RIVAL = {**source(B, "Dell Pro 14 Plus Notebook, Intel Core Ultra 7 268V, 32GB LPDDR5X RAM, 1TB SSD"), "label": "step up"}
+PAIRS = [{"url": BAG, "title": "Dell Pro 14-16 Plus Ecoloop Backpack CP5626"},
+         {"url": DOCK, "title": "Dell Pro Thunderbolt 5 Smart Dock SD25TB5"}]
+EXTRAS = {"review": {"pairings": PAIRS[:1]}, "compare": {"rival": RIVAL}, "pairings": {"pairings": PAIRS}, "decoder": {}}
+
+
+class ThemeTests(unittest.TestCase):
+    def test_each_day_has_three_different_themes_and_every_theme_rotates_through_every_slot(self):
+        for offset in range(8):
+            day = date(2026, 12, 13 + offset)
+            self.assertEqual(3, len({theme_for(day, slot) for slot in SLOTS}))
+        for slot in SLOTS:
+            self.assertEqual(set(THEMES), {theme_for(date(2026, 12, 13 + n), slot) for n in range(4)})
+
+    def test_every_theme_passes_the_editorial_check_in_both_formats(self):
+        for theme in THEMES:
+            for other in THEMES:
+                if other == theme:
+                    continue
+                plan = {"brand": "tenthcommerce", "source": SOURCE,
+                        "video": themed_cut(theme, SOURCE, "video", EXTRAS[theme]),
+                        "short": themed_cut(other, SOURCE, "short", EXTRAS[other])}
+                verify_brand_editorial(plan)
+
+    def test_compare_names_both_devices_and_reads_both_listings(self):
+        cut = themed_cut("compare", SOURCE, "video", EXTRAS["compare"])
+        spoken = " ".join(b["narration"] for b in cut["beats"])
+        self.assertIn("Dell Pro 14 Plus Notebook", spoken)
+        self.assertIn("step-up option", spoken)
+        self.assertIn("Intel Core Ultra 7 268V", spoken)
+        self.assertEqual({A, B}, {b["evidence"]["url"] for b in cut["beats"]})
+        self.assertIn(" vs ", cut["title"])
+
+    def test_pairings_visit_each_paired_listing_and_explain_its_role(self):
+        cut = themed_cut("pairings", SOURCE, "video", EXTRAS["pairings"])
+        urls = [b["evidence"]["url"] for b in cut["beats"]]
+        self.assertIn(BAG, urls)
+        self.assertIn(DOCK, urls)
+        self.assertEqual(("a dock", role_of("Smart Dock SD25TB5")[1]), role_of("Smart Dock SD25TB5"))
+        self.assertIn("a bag or case and a dock", cut["beats"][1]["narration"])
+
+    def test_decoder_explains_specs_present_on_the_listing(self):
+        terms = decodable(SOURCE["facts"])
+        self.assertEqual(["Processor", "Memory", "Storage"], [t["label"] for t in terms])
+        cut = themed_cut("decoder", SOURCE, "short", {})
+        self.assertIn("V series", cut["beats"][1]["narration"])
+
+    def test_walk_has_one_stop_per_beat_with_a_hold_long_enough_to_narrate(self):
+        cut = themed_cut("pairings", SOURCE, "short", EXTRAS["pairings"])
+        stops = walk_of(cut)
+        self.assertEqual([b["action"] for b in cut["beats"]], [s["id"] for s in stops])
+        self.assertEqual(len(stops), len({s["id"] for s in stops}))
+        self.assertTrue(all(s["hold"] >= len(b["narration"].split()) / 2.6 for s, b in zip(stops, cut["beats"])))
+
+    def test_single_source_review_plan_still_works(self):
+        plan = review_plan(SOURCE)
         verify_brand_editorial(plan)
-        self.assertEqual(plan["qa"]["observed_substantive_spec_count"], 3)
-        self.assertEqual(plan["qa"]["review_method"], "Published specifications")
         self.assertNotEqual(plan["short"]["title"], plan["video"]["title"])
         self.assertNotIn("we tested", str(plan).lower())
-        self.assertIn("BTO201_PB16250_EMEA", plan["video"]["description"])
 
+
+class CommerceTests(unittest.TestCase):
     def test_identity_condition_and_warranty_are_not_technical_specs(self):
         with self.assertRaisesRegex(ValueError, "three substantive"):
             extract_facts("Acer VN2595G AL22A Desktop PC", "New and sealed", "Brand Acer. MPN DT.R4ZEA.004. Standard warranty.")
@@ -38,21 +99,21 @@ class CommerceTests(unittest.TestCase):
         self.assertIsNone(product_url("https://tenthcommerce.com/cart/"))
         self.assertIsNone(product_url("https://tenthcommerce.com/#products"))
 
-    def test_renders_each_storefront_format_from_its_own_capture(self):
-        actions = ("show_live_product_page", "show_live_specifications")
-        plan = {kind: {"beats": [{"action": name} for name in actions]} for kind in ("video", "short")}
-        folder = Path("captures")
+    def test_captures_only_the_requested_formats(self):
+        plan = {"video": themed_cut("compare", SOURCE, "video", EXTRAS["compare"]),
+                "short": themed_cut("decoder", SOURCE, "short", {})}
 
-        def capture(_, destination, *, kind):
-            self.assertEqual(folder / kind, destination)
-            return {"verified": True, "footage": str(destination / "storefront.webm"),
-                    "stills": [str(destination / "listing.png")],
-                    "frames": {name: {"start": index, "end": index + 1} for index, name in enumerate(actions)}}
+        def capture(p, destination, *, kind):
+            return {"verified": True, "footage": str(destination / "walk.webm"), "stills": [str(destination / "a.png")],
+                    "frames": {b["action"]: {"start": i, "end": i + 1} for i, b in enumerate(p[kind]["beats"])}}
 
         with (patch("scripts.brand_video.commerce.select_commerce", return_value=plan),
               patch("scripts.brand_video.commerce.capture_commerce", side_effect=capture) as record):
-            _, captures, proof = source_for("tenthcommerce", "2026-12-10", "", folder)
-        self.assertEqual(2, record.call_count)
-        for kind in ("video", "short"):
-            self.assertEqual(Path(proof[kind]["footage"]), captures[kind][0])
-            self.assertEqual([proof[kind]["frames"][name] for name in actions], captures[kind][1])
+            _, captures, _ = source_for("tenthcommerce", "2026-12-13", "", Path("c"), kinds=("short",))
+        self.assertEqual(1, record.call_count)
+        self.assertEqual(["short"], list(captures))
+        self.assertEqual(len(plan["short"]["beats"]), len(captures["short"][1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

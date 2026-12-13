@@ -32,7 +32,7 @@ def command(*args, cwd=None):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], cwd=cwd, check=True)
 
 
-def source_for(brand, day, offering, folder, *, used_urls=()):
+def source_for(brand, day, offering, folder, *, used_urls=(), slots=("short-morning", "video"), kinds=("video", "short")):
     if brand in DEMOS:
         from .demos import capture_demo, select_demo
 
@@ -53,9 +53,9 @@ def source_for(brand, day, offering, folder, *, used_urls=()):
     if brand == "tenthcommerce":
         from .commerce import capture_commerce, select_commerce
 
-        plan = select_commerce(day, product_url_override=offering or None, used_urls=used_urls)
+        plan = select_commerce(day, slots=slots, product_url_override=offering or None, used_urls=used_urls)
         captures, proof = {}, {}
-        for kind in ("video", "short"):
+        for kind in kinds:
             verified = capture_commerce(plan, folder / kind, kind=kind)
             if not verified["verified"]:
                 raise ValueError(f"Product specifications or the {kind} recording did not verify")
