@@ -421,6 +421,28 @@ def storefront_links(page):
     ))
 
 
+DEVICE_DEPARTMENTS = ("/d/laptops-tablets/", "/d/desktops/")
+
+
+def device_links(page):
+    """Computers first (they carry the specs every theme needs): the device departments, then the homepage."""
+    pools = []
+    for path in DEVICE_DEPARTMENTS:
+        try:
+            page.goto(SITE + path, wait_until="domcontentloaded", timeout=22_000)
+            if urlsplit(page.url).netloc == "tenthcommerce.com":
+                page.locator("main a[href*='/p/']").first.wait_for(state="attached", timeout=12_000)
+                pools.append([url for href in page.locator("main a[href]").evaluate_all("links => links.map(link => link.href)")
+                              if (url := product_url(href))])
+        except Exception:
+            continue
+    pools.append(storefront_links(page))
+    merged = []
+    for row in zip(*[pool + [None] * (max(map(len, pools)) - len(pool)) for pool in pools]):
+        merged.extend(url for url in row if url)
+    return list(dict.fromkeys(merged))
+
+
 def light_detail(page, url):
     """Load a linked listing (often an accessory) and read its exact title."""
     page.goto(url, wait_until="domcontentloaded", timeout=22_000)
@@ -439,8 +461,11 @@ def fits(theme, kind, source, page, cache):
         order = sorted(source["compares"], key=lambda item: item["label"] != ("step up" if kind == "video" else "spend less"))
         for item in order[:3]:
             try:
+                if cache.get(item["url"], True) is None:
+                    continue
                 rival = cache.get(item["url"]) or product_detail_at(page, item["url"])
-            except ValueError:
+            except Exception:
+                cache[item["url"]] = None
                 continue
             cache[item["url"]] = rival
             if len({f["label"] for f in source["facts"]} & {f["label"] for f in rival["facts"]}) >= 2:
@@ -498,7 +523,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
         browser = playwright.chromium.launch(headless=headless, executable_path=os.environ.get("CHROME"))
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 720}, locale="en-US")
-            links = [explicit] if explicit else storefront_links(page)
+            links = [explicit] if explicit else device_links(page)
             if not links:
                 raise ValueError("No product links on the TenthCommerce storefront")
             cache, taken = {}, set()
@@ -509,12 +534,15 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                 order = [url for url in order if url not in taken] + [url for url in order if url in taken]
                 chosen, last_error = None, None
                 for theme in (theme_for(day, slot), "review"):
-                    for url in order[:10]:
+                    for url in order[:24]:
+                        if cache.get(url, True) is None:
+                            continue
                         try:
                             source = cache.get(url) or product_detail_at(page, url)
                             cache[url] = source
                             extras = fits(theme, kind, source, page, cache)
                         except (BrowserTimeout, ValueError) as error:
+                            cache.setdefault(url, None)
                             last_error = error
                             continue
                         if extras is not None:
