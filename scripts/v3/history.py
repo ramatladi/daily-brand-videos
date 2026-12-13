@@ -64,6 +64,8 @@ def main():
     parser.add_argument("channel_key")
     parser.add_argument("out", type=Path)
     parser.add_argument("--report", action="store_true", help="List repeated uploads on the channel")
+    parser.add_argument("--delete-approved", default="",
+                        help="Comma-separated video ids Sello approved; only repeats among them are deleted")
     args = parser.parse_args()
     if not all(os.environ.get(k) for k in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")):
         args.out.write_text(json.dumps({"urls": [], "titles": []}))
@@ -83,6 +85,14 @@ def main():
                               for group in duplicates(videos).values()]
         for item in data["duplicates"]:
             print("V3_DUPLICATE " + json.dumps({"channel": args.channel_key, **item}, ensure_ascii=False))
+        approved = {i.strip() for i in args.delete_approved.split(",") if i.strip()}
+        if approved:
+            api = load_api()
+            for item in data["duplicates"]:
+                for video_id in item["repeats"]:
+                    if video_id in approved:   # still a repeat now, and on Sello's approved list
+                        api.videos().delete(id=video_id).execute(num_retries=3)
+                        print(f"V3_DELETED {args.channel_key} {video_id} (kept {item['keep']})")
     args.out.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"V3_HISTORY {len(videos)} uploads, {len(data['urls'])} links, {len(data['titles'])} titles")
 
