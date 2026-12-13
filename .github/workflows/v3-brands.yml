@@ -8,7 +8,7 @@ on:
     - cron: '47 8 * * *'   # 10:47 SAST: Short + video
     - cron: '17 16 * * *'  # 18:17 SAST: second Short
   push:
-    branches: [v3-brands, tenthcommerce-themes]   # preview-only QA renders of these branches; never publishes
+    branches: [v3-brands]   # preview-only QA renders of this branch; never publishes
   workflow_dispatch:
     inputs:
       brand:
@@ -49,7 +49,6 @@ jobs:
             b="$all"; pub=true
           else
             k="${KINDS:-short,video}"; [ "$PUBLISH" = true ] && pub=true || pub=false
-            [ "$EVENT" = push ] && [ "$GITHUB_REF_NAME" = tenthcommerce-themes ] && BRAND=tenthcommerce
             case "$BRAND" in "") b="$all";; contifield|glaciermodels|mutualchapter|nunagaming|frontier36|tenthcommerce) b="[\"$BRAND\"]";; *) echo "unknown brand"; exit 1;; esac
           fi
           { echo "kinds=$k"; echo "brands=$b"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"

@@ -654,7 +654,8 @@ def capture_commerce(plan, output, *, kind="video", headless=True):
                         page.screenshot(path=shot, animations="disabled")
                         stills.append(str(shot))
                     steps = max(1, int(stop["hold"] / 0.5))
-                    drift = 0 if stop["focus"] == "top" else min(240, 18 * steps) / steps
+                    # A gentle scroll keeps the footage alive without leaving the section being narrated.
+                    drift = {"top": 0, "compares": 0, "pairs": 40, "specs": 110}[stop["focus"]] / steps
                     for _ in range(steps):
                         if drift:
                             page.mouse.wheel(0, drift)
