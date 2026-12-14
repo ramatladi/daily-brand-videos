@@ -22,6 +22,7 @@ from scripts.brand_video.editorial import verify_brand_editorial
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
+from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
@@ -118,6 +119,22 @@ def render(kind, cut, capture, folder, voice):
         if total + 2.4 > LIMIT[kind] - 2:
             raise ValueError(f"The {kind} narration does not fit within its limit")
         bw, bh, left, top = BOX[kind]
+        if not recording:
+            # Journal brands (MutualChapter, Glacier Models): the article's one photo used to sit in a box for the
+            # whole video. Sello (15 Dec 2026): it now fills the frame as several moving shots that change every
+            # few seconds, each beat starting on a different part of the picture.
+            photo = Image.open(hero).convert("RGB")
+            count = shot_count(duration)
+            stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
+            images = []
+            for number, still in enumerate(stills):
+                path = folder / f"{kind}-beat-{index}-shot{number}.jpg"
+                still.save(path, quality=93)
+                images.append(path)
+            out = folder / f"{kind}-beat-{index}.mp4"
+            encode_sequence(images, (width, height), wav, duration, out, FPS, folder / f"{kind}-bug.png")
+            parts.append(out)
+            continue
         if recording:
             span = max(0.3, float(interval["end"]) - float(interval["start"]))
             source = ["-ss", interval["start"], "-i", recording]
