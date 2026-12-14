@@ -121,6 +121,7 @@ class ArticlePage(HTMLParser):
         self.section = None
         self.lang = None
         self.valid_until = 0
+        self.published_ms = 0
         self.article_id = None
         self.in_article = False
         self.article_closed = False
@@ -141,6 +142,12 @@ class ArticlePage(HTMLParser):
         if tag == "meta" and not self.article_id:
             if props.get("property") == "og:image":
                 self.image = props.get("content")
+            if props.get("property") == "article:published_time":
+                try:
+                    self.published_ms = int(datetime.fromisoformat(
+                        (props.get("content") or "").replace("Z", "+00:00")).timestamp() * 1000)
+                except ValueError:
+                    self.published_ms = 0
             if props.get("property") == "article:section":
                 self.section = " ".join((props.get("content") or "").split()) or None
         if tag == "article" and props.get("data-article") and not self.article_id:
@@ -244,9 +251,13 @@ def read_story(html, article_id, edition, now_ms, stale_ms=0):
     metadata = article.info
     title = metadata.get("t")
     picture = article_photo(article)
+    fresh = now_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS
+    # After its window the page drops data-news-until (0); the fallback then dates it by article:published_time.
+    recent = stale_ms and (now_ms - stale_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS or (
+        not article.valid_until and now_ms - NEWS_WINDOW_MS - stale_ms < article.published_ms <= now_ms))
     if (
         article.article_id != article_id or metadata.get("id") != article_id or not article.article_closed
-        or metadata.get("c") != edition or not now_ms - stale_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS
+        or metadata.get("c") != edition or not (fresh or recent)
         or not article.canonical or not isinstance(title, str) or not title.strip()
         or not picture or not article.credit or not LANGUAGE.fullmatch(article.lang or "") or not article.paragraphs
     ):
@@ -255,9 +266,10 @@ def read_story(html, article_id, edition, now_ms, stale_ms=0):
     if not canonical_id or canonical_id[1] != article_id:
         return None
     synopsis = article.dek or article.paragraphs[0]
-    expires = datetime.fromtimestamp(article.valid_until / 1000, timezone.utc).isoformat()
-    reported = (datetime.fromtimestamp((article.valid_until - NEWS_WINDOW_MS) / 1000, timezone.utc).isoformat()
-                if article.valid_until > NEWS_WINDOW_MS else None)
+    until = article.valid_until or (article.published_ms + NEWS_WINDOW_MS)
+    expires = datetime.fromtimestamp(until / 1000, timezone.utc).isoformat()
+    reported = (datetime.fromtimestamp((until - NEWS_WINDOW_MS) / 1000, timezone.utc).isoformat()
+                if until > NEWS_WINDOW_MS else None)
     return Story(article_id, edition, article.lang, " ".join(title.split()), synopsis,
                  article.paragraphs, picture, article.credit, article.canonical,
                  list(dict.fromkeys(article.sources)), reported, expires, article.section)
