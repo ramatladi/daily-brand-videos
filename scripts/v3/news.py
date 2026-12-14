@@ -20,7 +20,9 @@ from PIL import Image, ImageFilter, ImageOps
 
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, read_english_script, speech_assets
-from scripts.edition_video.source import EDITION_NAMES, _download_story, edition_url, fetch, iter_stories
+from scripts.edition_video.source import (EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url, fetch,
+                                          iter_stories)
+from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 
 BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsflix"
 NAVY = (17, 21, 33)
@@ -61,7 +63,7 @@ def ident_card(kind):
 def thumbnail(photo, kind, out):
     """Custom YouTube thumbnail: the lead story's photo, whole and sharp, with the GN circle. No text."""
     size = (1280, 720) if kind == "video" else (1080, 1920)
-    frame = frame_photo(photo, kind).resize(size, Image.LANCZOS).convert("RGBA")
+    frame = ImageOps.fit(plan_shots(photo, SIZE[kind], 1, NAVY)[0], size, Image.LANCZOS).convert("RGBA")
     mark = logo("gn-circle-512.png", 150 if kind == "video" else 190)
     frame.alpha_composite(mark, (36, 30) if kind == "video" else (60, 170))
     frame.convert("RGB").save(out, quality=90)
@@ -170,31 +172,42 @@ def english_story(story):
 
 
 def pick_stories(edition, now, count, scripts, used=None):
-    """Fresh illustrated stories only: anything this channel already narrated (by link or title) is skipped."""
+    """Fresh illustrated stories first; anything this channel already narrated (by link or title) is skipped.
+    If the edition has too few stories inside the 48-hour window (common for DK, HK, LU, MC), the list is topped up
+    with the edition's own stories from the past week (Sello, 15 Dec 2026: those channels had nothing public)."""
     from scripts.v3.history import normal_title
 
     used = used or {"urls": [], "titles": []}
     seen_urls = {u.rstrip("/") for u in used["urls"]}
     seen_titles = set(used["titles"])
-    picked = []
-    if scripts:
-        candidates = [reviewed_story(edition, path, now) for path in scripts]
-    else:
-        english = list(iter_stories(edition, now=now, language="en"))
-        candidates = english if english else (english_story(s) for s in iter_stories(edition, now=now))
-    for story in candidates:
-        if story is None:
-            continue
-        if (story.canonical or "").rstrip("/") in seen_urls or normal_title(story.title) in seen_titles:
-            continue
-        try:
-            photo = load_photo(story.image)
-        except Exception:
-            photo = None
-        if photo is not None:
-            picked.append((story, photo))
-        if len(picked) >= count:
-            break
+    picked, inspected = [], set()
+
+    def candidates(stale_ms):
+        if scripts:
+            return [reviewed_story(edition, path, now) for path in scripts] if not stale_ms else []
+        english = list(iter_stories(edition, now=now, language="en", exclude=inspected, stale_ms=stale_ms))
+        return english if english else (english_story(s) for s in
+                                        iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms))
+
+    for stale_ms in (0, STALE_FALLBACK_MS):
+        for story in candidates(stale_ms):
+            if story is None or story.id in inspected:
+                continue
+            inspected.add(story.id)
+            if (story.canonical or "").rstrip("/") in seen_urls or normal_title(story.title) in seen_titles:
+                continue
+            try:
+                photo = load_photo(story.image)
+            except Exception:
+                photo = None
+            if photo is not None:
+                picked.append((story, photo))
+            if len(picked) >= count:
+                return picked
+        if stale_ms == 0 and picked and len(picked) >= min(count, STORIES["short"]):
+            return picked
+        if stale_ms == 0:
+            print(f"V3_FALLBACK {edition}: {len(picked)} fresh story(ies); adding the edition's own stories from the past week")
     return picked
 
 
@@ -218,6 +231,22 @@ def render(kind, edition, stories, folder, model):
         total += encode(kind, background, wav, out, index, still, overlay)
         parts.append(out)
 
+    def add_story(label, text, photo, overlay):
+        """Several moving, full-frame shots cut from the story's own photo (Sello, 15 Dec 2026), not one still."""
+        nonlocal total
+        audio, rate = model.create(text, voice=VOICE, speed=1.0, lang="en-us")
+        wav = folder / f"{kind}-{label}.wav"
+        soundfile.write(wav, audio, rate)
+        seconds = len(audio) / rate + 0.5
+        images = []
+        for index, still in enumerate(plan_shots(photo, (width, height), shot_count(seconds), NAVY)):
+            path = folder / f"{kind}-{label}-shot{index}.jpg"
+            still.save(path, quality=93)
+            images.append(path)
+        out = folder / f"{kind}-{label}.mp4"
+        total += encode_sequence(images, (width, height), wav, seconds, out, FPS, overlay)
+        parts.append(out)
+
     add("intro", f"This is Global Newsflix {name}.", ident, 0, True)
     for number, (story, photo) in enumerate(stories, 1):
         body = []
@@ -229,9 +258,7 @@ def render(kind, edition, stories, folder, model):
         text = " ".join([story.title.rstrip(".") + ".", *body])
         if total + len(text.split()) / 2.5 + 8 > LIMIT[kind]:
             break
-        background = folder / f"{kind}-{number}.jpg"
-        frame_photo(photo, kind).save(background, quality=93)
-        add(f"story{number}", text, background, number, False, bug)
+        add_story(f"story{number}", text, photo, bug)
         credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"
         used.append({"id": story.id, "title": story.title, "url": story.canonical, "credit": credit})
         if number == 1:

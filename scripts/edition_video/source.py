@@ -28,6 +28,10 @@ PHOTO_PROXY = re.compile(r"/img/\d+/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)\Z")
 LANGUAGE = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\Z")
 MAX_CANDIDATES = 16
 NEWS_WINDOW_MS = 48 * 60 * 60 * 1000  # The publisher's news-freshness.js window.
+# Small editions (DK, HK, LU, MC) often have no own-edition story inside the 48-hour window, so their channels stayed
+# empty (Sello, 15 Dec 2026: post where nothing is public yet). Callers may accept a story whose freshness window
+# ended up to this long ago; the videos never call such a story "latest" or "breaking".
+STALE_FALLBACK_MS = 5 * 24 * 60 * 60 * 1000
 
 
 def edition_url(edition):
@@ -233,7 +237,7 @@ def article_photo(article):
     return None
 
 
-def read_story(html, article_id, edition, now_ms):
+def read_story(html, article_id, edition, now_ms, stale_ms=0):
     article = ArticlePage()
     article.feed(html)
     article.close()
@@ -242,7 +246,7 @@ def read_story(html, article_id, edition, now_ms):
     picture = article_photo(article)
     if (
         article.article_id != article_id or metadata.get("id") != article_id or not article.article_closed
-        or metadata.get("c") != edition or not now_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS
+        or metadata.get("c") != edition or not now_ms - stale_ms < article.valid_until <= now_ms + NEWS_WINDOW_MS
         or not article.canonical or not isinstance(title, str) or not title.strip()
         or not picture or not article.credit or not LANGUAGE.fullmatch(article.lang or "") or not article.paragraphs
     ):
@@ -259,9 +263,9 @@ def read_story(html, article_id, edition, now_ms):
                  list(dict.fromkeys(article.sources)), reported, expires, article.section)
 
 
-def _download_story(url, article_id, edition, now_ms, download):
+def _download_story(url, article_id, edition, now_ms, download, stale_ms=0):
     try:
-        return read_story(download(url).decode("utf-8"), article_id, edition, now_ms)
+        return read_story(download(url).decode("utf-8"), article_id, edition, now_ms, stale_ms)
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
@@ -287,7 +291,7 @@ def substantial(story):
     return len(re.findall(r"[^\W_]+", body)) >= 65
 
 
-def edition_feed(edition, download, now, *, language=None):
+def edition_feed(edition, download, now, *, language=None, stale_ms=0):
     """Use the publisher's public article list if the front page offers no eligible item."""
     try:
         rows = json.loads(download(f"{SITE}/api/articles.json?country={edition}"))
@@ -308,11 +312,11 @@ def edition_feed(edition, download, now, *, language=None):
             reported = datetime.fromisoformat(row.get("reported") or "")
         except (TypeError, ValueError):
             continue
-        if reported.tzinfo and 0 <= (now - reported).total_seconds() < NEWS_WINDOW_MS / 1000:
+        if reported.tzinfo and 0 <= (now - reported).total_seconds() < (NEWS_WINDOW_MS + stale_ms) / 1000:
             yield match[1], url
 
 
-def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None):
+def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None, stale_ms=0):
     """Read the edition's front page once, then try its article feed if needed."""
     front_page = edition_url(edition)
     now = now or datetime.now(timezone.utc)
@@ -321,13 +325,13 @@ def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None
     page.close()
     inspected = set(exclude)
     now_ms = int(now.timestamp() * 1000)
-    for candidates in (page.articles.items(), edition_feed(edition, download, now, language=language)):
+    for candidates in (page.articles.items(), edition_feed(edition, download, now, language=language, stale_ms=stale_ms)):
         checked = 0
         for article_id, url in candidates:
             if article_id in inspected:
                 continue
             inspected.add(article_id)
-            story = _download_story(url, article_id, edition, now_ms, download)
+            story = _download_story(url, article_id, edition, now_ms, download, stale_ms)
             if story and (not language or base_language(story.language) == language) and substantial(story):
                 yield story
             checked += 1
