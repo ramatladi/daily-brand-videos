@@ -198,6 +198,26 @@ class MediaTests(unittest.TestCase):
                     read_clips(key, self.folder)
                 (self.folder / "syndication.json").unlink()
 
+    def test_full_handoff_dispatch_and_replay_with_mock_page(self):
+        mapping = json.dumps({"ZA": {"youtube": self.yt, "facebook": "501"}})
+        store = MemoryLedger()
+        probe = {"streams": [{"codec_type": "video", "codec_name": "h264", "width": 2160, "height": 3840},
+                             {"codec_type": "audio", "codec_name": "aac"}], "format": {"duration": "0.4"}}
+        with environment(SYNDICATION_ROUTES=mapping, SYNDICATION_FACEBOOK_TOKEN="test"), \
+                patch("scripts.syndication.deliver.subprocess.check_output", return_value=json.dumps(probe)), \
+                patch("scripts.syndication.deliver.Ledger", return_value=store), \
+                patch("scripts.syndication.providers.request") as web, contextlib.redirect_stdout(io.StringIO()):
+            web.side_effect = [{"id": "501"}, {"id": "77"},
+                               {"id": "77", "from": {"id": "501"}, "status": {"video_status": "ready",
+                                "publishing_phase": {"status": "complete"}}}, {"id": "501"}]
+            meta, response = self.fixture()
+            (self.folder / "short.mp4").write_bytes(b"qa")
+            record_new(self.folder, self.key, self.yt, "short", meta, response)
+            self.assertEqual(run(self.key, self.folder), 0)
+            self.assertEqual(run(self.key, self.folder), 0)
+            self.assertEqual([c.args[0] for c in web.call_args_list], ["GET", "POST", "GET", "GET"])
+            self.assertEqual([r["state"] for r in store.rows], ["verified"])
+
     def test_private_wrong_channel_and_replacement_never_handed_off(self):
         (self.folder / "short.mp4").write_bytes(b"test")
         with environment(), contextlib.redirect_stdout(io.StringIO()):
