@@ -1,0 +1,48 @@
+name: Nuna Gaming Did you know publish
+# Sello, 14-15 Dec 2026: one Short (15:00 SAST) and one video (19:00 SAST) a day about nunagaming.com/did-you-know/
+# on @NunaGamingOfficial. Videos are made and reviewed in ramatladi/videosyndication (nunadyk/); this repo holds the
+# channel's working sign-in (environment youtube-brand-nunagaming), so it publishes every approved item once its slot
+# has passed. Logic and idempotency: scripts/nunadyk/publish.py.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nunadyk-publish
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: due
+        run: |
+          python3 -m scripts.nunadyk.publish --dry-run | tee "$RUNNER_TEMP/due.txt"
+          if grep -q '^NUNADYK due:' "$RUNNER_TEMP/due.txt"; then echo due=true >> "$GITHUB_OUTPUT"; fi
+  publish:
+    needs: check
+    if: needs.check.outputs.due == 'true'
+    environment: youtube-brand-nunagaming
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet google-api-python-client google-auth==2.62.0
+      - name: Publish approved Did you know videos
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.nunadyk.publish
