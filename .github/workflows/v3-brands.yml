@@ -1,4 +1,5 @@
 name: Brand channels v3 (2 Shorts + 1 video a day, 4K, narrator only)
+run-name: "Brand channels v3 [${{ github.event.schedule || inputs.slot || 'manual' }}]"
 
 # Sello's standard (11-12 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00), 4K,
 # the channel's official logo, narration only, no on-screen text. Topics, live-site capture and the editorial
@@ -11,6 +12,11 @@ on:
     branches: [v3-brands]   # preview-only QA renders of this branch; never publishes
   workflow_dispatch:
     inputs:
+      slot:
+        description: Set only by the Cloudflare timer, the cron this run stands for. Leave blank by hand.
+        default: ''
+        type: string
+        required: false
       brand:
         description: One brand, or blank for all six
         default: ''
@@ -35,11 +41,24 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      skip: ${{ steps.slot.outputs.skip }}
       kinds: ${{ steps.p.outputs.kinds }}
       brands: ${{ steps.p.outputs.brands }}
       publish: ${{ steps.p.outputs.publish }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: slot
+        name: Only the first run of a slot goes ahead
+        env:
+          SLOT: ${{ github.event.schedule || inputs.slot }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.v3.slot v3-brands.yml
       - id: p
         env:
           EVENT: ${{ github.event_name }}
@@ -59,6 +78,7 @@ jobs:
           { echo "kinds=$k"; echo "brands=$b"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
   render:
     needs: plan
+    if: needs.plan.outputs.skip != 'true'
     strategy:
       fail-fast: false
       max-parallel: 3
