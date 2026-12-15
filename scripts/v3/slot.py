@@ -5,6 +5,9 @@ dispatches v3-daily and v3-brands on time with the input `slot` set to the cron 
 stays as a fallback. Both carry the cron in the run name, e.g. "Global Newsflix v3 daily [17 8 * * *]", and this
 check lets only the first run of a slot through. Manual runs without a slot always go ahead.
 
+An optional second argument is the time the timer took over: GitHub can deliver a schedule almost a day late, and a
+slot that opened before then is not made up, so the first day does not get two batches.
+
 Prints SLOT_RUN or SLOT_SKIP and writes skip=true|false to $GITHUB_OUTPUT.
 """
 
@@ -48,11 +51,20 @@ def list_runs(repository, workflow, start, token):
         return json.load(answer)["workflow_runs"]
 
 
+def write_skip(skip):
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        out.write(f"skip={'true' if skip else 'false'}\n")
+
+
 def main():
     workflow = sys.argv[1]
     cron, skip = os.environ.get("SLOT", "").strip(), False
     if cron:
         start = slot_start(cron, dt.datetime.now(dt.timezone.utc))
+        if len(sys.argv) > 2 and start < dt.datetime.fromisoformat(sys.argv[2]):
+            print(f"SLOT_SKIP [{cron}] opened {start:%d %b %H:%M} UTC, before the timer took over")
+            write_skip(True)
+            return
         try:
             runs = list_runs(os.environ["GITHUB_REPOSITORY"], workflow, start, os.environ["GH_TOKEN"])
             first = earlier_run(runs, cron, start, int(os.environ["GITHUB_RUN_ID"]))
@@ -64,8 +76,7 @@ def main():
         print(f"SLOT_SKIP [{cron}] already started by run {first}" if skip else f"SLOT_RUN [{cron}]")
     else:
         print("SLOT_RUN manual")
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-        out.write(f"skip={'true' if skip else 'false'}\n")
+    write_skip(skip)
 
 
 if __name__ == "__main__":

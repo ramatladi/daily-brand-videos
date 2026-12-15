@@ -5,6 +5,8 @@ No narration, captions, headlines, tags or credits are written on screen; titles
 sources and image credits go in the YouTube description instead.
 
 Shorts are 2160x3840 and at most 2 min 59 s; videos are 3840x2160 and at most 5 min.
+One Short and one video a day per edition (Sello, 16 Dec 2026), each a round-up of several stories that fills
+most of its time limit when the edition has enough news.
 """
 
 import argparse
@@ -30,7 +32,8 @@ BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsfl
 NAVY = (17, 21, 33)
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 295.0, "short": 175.0}  # hard caps 300 s and 179 s, with margin
-STORIES = {"video": 6, "short": 3}
+STORIES = {"video": 10, "short": 8}  # as many as fit the time limit, up to this
+MIN_STORIES = 2  # every daily upload covers several stories; a lone story waits for the next day
 SENTENCES = {"video": 4, "short": 2}
 FPS = 25
 PAN = 1.10  # photo is prepared 10% larger than the frame and panned slowly
@@ -261,11 +264,11 @@ def render(kind, edition, stories, folder, model):
                 break
         text = " ".join([story.title.rstrip(".") + ".", *body])
         if total + len(text.split()) / 2.5 + 8 > LIMIT[kind]:
-            break
+            continue   # a later, shorter story may still fit
         add_story(f"story{number}", text, photo, bug)
         credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"
         used.append({"id": story.id, "title": story.title, "url": story.canonical, "credit": credit})
-        if number == 1:
+        if len(used) == 1:
             thumbnail(photo, kind, folder / f"{kind}-thumb.jpg")
     if not used:
         raise ValueError(f"No illustrated story fits the {kind}")
@@ -303,6 +306,12 @@ def replacement_stories(edition, now, urls):
         if photo is not None:
             picked.append((story, photo))
     return picked
+
+
+def running_order(stories, carried, leads):
+    """A later upload opens with stories the earlier one did not carry, then repeats carried ones only to fill its
+    time, with anything that already led an upload last."""
+    return sorted(stories, key=lambda item: 2 if item[0].canonical in leads else item[0].canonical in carried)
 
 
 def metadata(edition, now, kind, used):
@@ -361,23 +370,23 @@ def main():
         return
     stories = pick_stories(args.edition, now, sum(STORIES[k] for k in kinds), args.script, used)
     result = {"edition": args.edition, "date": now.date().isoformat()}
-    if not stories:   # no current illustrated story in this edition: nothing honest to narrate today
-        result["skipped"] = "no current illustrated story"
+    if len(stories) < MIN_STORIES:   # too little news for a round-up: nothing is used up, so tomorrow can carry it
+        result["skipped"] = f"{len(stories)} illustrated story(ies), too few for a round-up"
         (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
-        print("V3_SKIPPED no current illustrated story")
+        print(f"V3_SKIPPED {result['skipped']}")
         return
-    leads = set()
-    for position, kind in enumerate(kinds):
+    carried, leads = set(), set()
+    for kind in kinds:
         # The Short and the video must not open on the same story (same title = a duplicate upload):
-        # each later kind starts after the stories earlier kinds led with, and is dropped if none is left.
-        order = stories[position * STORIES[kinds[0]]:] + stories[:position * STORIES[kinds[0]]] if position else stories
-        order = [item for item in order if item[0].canonical not in leads] + \
-                [item for item in order if item[0].canonical in leads]
+        # each later kind starts with stories not used yet, and is dropped if only earlier leads are left.
+        order = running_order(stories, carried, leads)
         if not order or order[0][0].canonical in leads:
             print(f"V3_SKIPPED {kind}: no fresh lead story left after the earlier upload")
             continue
         path, seconds, used_stories = render(kind, args.edition, order[:STORIES[kind]], folder, model)
+        print(f"V3_STORIES {kind}: {len(used_stories)} stories in {seconds:.0f} s")
         leads.add(used_stories[0]["url"])
+        carried |= {item["url"] for item in used_stories}
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "thumbnail": f"{kind}-thumb.jpg",
                         **metadata(args.edition, now, kind, used_stories)}
     (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

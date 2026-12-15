@@ -1,13 +1,12 @@
-name: Global Newsflix v3 daily (2 Shorts + 1 video, 4K, narrator only)
+name: Global Newsflix v3 daily (1 Short + 1 video, 4K, narrator only)
 run-name: "Global Newsflix v3 daily [${{ github.event.schedule || inputs.slot || 'manual' }}]"
 
-# Sello's standard (11 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00),
-# 4K, official logo, narration only, no on-screen text. Every edition is narrated in English (Sello, 12 Dec 2026):
+# Sello's standard (16 Dec 2026): per news channel per day 1 Short (max 2:59) + 1 video (max 5:00), each a round-up
+# of several stories, 4K, official logo, narration only, no on-screen text. Every edition is narrated in English (Sello, 12 Dec 2026):
 # non-English stories are machine-translated with a numbers check.
 on:
   schedule:
     - cron: '17 8 * * *'   # 10:17 SAST, after the YouTube allowance resets: Short + video
-    - cron: '47 15 * * *'  # 17:47 SAST: second Short
   workflow_dispatch:
     inputs:
       slot:
@@ -17,7 +16,7 @@ on:
         required: false
       kinds:
         description: short, video or short,video
-        default: short
+        default: short,video
         type: string
 
 permissions:
@@ -41,15 +40,14 @@ jobs:
         env:
           SLOT: ${{ github.event.schedule || inputs.slot }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -m scripts.v3.slot v3-daily.yml
+        run: python3 -m scripts.v3.slot v3-daily.yml 2026-12-16T08:00:00+00:00   # never make up older slots
       - id: k
         env:
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           INPUT: ${{ inputs.kinds }}
         run: |
           if [ "$EVENT" = schedule ]; then
-            [ "$SCHEDULE" = '17 8 * * *' ] && k='short,video' || k='short'
+            k='short,video'
           else k="$INPUT"; fi
           echo "kinds=$k" >> "$GITHUB_OUTPUT"
   render:
