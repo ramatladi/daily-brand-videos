@@ -50,7 +50,19 @@ LAYOUT_CLASSES = {"tip-cta", "tip-byline", "tip-lede", "tip-related", "related",
 COVER_CLASSES = {"article-image", "article-cover", "article-hero", "journal-hero", "journal-cover", "page-hero", "tip-cover", "tip-hero"}
 SHARED_ART = re.compile(r"(?:^|[/._-])(?:og-image|default|placeholder|favicon|social-card|logo|wordmark)(?:$|[/._-])", re.I)
 PRIVATE_ART = {"admin", "api", "app", "applicant", "applicants", "applications", "booking", "dashboard", "member", "members", "profile", "profiles", "storage-private"}
-IMAGE_HOSTS = {"images.unsplash.com"}
+IMAGE_HOSTS = {"images.unsplash.com", "images.pexels.com"}
+# MutualChapter's tips articles carry no images (Sello, 13 Nov 2026), so its videos take a credited Pexels photo from
+# this pool instead (Sello, 15 Dec 2026). The photo appears only in the video, credited in the description.
+VIDEO_ONLY_POOLS = {"mutualchapter": Path(__file__).with_name("pools") / "mutualchapter-pexels.json"}
+POOL_TOPICS = [
+    (r"text|messag|app|profile|online|first message|bio|photo", ["texting", "profile", "profile2"]),
+    (r"first date|date ideas?|dinner|restaurant", ["date", "dinner", "coffee"]),
+    (r"coffee|café|cafe|meet", ["coffee", "date"]),
+    (r"walk|city|travel|weekend", ["walk", "park"]),
+    (r"career|work|busy|schedule|professional|ambition", ["profile", "profile2", "coffee"]),
+    (r"laugh|fun|humou?r|chemistry", ["laughing"]),
+    (r"break|conflict|argu|boundar|end|ghost|space", ["park", "coffee"]),
+]
 IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 
 
@@ -217,6 +229,8 @@ def read_journal(site, url, page, day):
         photo = social_image
     elif len(candidates) == 1 and not social_image:
         photo = next(iter(candidates))
+    elif brand_key(site) in VIDEO_ONLY_POOLS:
+        return pooled_source(site, canonical, page, published)
     else:
         raise JournalImageUnavailable(f"No unambiguous article-specific image on {canonical}")
     synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
@@ -230,6 +244,40 @@ def read_journal(site, url, page, day):
         "image_alt": alt,
         "image_attribution": attribution,
         "credit": attribution["credit"] if attribution else f"Image as published by {site.title}",
+        "published": published.isoformat(),
+        "synopsis": synopsis,
+        "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
+    }
+
+
+def brand_key(site):
+    return next((key for key, value in SITES.items() if value is site), None)
+
+
+def pooled_source(site, canonical, page, published):
+    """A credited pool photo for a brand whose articles have no images, chosen by topic and stable per article."""
+    synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
+    if not synopsis:
+        raise ValueError("Journal page has no published article synopsis")
+    pool = json.loads(VIDEO_ONLY_POOLS[brand_key(site)].read_text())["photos"]
+    text = f"{page.title} {synopsis}".lower()
+    tags = [t for pattern, ts in POOL_TOPICS if re.search(pattern, text) for t in ts]
+    matching = [p for p in pool if p["tag"] in tags] or pool
+    seed = int(hashlib.sha256(canonical.encode()).hexdigest(), 16)
+    photo = matching[seed % len(matching)]
+    attribution = {
+        "credit": f"{photo['photographer']} / Pexels",
+        "source": f"https://www.pexels.com/photo/{photo['id']}/",
+        "license": "https://www.pexels.com/license/",
+    }
+    return {
+        "url": canonical,
+        "title": page.title,
+        "image": f"https://images.pexels.com/photos/{photo['id']}/pexels-photo-{photo['id']}.jpeg?auto=compress&cs=tinysrgb&w=1920",
+        "image_alt": photo["alt"],
+        "image_attribution": attribution,
+        "image_origin": "video-only pool",
+        "credit": attribution["credit"],
         "published": published.isoformat(),
         "synopsis": synopsis,
         "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),

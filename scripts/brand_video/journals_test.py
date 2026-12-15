@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date
 from pathlib import Path
 
@@ -52,6 +53,7 @@ class JournalsTests(unittest.TestCase):
             self.assertEqual(Path(captured["image"]).read_bytes(), bytes_)
             self.assertEqual(captured["sha256"], plan["source"]["image_details"]["sha256"])
 
+    @mock.patch.dict("scripts.brand_video.journals.VIDEO_ONLY_POOLS", clear=True)
     def test_generic_site_card_is_not_article_art(self):
         generic = SITE.origin + "/og-image.png"
 
@@ -78,10 +80,12 @@ class JournalsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
             capture_journal(plan, directory, reader=lambda url, media=False: original if media else page())
 
+    @mock.patch.dict("scripts.brand_video.journals.VIDEO_ONLY_POOLS", clear=True)
     def test_social_image_without_article_image_is_rejected(self):
         with self.assertRaises(JournalImageUnavailable):
             select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=lambda url: page(visible_image=""))
 
+    @mock.patch.dict("scripts.brand_video.journals.VIDEO_ONLY_POOLS", clear=True)
     def test_private_images_cannot_be_used(self):
         private = SITE.origin + "/app/profiles/photo.webp"
         with self.assertRaises(JournalImageUnavailable):
@@ -102,3 +106,22 @@ class JournalsTests(unittest.TestCase):
         updated = page().replace(b"honest conversation", b"open conversation")
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
             capture_journal(plan, directory, reader=lambda url, media=False: image_bytes() if media else updated)
+
+class VideoOnlyPoolTests(unittest.TestCase):
+    def test_imageless_mutualchapter_article_uses_a_credited_pool_photo(self):
+        generic = SITE.origin + "/og-image.png"
+        original = image_bytes()
+
+        def reader(url, *, media=False):
+            if media:
+                self.assertTrue(url.startswith("https://images.pexels.com/photos/"), url)
+                return original
+            return page(visible_image=generic, social_image=generic)
+
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        self.assertEqual(plan["source"]["image_origin"], "video-only pool")
+        for kind in ("video", "short"):
+            self.assertIn("/ Pexels", plan[kind]["description"])
+            self.assertIn("https://www.pexels.com/license/", plan[kind]["description"])
+        again = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        self.assertEqual(plan["source"]["image"], again["source"]["image"])   # stable for capture's recheck
