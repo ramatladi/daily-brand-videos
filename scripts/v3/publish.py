@@ -72,7 +72,7 @@ def main():
             video_id = found["id"]
         else:
             key = normal_title(meta["title"])
-            if key in titles:
+            if key in titles and titles[key] != meta.get("replaces"):
                 print(f"V3_DUPLICATE_SKIPPED {kind}: '{meta['title']}' is already on the channel as {titles[key]}")
                 continue
             body = {"snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
@@ -89,6 +89,11 @@ def main():
             titles[key] = video_id
             if meta.get("thumbnail"):
                 set_thumbnail(api, video_id, args.folder / meta["thumbnail"])
+        if meta.get("replaces") and video_id != meta["replaces"]:
+            # The replacement is live: the earlier upload of the same story goes private (reversible).
+            api.videos().update(part="status", body={"id": meta["replaces"], "status": {
+                "privacyStatus": "private", "selfDeclaredMadeForKids": False}}).execute(num_retries=3)
+            print(f"V3_REPLACED {meta['replaces']} -> {video_id}")
         links[kind] = (f"https://www.youtube.com/shorts/{video_id}" if kind == "short"
                        else f"https://www.youtube.com/watch?v={video_id}")
         time.sleep(2)

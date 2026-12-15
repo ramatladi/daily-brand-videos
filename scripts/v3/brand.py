@@ -180,7 +180,11 @@ def main():
     parser.add_argument("--kinds", default="short")
     parser.add_argument("--offering", default="")
     parser.add_argument("--used", type=Path, help="Channel history from scripts.v3.history")
+    parser.add_argument("--replace", type=Path, help="Re-render the article of one earlier upload (scripts.v3.replace)")
     args = parser.parse_args()
+    swap = json.loads(args.replace.read_text()) if args.replace else None
+    if swap:   # the same article, the same kind; nothing else is rendered
+        args.offering, args.kinds = swap["urls"][0], swap["kind"]
     from kokoro_onnx import Kokoro
 
     now = datetime.now(TIMEZONE)
@@ -194,7 +198,7 @@ def main():
         # evening Short each get their own theme and product. Only the requested formats are captured.
         extra = {"slots": ("short-morning" if slot == "morning" else "short-evening", "video"), "kinds": tuple(kinds)}
     used = json.loads(args.used.read_text()) if args.used and args.used.exists() else {"urls": [], "titles": []}
-    if args.brand not in DEMOS:
+    if args.brand not in DEMOS and not swap:
         extra["used_urls"] = tuple(used["urls"])   # journals and products: never a story already posted
     plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
                                         Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture", **extra)
@@ -211,7 +215,10 @@ def main():
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
                         "thumbnail": f"{kind}-thumb.jpg",
                         "description": cut["description"],
-                        "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"]}
+                        "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"
+                                                                    if not swap else f"brand-v3-{args.brand}-redo-{swap['id']}"]}
+        if swap:
+            result[kind]["replaces"] = swap["id"]
         if cut.get("theme"):
             result[kind]["theme"] = cut["theme"]
     (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

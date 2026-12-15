@@ -20,8 +20,10 @@ from PIL import Image, ImageFilter, ImageOps
 
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, read_english_script, speech_assets
-from scripts.edition_video.source import (EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url, fetch,
-                                          iter_stories)
+from urllib.parse import urlsplit
+
+from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url,
+                                          fetch, iter_stories)
 from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 
 BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsflix"
@@ -280,6 +282,29 @@ def render(kind, edition, stories, folder, model):
     return output, seconds, used
 
 
+def replacement_stories(edition, now, urls):
+    """The exact stories an earlier upload carried (scripts.v3.replace), in its order, each with its photo.
+    A story that is no longer on Global Newsflix is left out."""
+    picked = []
+    now_ms = int(now.timestamp() * 1000)
+    for url in urls:
+        found = ARTICLE.fullmatch(urlsplit(url).path)
+        if not found:
+            continue
+        story = _download_story(url, found[1], edition, now_ms, fetch, STALE_FALLBACK_MS)
+        story = english_story(story) if story else None
+        if story is None:
+            print(f"V3_REPLACE_MISSING {url}")
+            continue
+        try:
+            photo = load_photo(story.image)
+        except Exception:
+            photo = None
+        if photo is not None:
+            picked.append((story, photo))
+    return picked
+
+
 def metadata(edition, now, kind, used):
     name = EDITION_NAMES[edition]
     day = f"{now:%d %B %Y}".lstrip("0")
@@ -307,6 +332,7 @@ def main():
     parser.add_argument("--used", type=Path, help="Channel history from scripts.v3.history")
     parser.add_argument("--script", type=Path, action="append", default=[],
                         help="Approved English script (non-English editions); repeatable")
+    parser.add_argument("--replace", type=Path, help="Re-render the stories of one earlier upload (scripts.v3.replace)")
     args = parser.parse_args()
     from kokoro_onnx import Kokoro
 
@@ -316,6 +342,23 @@ def main():
     kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
     model = Kokoro(*speech_assets(Path("voice-assets")))
     used = json.loads(args.used.read_text()) if args.used and args.used.exists() else None
+    if args.replace:
+        swap = json.loads(args.replace.read_text())
+        kind = swap["kind"]
+        stories = replacement_stories(args.edition, now, swap["urls"])[:STORIES[kind]]
+        result = {"edition": args.edition, "date": now.date().isoformat()}
+        if not stories:
+            result["skipped"] = "the earlier upload's stories are no longer available"
+            print("V3_SKIPPED the earlier upload's stories are no longer available; it is kept")
+        else:
+            path, seconds, used_stories = render(kind, args.edition, stories, folder, model)
+            meta = metadata(args.edition, now, kind, used_stories)
+            meta["tags"][-1] = f"gnf-v3-{args.edition.lower()}-redo-{swap['id']}"   # never matches the old slot
+            result[kind] = {"file": path.name, "seconds": round(seconds, 1), "thumbnail": f"{kind}-thumb.jpg",
+                            "replaces": swap["id"], **meta}
+            print("V3_RENDERED " + json.dumps({kind: round(seconds, 1)}))
+        (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        return
     stories = pick_stories(args.edition, now, sum(STORIES[k] for k in kinds), args.script, used)
     result = {"edition": args.edition, "date": now.date().isoformat()}
     if not stories:   # no current illustrated story in this edition: nothing honest to narrate today

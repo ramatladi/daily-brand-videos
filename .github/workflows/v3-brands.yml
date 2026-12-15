@@ -19,6 +19,11 @@ on:
         description: short, video or short,video
         default: short
         type: string
+      replace:
+        description: One earlier upload's video id to re-render with the same stories (old one goes private)
+        default: ''
+        type: string
+        required: false
       publish:
         description: Publish to the brand's channel
         default: false
@@ -102,11 +107,23 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: python -m scripts.v3.history "$KEY" "$RUNNER_TEMP/history.json"
+      - name: Read the earlier upload being replaced
+        if: inputs.replace != ''
+        env:
+          KEY: ${{ matrix.brand }}
+          VIDEO_ID: ${{ inputs.replace }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.replace "$KEY" "$VIDEO_ID" "$RUNNER_TEMP/replace.json"
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
           BRAND: ${{ matrix.brand }}
           KINDS: ${{ needs.plan.outputs.kinds }}
-        run: python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" --kinds "$KINDS" --used "$RUNNER_TEMP/history.json"
+        run: |
+          set -- --kinds "$KINDS" --used "$RUNNER_TEMP/history.json"
+          [ -f "$RUNNER_TEMP/replace.json" ] && set -- "$@" --replace "$RUNNER_TEMP/replace.json"
+          python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" "$@"
       - name: Check every file (4K, length limits, audio present)
         working-directory: ${{ runner.temp }}/v3
         run: |
