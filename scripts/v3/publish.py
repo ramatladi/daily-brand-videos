@@ -7,6 +7,7 @@ Uploads are public, not made for kids, and not labelled as altered or synthetic 
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -42,6 +43,31 @@ def set_thumbnail(api, video_id, path):
     ok = bool(answer.get("items"))
     print(("V3_THUMBNAIL set " if ok else "::warning::YouTube did not acknowledge the thumbnail for ") + video_id)
     return ok
+
+
+def record_new(folder, key, channel, kind, meta, response):
+    """Only the local files created by this run's new public inserts can reach other sites."""
+    if os.getenv("SYNDICATION_HANDOFF") != "true" or meta.get("replaces"):
+        return
+    try:
+        expected = CHANNELS["editions"].get(key) or CHANNELS["brands"][key]
+        status, snippet = response["status"], response["snippet"]
+        if (channel != expected or snippet.get("channelId") != expected or
+                meta["tags"][-1] not in snippet.get("tags", []) or status.get("privacyStatus") != "public" or
+                status.get("uploadStatus") not in ("uploaded", "processed") or meta["file"] != kind + ".mp4"):
+            raise ValueError("No matching public insertion")
+        path = folder / "syndication.json"
+        data = json.loads(path.read_text()) if path.exists() else {
+            "key": key, "channel": channel, "run": os.environ["GITHUB_RUN_ID"],
+            "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "new": {}}
+        with (folder / meta["file"]).open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        data["new"][kind] = {"video": response["id"], "slot": meta["tags"][-1], "sha256": digest}
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(path)
+    except Exception:
+        print(f"::warning::Could not confirm a new public {kind} for syndication. YouTube is unchanged.")
 
 
 def main():
@@ -86,6 +112,7 @@ def main():
             while response is None:
                 _, response = request.next_chunk(num_retries=3)
             video_id = response["id"]
+            record_new(args.folder, args.channel_key, channel, kind, meta, response)
             titles[key] = video_id
             if meta.get("thumbnail"):
                 set_thumbnail(api, video_id, args.folder / meta["thumbnail"])

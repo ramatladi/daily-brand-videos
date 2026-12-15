@@ -1,0 +1,68 @@
+name: Syndication reconciliation
+
+on:
+  schedule:
+    - cron: '43 10,19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.bindings.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the 27 sources and select configured environments
+        id: bindings
+        env:
+          SYNDICATION_ROUTES: ${{ vars.SYNDICATION_ROUTES }}
+        run: |
+          python3 -m scripts.syndication.routes
+          python3 - <<'PY'
+          import json, os
+          from scripts.syndication.routes import routes
+          matrix = [{"key": k, "env": ("youtube-edition-" if len(k) == 2 else "youtube-brand-") + k}
+                    for k, row in routes().items() if any(row.values())]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('matrix=' + json.dumps(matrix, separators=(',', ':')), file=f)
+          PY
+  reconcile:
+    needs: inventory
+    if: needs.inventory.outputs.matrix != '[]' && vars.SYNDICATION_MODE != 'off'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.inventory.outputs.matrix) }}
+    environment: ${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify account access and pending receipts without uploading media
+        env:
+          SOURCE_KEY: ${{ matrix.key }}
+          GH_TOKEN: ${{ github.token }}
+          SYNDICATION_MODE: ${{ vars.SYNDICATION_MODE }}
+          SYNDICATION_ROUTES: ${{ vars.SYNDICATION_ROUTES }}
+          SYNDICATION_FACEBOOK_TOKEN: ${{ secrets.SYNDICATION_FACEBOOK_TOKEN }}
+          SYNDICATION_VIMEO_TOKEN: ${{ secrets.SYNDICATION_VIMEO_TOKEN }}
+          SYNDICATION_DM_CLIENT_ID: ${{ secrets.SYNDICATION_DM_CLIENT_ID }}
+          SYNDICATION_DM_CLIENT_SECRET: ${{ secrets.SYNDICATION_DM_CLIENT_SECRET }}
+          SYNDICATION_PEERTUBE_ORIGIN: ${{ secrets.SYNDICATION_PEERTUBE_ORIGIN }}
+          SYNDICATION_PEERTUBE_TOKEN: ${{ secrets.SYNDICATION_PEERTUBE_TOKEN }}
+          SYNDICATION_PEERTUBE_REFRESH: ${{ secrets.SYNDICATION_PEERTUBE_REFRESH }}
+          SYNDICATION_RUMBLE_TOKEN: ${{ secrets.SYNDICATION_RUMBLE_TOKEN }}
+          SYNDICATION_RUMBLE_LICENSE: ${{ secrets.SYNDICATION_RUMBLE_LICENSE }}
+          SYNDICATION_RUMBLE_CONFIRMED_ID: ${{ secrets.SYNDICATION_RUMBLE_CONFIRMED_ID }}
+        run: python3 -m scripts.syndication.deliver "$SOURCE_KEY" --verify

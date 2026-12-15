@@ -117,13 +117,39 @@ jobs:
           for k in short video; do [ -f "$k-thumb.jpg" ] && cp "$k-thumb.jpg" "v3-$lower-$k-thumb.jpg" && files+=("v3-$lower-$k-thumb.jpg"); done
           gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
       - name: Publish
+        id: youtube
         env:
+          SYNDICATION_HANDOFF: ${{ github.ref == 'refs/heads/main' && vars.SYNDICATION_MODE == 'live' && vars.SYNDICATION_ROUTES != '' && inputs.replace == '' }}
           EDITION: ${{ matrix.edition }}
           YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: python -m scripts.v3.publish "$EDITION" "$RUNNER_TEMP/v3"
+      - name: Syndicate new public uploads to configured destinations
+        if: >-
+          !cancelled() && (steps.youtube.outcome == 'success' || steps.youtube.outcome == 'failure') &&
+          github.ref == 'refs/heads/main' && inputs.replace == '' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          vars.SYNDICATION_MODE == 'live' && vars.SYNDICATION_ROUTES != ''
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          SOURCE_KEY: ${{ matrix.edition }}
+          GH_TOKEN: ${{ github.token }}
+          SYNDICATION_MODE: ${{ vars.SYNDICATION_MODE }}
+          SYNDICATION_ROUTES: ${{ vars.SYNDICATION_ROUTES }}
+          SYNDICATION_FACEBOOK_TOKEN: ${{ secrets.SYNDICATION_FACEBOOK_TOKEN }}
+          SYNDICATION_VIMEO_TOKEN: ${{ secrets.SYNDICATION_VIMEO_TOKEN }}
+          SYNDICATION_DM_CLIENT_ID: ${{ secrets.SYNDICATION_DM_CLIENT_ID }}
+          SYNDICATION_DM_CLIENT_SECRET: ${{ secrets.SYNDICATION_DM_CLIENT_SECRET }}
+          SYNDICATION_PEERTUBE_ORIGIN: ${{ secrets.SYNDICATION_PEERTUBE_ORIGIN }}
+          SYNDICATION_PEERTUBE_TOKEN: ${{ secrets.SYNDICATION_PEERTUBE_TOKEN }}
+          SYNDICATION_PEERTUBE_REFRESH: ${{ secrets.SYNDICATION_PEERTUBE_REFRESH }}
+          SYNDICATION_RUMBLE_TOKEN: ${{ secrets.SYNDICATION_RUMBLE_TOKEN }}
+          SYNDICATION_RUMBLE_LICENSE: ${{ secrets.SYNDICATION_RUMBLE_LICENSE }}
+          SYNDICATION_RUMBLE_CONFIRMED_ID: ${{ secrets.SYNDICATION_RUMBLE_CONFIRMED_ID }}
+        run: python -m scripts.syndication.deliver "$SOURCE_KEY" --folder "$RUNNER_TEMP/v3"
       - name: Retire weak pre-fix uploads once replaced (Sello, 15 Dec 2026)
         env:
           EDITION: ${{ matrix.edition }}

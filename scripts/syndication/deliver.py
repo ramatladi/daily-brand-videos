@@ -1,0 +1,222 @@
+"""Run on GitHub-hosted Linux after a new public YouTube insertion, or verify receipts without uploading."""
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from .http import Failure, require
+from .ledger import Ledger, utc
+from .providers import PROVIDERS, title_hash
+from .routes import DESTINATIONS, registry, routes
+
+SA = ZoneInfo("Africa/Johannesburg")
+
+
+def error_code(exc):
+    return str(exc) if isinstance(exc, Failure) and re.fullmatch("[a-z0-9-]{1,80}", str(exc)) else "validation-error"
+
+
+def log(line, warning=False):
+    print(("::warning::" if warning else "") + line)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+            print("- " + line, file=report)
+
+
+@dataclass(frozen=True)
+class Clip:
+    path: Path
+    thumb: Path | None
+    kind: str
+    slot: str
+    seconds: float
+    youtube: str
+    title: str
+    description: str
+    digest: str
+
+    @property
+    def title_hash(self):
+        return title_hash(self.title)
+
+
+def checked_clip(key, folder, kind, meta, receipt, day):
+    require(kind in ("short", "video") and meta["file"] == kind + ".mp4", "bad-media-path")
+    require(not meta.get("replaces"), "replacement-held")
+    prefix = "gnf-v3-" if len(key) == 2 else "brand-v3-"
+    slot = meta["tags"][-1]
+    expected = prefix + key.lower() + "-" + day.strftime("%Y%m%d") + "-(morning|evening)-" + kind
+    require(re.fullmatch(expected, slot) and slot == receipt.get("slot"), "wrong-publication-slot")
+    require(re.fullmatch(r"[A-Za-z0-9_-]{11}", receipt["video"]), "invalid-youtube-id")
+    require(isinstance(meta["title"], str) and 0 < len(meta["title"].strip()) <= 100
+            and isinstance(meta["description"], str) and 0 < len(meta["description"].strip()) <= 5000,
+            "bad-metadata")
+    path = folder / (kind + ".mp4")
+    thumb = folder / (kind + "-thumb.jpg")
+    require(path.is_file() and not path.is_symlink() and not thumb.is_symlink(), "untrusted-file")
+    info = json.loads(subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries",
+         "stream=codec_type,codec_name,width,height:format=duration", "-of", "json", str(path)],
+        timeout=30, stderr=subprocess.DEVNULL))
+    video = [s for s in info["streams"] if s["codec_type"] == "video"]
+    require(len(video) == 1 and video[0]["codec_name"] == "h264"
+            and any(s.get("codec_name") == "aac" and s["codec_type"] == "audio" for s in info["streams"]),
+            "invalid-video-or-audio")
+    dims = (video[0]["width"], video[0]["height"])
+    require(dims == ((2160, 3840) if kind == "short" else (3840, 2160)), "wrong-resolution")
+    seconds = float(info["format"]["duration"])
+    require(math.isfinite(seconds) and 0 < seconds <= (179 if kind == "short" else 300)
+            and abs(seconds - meta["seconds"]) <= 0.25, "invalid-duration")
+    with path.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    require(receipt["sha256"] == digest, "render-changed-after-publication")
+    return Clip(path, thumb if thumb.is_file() else None, kind, slot, seconds, receipt["video"],
+                meta["title"], meta["description"], digest)
+
+
+def read_clips(key, folder):
+    path = folder / "syndication.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text())
+    result = json.loads((folder / "result.json").read_text())
+    require(data["key"] == key and data["channel"] == registry()[key] and
+            data["run"] == os.environ["GITHUB_RUN_ID"] and data["attempt"] == os.environ["GITHUB_RUN_ATTEMPT"],
+            "wrong-source-or-run")
+    require(result.get("edition", result.get("brand")) == key and not result.get("skipped"), "wrong-render")
+    day = date.fromisoformat(result["date"])
+    require((datetime.now(SA).date() - day).days in (0, 1), "stale-render")
+    return [checked_clip(key, folder, k, result[k], receipt, day) for k, receipt in data["new"].items()]
+
+
+def prepare(key, mapping):
+    providers = {}
+    for name, target in mapping.items():
+        if not target:
+            continue
+        try:
+            client = PROVIDERS[name](target)
+            client.check()
+            providers[name] = client
+        except Exception as exc:
+            log(f"{key} {name} held ({error_code(exc)})", True)
+    return providers
+
+
+def reconcile(store, clients, rows):
+    changed = False
+    failures = 0
+    for row in rows:
+        name = row["platform"]
+        client = clients.get(name)
+        state = row["state"]
+        if not client or client.target != row["target"] or name == "rumble":
+            continue
+        if state not in ("accepted", "processed", "watching", "title-match"):
+            continue
+        try:
+            status = client.verify(row)
+            if status and any(row.get(k) != v for k, v in status.items()):
+                row.update(status, checked=utc())
+                changed = True
+        except Exception as exc:
+            failures += 1
+            log(f"{store.key} {name} verification pending ({error_code(exc)})", True)
+    if changed:
+        store.save()
+    return failures
+
+
+def upload_clip(clip, store, clients):
+    claimed = store.reserve(clip, {name: p.target for name, p in clients.items()})
+    errors = 0
+    for name, client in clients.items():
+        if name not in claimed:
+            log(f"{store.key} {clip.kind} {name} already reserved or recorded")
+            continue
+        if name == "odysee":
+            continue
+        row = claimed[name]
+        try:
+            ack = client.upload(clip)
+            row.update(ack, state="accepted", submitted=utc())
+        except Exception as exc:
+            # A timeout may happen *after* a provider has created its post. Do not send the video again.
+            row.update(state="review", error=error_code(exc))
+            log(f"{store.key} {clip.kind} {name} requires review ({row['error']})", True)
+            errors += 1
+    if any(n != "odysee" for n in claimed):
+        store.save()
+    errors += reconcile(store, clients, claimed.values())
+    for name, row in claimed.items():
+        log(f"{store.key} {clip.kind} {name} {row['state']} " + row.get("url", ""))
+    return errors
+
+
+def verification_months(today):
+    months = {today.strftime("%Y-%m"), (today - timedelta(days=7)).strftime("%Y-%m")}
+    return sorted(months)
+
+
+def run(key, folder=None, verify=False):
+    require(os.environ.get("GITHUB_REPOSITORY") == "ramatladi/daily-brand-videos"
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"), "untrusted-run")
+    mapping = routes()[key]
+    mode = os.getenv("SYNDICATION_MODE") or "check"
+    require(mode in {"check", "live", "off"}, "unknown-mode")
+    if mode == "off" or not any(mapping.values()):
+        log(f"{key} syndication inactive, {sum(bool(t) for t in mapping.values())} of 6 IDs configured")
+        return 0
+    clips = [] if verify else read_clips(key, folder)
+    if not clips and not verify:
+        log(f"{key} no newly published media")
+        return 0
+    clients = prepare(key, mapping)
+    failed = sum(bool(t) for t in mapping.values()) - len(clients)
+    log(f"{key} mode {mode}, {len(clients)} of {len(DESTINATIONS)} routes prepared")
+    if mode == "check" or not clients:
+        return failed
+    if verify:
+        for month in verification_months(datetime.now(SA).date()):
+            store = Ledger(key, month)
+            recent = [row for row in store.rows if
+                      datetime.fromisoformat(row["time"]) >= datetime.now(SA) - timedelta(days=7)]
+            if recent:
+                failed += reconcile(store, clients, recent)
+                for name in clients:
+                    values = [r["state"] for r in recent if r["platform"] == name]
+                    if values:
+                        log(f"{key} {name} " + ", ".join(f"{s} {values.count(s)}" for s in sorted(set(values))))
+        return failed
+    month = json.loads((folder / "result.json").read_text())["date"][:7]
+    for clip in clips:
+        store = Ledger(key, month)
+        failed += upload_clip(clip, store, clients)
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("key", choices=list(registry()))
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--verify", action="store_true")
+    action.add_argument("--folder", type=Path)
+    args = parser.parse_args()
+    try:
+        return 1 if run(args.key, args.folder, args.verify) else 0
+    except Exception as exc:
+        log(f"{args.key} delivery stopped ({error_code(exc)})", True)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
