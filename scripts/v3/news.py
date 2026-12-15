@@ -155,6 +155,8 @@ def english_story(story):
     from scripts.edition_video import translate
 
     if _TRANSLATOR is None:
+        _TRANSLATOR = translate.llm_translation()
+    if _TRANSLATOR is None:
         from huggingface_hub import snapshot_download
 
         directory = snapshot_download(repo_id=translate.MODEL_REPO, revision=translate.MODEL_REVISION,

@@ -61,6 +61,60 @@ def local_translation(model_directory):
     return translate
 
 
+LLM_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-6-luna"}
+
+
+def llm_translation():
+    """Sello (15 Dec 2026): translate with the Anthropic API first and OpenAI if it fails (his standing provider
+    order), instead of the small local model that garbled headlines. Keys come from the repository secrets
+    ANTHROPIC_API_KEY / OPENAI_API_KEY; with neither set this returns None and the local model is used."""
+    import json
+    import os
+    from urllib.request import Request, urlopen
+
+    keys = {name: os.environ.get(var, "").strip() for name, var in
+            (("anthropic", "ANTHROPIC_API_KEY"), ("openai", "OPENAI_API_KEY"))}
+    keys = {name: key for name, key in keys.items() if len(key) >= 20}
+    if not keys:
+        return None
+    instruction = ("Translate each news text in the JSON array from {lang} into natural, accurate British English "
+                   "for a news broadcast. Keep every name, number, date, amount and unit exactly. Do not add, drop or "
+                   "explain anything. Answer with only a JSON array of strings, the same length and order.")
+
+    def ask(provider, key, prompt):
+        if provider == "anthropic":
+            request = Request("https://api.anthropic.com/v1/messages", headers={
+                "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                data=json.dumps({"model": LLM_MODELS[provider], "max_tokens": 8000,
+                                 "messages": [{"role": "user", "content": prompt}]}).encode())
+            with urlopen(request, timeout=120) as response:
+                return "".join(part.get("text", "") for part in json.load(response)["content"])
+        request = Request("https://api.openai.com/v1/chat/completions", headers={
+            "authorization": f"Bearer {key}", "content-type": "application/json"},
+            data=json.dumps({"model": LLM_MODELS[provider],
+                             "messages": [{"role": "user", "content": prompt}]}).encode())
+        with urlopen(request, timeout=120) as response:
+            return json.load(response)["choices"][0]["message"]["content"]
+
+    def translate(language, segments):
+        prompt = instruction.format(lang=language) + "\n\n" + json.dumps(segments, ensure_ascii=False)
+        last = None
+        for provider, key in keys.items():
+            try:
+                text = ask(provider, key, prompt).strip()
+                text = text[text.index("["): text.rindex("]") + 1]
+                out = json.loads(text)
+                if isinstance(out, list) and len(out) == len(segments) and all(isinstance(x, str) and x.strip() for x in out):
+                    print(f"V3_TRANSLATED by {provider}")
+                    return [x.strip() for x in out]
+                last = ValueError(f"{provider} returned the wrong number of segments")
+            except Exception as error:   # next provider
+                last = error
+        raise ValueError(f"No provider could translate the story: {last}")
+
+    return translate
+
+
 def numeric_facts(text, language):
     decimal_mark, grouping_mark = (",", ".") if language in DECIMAL_COMMA else (".", ",")
     facts = Counter()

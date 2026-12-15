@@ -74,6 +74,8 @@ jobs:
         run: python -m scripts.v3.history "$KEY" "$RUNNER_TEMP/history.json"
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EDITION: ${{ matrix.edition }}
           KINDS: ${{ needs.plan.outputs.kinds }}
           ENGLISH_SCRIPT: ''
@@ -122,3 +124,10 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: python -m scripts.v3.publish "$EDITION" "$RUNNER_TEMP/v3"
+      - name: Retire weak pre-fix uploads once replaced (Sello, 15 Dec 2026)
+        env:
+          EDITION: ${{ matrix.edition }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.retire "$EDITION" --retire

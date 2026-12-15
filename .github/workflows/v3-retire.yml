@@ -1,0 +1,39 @@
+name: v3 retire / make private
+
+# One channel at a time: make listed videos private (reversible), and delete that channel's pre-fix uploads once a
+# replacement is live (scripts/v3/retire.py; Sello approved 15 Dec 2026).
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        description: Edition code (e.g. LU) or brand key (e.g. glaciermodels)
+        type: string
+        required: true
+      private_ids:
+        description: Video ids to make private (comma-separated)
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  retire:
+    environment: ${{ inputs.key == 'contifield' && 'youtube-brand-contifield' || inputs.key == 'glaciermodels' && 'youtube-brand-glaciermodels' || inputs.key == 'mutualchapter' && 'youtube-brand-mutualchapter' || inputs.key == 'nunagaming' && 'youtube-brand-nunagaming' || inputs.key == 'frontier36' && 'youtube-brand-frontier36' || inputs.key == 'tenthcommerce' && 'youtube-brand-tenthcommerce' || format('youtube-edition-{0}', inputs.key) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet google-api-python-client google-auth==2.62.0
+      - env:
+          KEY: ${{ inputs.key }}
+          PRIVATE: ${{ inputs.private_ids }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.retire "$KEY" --private "$PRIVATE"

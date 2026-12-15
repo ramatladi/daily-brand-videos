@@ -145,3 +145,11 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: python -m scripts.v3.publish "$BRAND" "$RUNNER_TEMP/v3" --category 22
+      - name: Retire weak pre-fix uploads once replaced (Sello, 15 Dec 2026)
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          BRAND: ${{ matrix.brand }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.retire "$BRAND" --retire
