@@ -21,6 +21,17 @@ used as a substitute for another service's account ID.
    The report in [videosyndication](https://github.com/ramatladi/videosyndication/actions/workflows/network-report.yml)
    runs 30 minutes later. Scheduled GitHub jobs may start late.
 
+## Registered Rumble channels
+
+[Registered destinations](rumble-registered.json) pairs YouTube IDs with the numeric IDs shown
+in Rumble's channel list. The inventory links to the corresponding public pages. A registered
+channel is separate from a configured upload route. The dispatcher never loads this file as
+an upload instruction. The inventory flags a mismatch with the configured route as **check ID**.
+
+After Rumble approves API access, confirm the partner licence and channel ID first. Merge the
+selected entries into the existing `SYNDICATION_ROUTES` variable without replacing other destinations.
+Start with one channel and verify an upload before enabling more.
+
 ## Account setup
 
 Use the existing GitHub environments named `youtube-edition-<code>` and `youtube-brand-<key>`.

@@ -60,17 +60,34 @@ def template():
     return {key: {"youtube": yt, **dict.fromkeys(DESTINATIONS)} for key, yt in registry().items()}
 
 
+def registered_rumble():
+    """Account records only. These do not grant or enable uploads."""
+    source = Path(__file__).with_name("rumble-registered.json").read_text(encoding="utf-8")
+    rows = routes(source)
+    records = json.loads(source, object_pairs_hook=unique)
+    if any(set(item) != {"youtube", "rumble"} or not rows[key]["rumble"]
+           for key, item in records.items()):
+        raise ValueError("Expected a YouTube and Rumble ID for each registered channel")
+    return {key: rows[key]["rumble"] for key in records}
+
+
 def inventory():
     rows = routes()
+    registered = registered_rumble()
     lines = ["## Video syndication coverage", "",
-             "Configured IDs only. Account permissions and completed uploads are checked separately.", "",
+             "Registered channels have a verified ID on file. Mapped channels have a configured route.", "",
              "| Source | " + " | ".join(DESTINATIONS) + " |",
              "|" + " --- |" * (len(DESTINATIONS) + 1)]
     for key, row in rows.items():
         cells = ["mapped" if row[name] else "missing" for name in DESTINATIONS]
+        if key in registered:
+            target = registered[key]
+            status = "mapped" if row["rumble"] == target else ("check ID" if row["rumble"] else "registered")
+            cells[DESTINATIONS.index("rumble")] = f"[{status}](https://rumble.com/c/c-{target})"
         lines.append(f"| {key} | " + " | ".join(cells) + " |")
     total = sum(bool(v) for row in rows.values() for v in row.values())
     lines.extend(["", f"{total} of {len(rows) * len(DESTINATIONS)} destination IDs configured."])
+    lines.append(f"Rumble channels registered: {len(registered)} of {len(rows)}. Delivery is verified separately.")
     print("\n".join(lines))
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:

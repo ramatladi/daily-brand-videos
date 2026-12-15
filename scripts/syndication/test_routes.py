@@ -1,7 +1,11 @@
+import io
 import json
+import os
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
-from .routes import routes, template, registry, DESTINATIONS
+from unittest.mock import patch
+from .routes import routes, template, registry, registered_rumble, inventory, DESTINATIONS
 
 
 class RouteTests(unittest.TestCase):
@@ -28,3 +32,21 @@ class RouteTests(unittest.TestCase):
         for key in ("facebook", "bogus", "peertube", "vimeo", "dailymotion", "odysee", "rumble"):
             with self.assertRaises(ValueError):
                 routes(json.dumps({"ZA": {"youtube": registry()["ZA"], key: "../wrong"}}))
+
+    def test_registered_channels_do_not_enable_delivery(self):
+        records = registered_rumble()
+        self.assertEqual(len(records), len(set(records.values())))
+        self.assertTrue(records.keys() <= registry().keys())
+        self.assertTrue(all(not r["rumble"] for r in routes("{}").values()))
+        self.assertEqual(records["WW"], "8003774")
+
+    def test_inventory_distinguishes_held_matching_and_conflicting_ids(self):
+        target = registered_rumble()["WW"]
+        for configured, text in [(None, "registered"), (target, "mapped"), (target + "1", "check ID")]:
+            data = {"WW": {"youtube": registry()["WW"], "rumble": configured}}
+            output = io.StringIO()
+            with patch.dict(os.environ, {"SYNDICATION_ROUTES": json.dumps(data), "GITHUB_STEP_SUMMARY": ""}):
+                with redirect_stdout(output):
+                    inventory()
+            self.assertIn(f"[{text}](https://rumble.com/c/c-{target})", output.getvalue())
+            self.assertIn(f"{int(bool(configured))} of 162 destination IDs configured.", output.getvalue())
