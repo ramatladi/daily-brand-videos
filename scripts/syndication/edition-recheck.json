@@ -1,4 +1,6 @@
 {
   "date": "2026-12-16",
-  "editions": ["IS", "LU", "IL", "AE", "HK", "MC"]
+  "editions": [
+    "AE"
+  ]
 }
