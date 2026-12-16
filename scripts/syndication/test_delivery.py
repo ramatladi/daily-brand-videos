@@ -126,9 +126,20 @@ class DispatchTests(unittest.TestCase):
                 upload_clip(clip, store, clients)
                 upload_clip(clip, store, clients)
             clients["odysee"].upload.assert_not_called()
+            clients["pinterest"].upload.assert_not_called()
+            self.assertFalse(any(row["platform"] == "pinterest" for row in store.rows))
             count += len(store.rows)
             uploads += sum(api.upload.call_count for api in clients.values())
-        self.assertEqual((count, uploads), (1134, 1053))
+        # 27 sources, 3 clips, 13 unattended routes including one read-only watcher.
+        self.assertEqual((count, uploads), (1053, 972))
+
+    def test_pinterest_cannot_reach_shared_public_receipts(self):
+        upload_clip(self.clip, self.store, {"pinterest": self.client})
+        self.assertEqual(self.store.snapshots, [])
+        self.client.upload.assert_not_called()
+        reconcile(self.store, {"pinterest": self.client},
+                  [{"platform": "pinterest", "target": "101", "state": "accepted"}])
+        self.client.verify.assert_not_called()
 
     def test_secrets_do_not_leak(self):
         self.assertEqual(error_code(ValueError("token=redacted")), "validation-error")

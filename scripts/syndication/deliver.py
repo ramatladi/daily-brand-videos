@@ -128,7 +128,7 @@ def reconcile(store, clients, rows):
         name = row["platform"]
         client = clients.get(name)
         state = row["state"]
-        if not client or client.target != row["target"] or name == "rumble":
+        if not client or client.target != row["target"] or name in ("rumble", "pinterest"):
             continue
         if state not in ("accepted", "processed", "watching", "title-match"):
             continue
@@ -148,6 +148,10 @@ def reconcile(store, clients, rows):
 def upload_clip(clip, store, clients):
     eligible = {}
     for name, provider in clients.items():
+        # The network schedule cannot select a Pin for the owner, even in live mode.
+        if name == "pinterest":
+            log(f"{store.key} {clip.kind} pinterest held for individual selection")
+            continue
         low, high = DURATION_LIMITS.get(name, (0, 300))
         if low <= clip.seconds <= high:
             eligible[name] = provider
