@@ -9,6 +9,7 @@ DESTINATIONS = ("facebook", "vimeo", "dailymotion", "peertube", "rumble", "odyse
                 "instagram", "threads", "linkedin", "pinterest", "bluesky",
                 "mastodon", "tumblr", "snapchat")
 PINTEREST_ACCOUNT = "ecstacyspiritlifestyle"
+NETWORKS = tuple(p for p in DESTINATIONS if p not in {"pinterest", "rumble"})
 NUMERIC = r"[1-9][0-9]{0,23}"
 PATTERNS = {name: NUMERIC for name in DESTINATIONS}
 PATTERNS.update(dailymotion=r"[a-zA-Z0-9]{2,32}", odysee=r"@[a-zA-Z0-9_.-]{1,100}:[0-9a-f]{1,40}")
@@ -128,6 +129,13 @@ def inventory():
     pins = sum(bool(row["pinterest"]) for row in rows.values())
     lines.append(f"Public Pinterest boards registered: {len(boards)} of {len(rows)}. "
                  f"Numeric board IDs configured: {pins}.")
+    counts = {p: sum(bool(row[p]) for row in rows.values()) for p in NETWORKS}
+    lines.extend(["", "### Additional services", "",
+                  f"{sum(counts.values())} of {len(rows) * len(counts)} destination IDs mapped "
+                  "outside Rumble and Pinterest. Mapping does not verify posting access.", "",
+                  "| Service | Mapped | Unmapped |", "| --- | ---: | ---: |"])
+    for name, count in counts.items():
+        lines.append(f"| {name} | {count} | {len(rows) - count} |")
     print("\n".join(lines))
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:

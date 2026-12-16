@@ -98,13 +98,19 @@ class Bluesky(Destination):
         return {}
 
 
+def public_blog(blog):
+    # /user/info specifies public or private in blogs.type. Never infer public visibility.
+    return (blog.get("type") == "public" and not blog.get("password_protected")
+            and not blog.get("hidden") and not blog.get("is_private"))
+
+
 class Tumblr(Destination):
     api = "https://api.tumblr.com/v2"
 
     def check(self):
         self.token = setting("TUMBLR_TOKEN")
         blogs = request("GET", self.api + "/user/info", token=self.token)["response"]["user"]["blogs"]
-        require(any(b["name"] == self.target and b.get("admin") is True and not b.get("password_protected")
+        require(any(b["name"] == self.target and b.get("admin") is True and public_blog(b)
                     for b in blogs), "wrong-tumblr-blog")
         self.posts = self.api + f"/blog/{self.target}.tumblr.com/posts"
 

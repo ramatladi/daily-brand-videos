@@ -82,6 +82,33 @@ on main. The regular publishing jobs receive no Pinterest credential.
    and excludes Pinterest-assigned identifiers and URLs. Revoking access and removing the secret
    stops the connection. Removing the access variable disables new posts.
 
+## Checking managed profiles
+
+The [managed profile check](https://github.com/ramatladi/daily-brand-videos/actions/workflows/syndication-accounts.yml)
+lets the repository owner review a single provider across all 27 sources in one run. It is manual
+and runs only on main. First confirm the approved publisher identity and free access in the provider's
+account settings. Never use a personal profile as a catch-all destination. The account check cannot
+verify the billing plan or email address across these providers.
+
+- **Dailymotion** reads the profiles accessible to the Studio key with only `account.read` requested.
+- **PeerTube** uses the selected server's access token to read the account's video channels.
+- **Tumblr** checks the public blogs in the user's posting directory. Confirm blog administration
+  separately. Publishing requires explicit administrator status and public visibility.
+
+Use the repository secrets listed below only for a credential intended for the whole network.
+The check loads only the selected provider's settings. It does not use refresh tokens.
+Dailymotion and PeerTube titles must exactly match the publisher's [channel titles](pinterest-boards.json).
+Proposed Tumblr names use the brand key or `globalnewsflix` followed by the lower-case edition code,
+with `world` for WW and `uk` for GB. A different name needs a separate review.
+
+The summary contains only source keys and status. A name match is a candidate for manual confirmation.
+A duplicate, missing or conflicting entry requires review in the provider's dashboard. The check cannot
+create accounts, change settings, save destinations or post videos. The regular inventory reports the
+12 additional services separately from Rumble and Pinterest.
+
+See the [application and data handling overview](../../ecstacy-spirit-lifestyle-publisher/NETWORKS.md)
+for the services covered.
+
 ## Account setup
 
 Use the existing GitHub environments named `youtube-edition-<code>` and `youtube-brand-<key>`.
