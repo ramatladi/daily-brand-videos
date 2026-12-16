@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from .http import Failure, require
 from .ledger import Ledger, utc
 from .providers import PROVIDERS, title_hash
-from .routes import DESTINATIONS, DURATION_LIMITS, registered_rumble, registry, routes
+from .routes import DESTINATIONS, DURATION_LIMITS, registered_pinterest, registered_rumble, registry, routes
 
 SA = ZoneInfo("Africa/Johannesburg")
 
@@ -113,6 +113,8 @@ def prepare(key, mapping):
                 require(registered_rumble().get(key) == target, "wrong-registered-rumble-id")
             client = PROVIDERS[name](target)
             client.check()
+            if name == "pinterest":
+                require(client.board_name == registered_pinterest()[key]["name"], "wrong-pinterest-board")
             providers[name] = client
         except Exception as exc:
             log(f"{key} {name} held ({error_code(exc)})", True)

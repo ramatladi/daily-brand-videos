@@ -8,6 +8,7 @@ REGISTRY = Path(__file__).resolve().parents[1] / "channels.json"
 DESTINATIONS = ("facebook", "vimeo", "dailymotion", "peertube", "rumble", "odysee",
                 "instagram", "threads", "linkedin", "pinterest", "bluesky",
                 "mastodon", "tumblr", "snapchat")
+PINTEREST_ACCOUNT = "ecstacyspiritlifestyle"
 NUMERIC = r"[1-9][0-9]{0,23}"
 PATTERNS = {name: NUMERIC for name in DESTINATIONS}
 PATTERNS.update(dailymotion=r"[a-zA-Z0-9]{2,32}", odysee=r"@[a-zA-Z0-9_.-]{1,100}:[0-9a-f]{1,40}")
@@ -84,11 +85,32 @@ def registered_rumble():
     return {key: rows[key]["rumble"] for key in records}
 
 
+def registered_pinterest():
+    """Public board pages are a directory, never authorisation to upload."""
+    path = Path(__file__).with_name("pinterest-boards.json")
+    rows = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    sources = registry()
+    if not isinstance(rows, dict) or rows.keys() != sources.keys():
+        raise ValueError("Expected exactly one Pinterest board for each source")
+    seen = set()
+    for key, entry in rows.items():
+        if (not isinstance(entry, dict) or set(entry) != {"youtube", "name", "url"}
+                or entry["youtube"] != sources[key] or not isinstance(entry["name"], str)
+                or not re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*", entry["name"])):
+            raise ValueError(f"Invalid Pinterest source or board for {key}")
+        slug = entry["name"].lower().replace(" ", "-")
+        if slug in seen or entry["url"] != f"https://za.pinterest.com/{PINTEREST_ACCOUNT}/{slug}/":
+            raise ValueError(f"Unexpected or repeated Pinterest URL for {key}")
+        seen.add(slug)
+    return rows
+
+
 def inventory():
     rows = routes()
     registered = registered_rumble()
+    boards = registered_pinterest()
     lines = ["## Video syndication coverage", "",
-             "Registered channels have a verified ID on file. Mapped channels have a configured route.", "",
+             "Board links identify public destinations. Only mapped IDs count toward configured routes.", "",
              "| Source | " + " | ".join(DESTINATIONS) + " |",
              "|" + " --- |" * (len(DESTINATIONS) + 1)]
     for key, row in rows.items():
@@ -97,10 +119,15 @@ def inventory():
             target = registered[key]
             status = "mapped" if row["rumble"] == target else ("check ID" if row["rumble"] else "registered")
             cells[DESTINATIONS.index("rumble")] = f"[{status}](https://rumble.com/c/c-{target})"
+        pin_label = "mapped" if row["pinterest"] else "board created"
+        cells[DESTINATIONS.index("pinterest")] = f"[{pin_label}]({boards[key]['url']})"
         lines.append(f"| {key} | " + " | ".join(cells) + " |")
     total = sum(bool(v) for row in rows.values() for v in row.values())
     lines.extend(["", f"{total} of {len(rows) * len(DESTINATIONS)} destination IDs configured."])
     lines.append(f"Rumble channels registered: {len(registered)} of {len(rows)}. Delivery is verified separately.")
+    pins = sum(bool(row["pinterest"]) for row in rows.values())
+    lines.append(f"Public Pinterest boards registered: {len(boards)} of {len(rows)}. "
+                 f"Numeric board IDs configured: {pins}.")
     print("\n".join(lines))
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:

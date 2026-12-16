@@ -46,6 +46,24 @@ After Rumble approves API access, confirm the partner licence and channel ID fir
 selected entries into the existing `SYNDICATION_ROUTES` variable without replacing other destinations.
 Start with one channel and verify an upload before enabling more.
 
+## Pinterest boards
+
+The [board directory](pinterest-boards.json) lists the 21 GlobalNewsflix editions and six brands
+under [Ecstacy Spirit Lifestyle](https://za.pinterest.com/ecstacyspiritlifestyle/). On 16 December 2026
+we checked the name and public setting of each board in Pinterest. Inventory links remain visible
+while API access is pending. A board URL does not activate delivery.
+
+Before enabling Pinterest, confirm the [developer account](https://developers.pinterest.com/account-setup/)
+and [Standard access](https://developers.pinterest.com/docs/key-concepts/access-tiers/). Trial Pins are
+visible only to their creator. Keep Pinterest out of the unattended publishing schedule.
+[Pinterest's developer guidelines](https://policy.pinterest.com/en/developer-guidelines) require the
+publisher to choose each scheduled Pin. Use the [organic editor](https://za.pinterest.com/pin-creation-tool/)
+for individual selections until an approved selection flow is available.
+
+For read-only validation, use the numeric board ID from the authorised account with the matching
+source in check mode. The dispatcher checks the account, owner, visibility, ID and exact board name
+before reserving a slot. A board renamed in Pinterest must be verified again before updating its entry.
+
 ## Account setup
 
 Use the existing GitHub environments named `youtube-edition-<code>` and `youtube-brand-<key>`.
