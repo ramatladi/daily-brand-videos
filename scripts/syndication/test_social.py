@@ -53,7 +53,8 @@ class Tests(unittest.TestCase):
                 self.assertEqual(job["runs-on"], "ubuntu-latest")
                 for step in job["steps"]:
                     env = step.get("env", {})
-                    wanted = {"SYNDICATION_" + k for k in ENV}
+                    self.assertNotIn("SYNDICATION_PINTEREST_TOKEN", env)
+                    wanted = {"SYNDICATION_" + k for k in ENV if k != "PINTEREST_TOKEN"}
                     if "scripts.syndication.deliver" in step.get("run", ""):
                         self.assertLessEqual(wanted, env.keys())
                         for name in wanted:

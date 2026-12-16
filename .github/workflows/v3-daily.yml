@@ -135,7 +135,7 @@ jobs:
       - name: Publish
         id: youtube
         env:
-          SYNDICATION_HANDOFF: ${{ github.ref == 'refs/heads/main' && vars.SYNDICATION_MODE == 'live' && vars.SYNDICATION_ROUTES != '' && inputs.replace == '' }}
+          SYNDICATION_HANDOFF: ${{ github.ref == 'refs/heads/main' && inputs.replace == '' }}
           EDITION: ${{ matrix.edition }}
           YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
@@ -167,7 +167,6 @@ jobs:
           SYNDICATION_RUMBLE_CONFIRMED_ID: ${{ secrets.SYNDICATION_RUMBLE_CONFIRMED_ID }}
           SYNDICATION_INSTAGRAM_TOKEN: ${{ secrets.SYNDICATION_INSTAGRAM_TOKEN }}
           SYNDICATION_THREADS_TOKEN: ${{ secrets.SYNDICATION_THREADS_TOKEN }}
-          SYNDICATION_PINTEREST_TOKEN: ${{ secrets.SYNDICATION_PINTEREST_TOKEN }}
           SYNDICATION_LINKEDIN_TOKEN: ${{ secrets.SYNDICATION_LINKEDIN_TOKEN }}
           SYNDICATION_MASTODON_ORIGIN: ${{ secrets.SYNDICATION_MASTODON_ORIGIN }}
           SYNDICATION_MASTODON_TOKEN: ${{ secrets.SYNDICATION_MASTODON_TOKEN }}
@@ -176,6 +175,15 @@ jobs:
           SYNDICATION_SNAPCHAT_CONFIRMED_ID: ${{ secrets.SYNDICATION_SNAPCHAT_CONFIRMED_ID }}
           SYNDICATION_SNAPCHAT_TOKEN: ${{ secrets.SYNDICATION_SNAPCHAT_TOKEN }}
         run: python -m scripts.syndication.deliver "$SOURCE_KEY" --folder "$RUNNER_TEMP/v3"
+      - name: Show individual Pinterest review choices for new uploads
+        if: >-
+          !cancelled() && (steps.youtube.outcome == 'success' || steps.youtube.outcome == 'failure') &&
+          github.ref == 'refs/heads/main' && inputs.replace == ''
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          SOURCE_KEY: ${{ matrix.edition }}
+        run: python -m scripts.syndication.pin_editor --review "$RUNNER_TEMP/v3"
       - name: Retire weak pre-fix uploads once replaced (Sello, 15 Dec 2026)
         env:
           EDITION: ${{ matrix.edition }}
