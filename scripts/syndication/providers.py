@@ -5,6 +5,9 @@ import re
 from urllib.parse import urlsplit, unquote
 from xml.etree import ElementTree
 
+from .common import Destination, identifier, setting
+from .social import Bluesky, Mastodon, Telegram, Tumblr
+from .networks import Instagram, LinkedIn, Pinterest, Snapchat, Threads
 from .http import allow, request, require
 
 GRAPH = "https://graph.facebook.com/v27.0"
@@ -12,25 +15,8 @@ DM = "https://api.dailymotion.com/v2"
 VIMEO = "https://api.vimeo.com"
 
 
-def setting(name):
-    value = os.getenv("SYNDICATION_" + name, "").strip()
-    require(value, "missing-" + name.lower().replace("_", "-"))
-    return value
-
-
-def identifier(value, pattern=r"[a-zA-Z0-9_-]{1,80}"):
-    require(isinstance(value, (str, int)) and not isinstance(value, bool)
-            and re.fullmatch(pattern, str(value)), "missing-or-invalid-id")
-    return str(value)
-
-
 def title_hash(title):
     return hashlib.sha256(" ".join(title.split()).casefold().encode()).hexdigest()
-
-
-class Destination:
-    def __init__(self, target):
-        self.target = target
 
 
 class Facebook(Destination):
@@ -230,4 +216,7 @@ class Odysee(Destination):
 
 
 PROVIDERS = {"facebook": Facebook, "vimeo": Vimeo, "dailymotion": Dailymotion,
-             "peertube": PeerTube, "rumble": Rumble, "odysee": Odysee}
+             "peertube": PeerTube, "rumble": Rumble, "odysee": Odysee,
+             "instagram": Instagram, "threads": Threads, "linkedin": LinkedIn,
+             "pinterest": Pinterest, "telegram": Telegram, "bluesky": Bluesky,
+             "mastodon": Mastodon, "tumblr": Tumblr, "snapchat": Snapchat}

@@ -1,6 +1,7 @@
 """Bounded HTTPS requests. Neither credentials nor signed URLs belong in logs."""
 import http.client
 import json
+import re
 import secrets
 import time
 from pathlib import Path
@@ -29,7 +30,9 @@ def multipart(fields, files):
     boundary = secrets.token_hex(24)
     parts = []
     for name, value in fields.items():
-        parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+        require(re.fullmatch(r"[a-zA-Z0-9_.-]+", name), "invalid-field-name")
+        part_type = "Content-Type: application/json\r\n" if name == "json" else ""
+        parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n{part_type}\r\n'
                       f'{value}\r\n').encode())
     for name, path in files.items():
         mime = "image/jpeg" if path.suffix == ".jpg" else "video/mp4"
@@ -57,7 +60,7 @@ def request(method, url, *, token=None, headers=None, data=None, form=None, file
     headers = {"User-Agent": "DailyBrandVideos/1.0", **(headers or {})}
     if token:
         headers["Authorization"] = "Bearer " + token
-    if files:
+    if files is not None:
         raw, mime_headers = multipart(form or {}, files)
         headers.update(mime_headers)
     elif form is not None:

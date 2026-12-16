@@ -193,11 +193,24 @@ def pick_stories(edition, now, count, scripts, used=None):
 
     def candidates(stale_ms):
         if scripts:
-            return [reviewed_story(edition, path, now) for path in scripts] if not stale_ms else []
-        english = list(iter_stories(edition, now=now, language="en", exclude=inspected, stale_ms=stale_ms,
-                                    depth=DEPTH))
-        return english if english else (english_story(s) for s in
-                                        iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH))
+            if not stale_ms:
+                for path in scripts:
+                    yield reviewed_story(edition, path, now)
+            return
+        yield from iter_stories(edition, now=now, language="en", exclude=inspected,
+                                stale_ms=stale_ms, depth=DEPTH)
+        # A feed can contain English stories but no usable pair after history and photo checks.
+        if len(picked) < min(count, MIN_STORIES):
+            for story in iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH):
+                if story.id in inspected or (story.canonical or "").rstrip("/") in seen_urls:
+                    continue
+                translated = english_story(story)
+                if translated is None:
+                    inspected.add(story.id)
+                else:
+                    yield translated
+                if len(picked) >= min(count, STORIES["short"]):
+                    break
 
     for stale_ms in (0, STALE_FALLBACK_MS):
         for story in candidates(stale_ms):
@@ -212,6 +225,8 @@ def pick_stories(edition, now, count, scripts, used=None):
                 photo = None
             if photo is not None:
                 picked.append((story, photo))
+                seen_urls.add((story.canonical or "").rstrip("/"))
+                seen_titles.add(normal_title(story.title))
             if len(picked) >= count:
                 return picked
         if stale_ms == 0 and picked and len(picked) >= min(count, STORIES["short"]):
