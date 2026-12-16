@@ -15,6 +15,9 @@ import io
 import json
 import re
 import subprocess
+import time
+from functools import lru_cache
+from urllib.error import HTTPError, URLError
 from datetime import datetime
 from pathlib import Path
 
@@ -180,6 +183,29 @@ def english_story(story):
     return dataclasses.replace(story, title=draft["title"], synopsis=draft["synopsis"], paragraphs=paragraphs)
 
 
+def source_reader():
+    """Reuse one snapshot within this edition. Retry slow reads, never bypass access errors."""
+    @lru_cache(maxsize=96)
+    def read(url):
+        for attempt in range(2):
+            try:
+                return fetch(url)
+            except (TimeoutError, URLError) as exc:
+                if isinstance(exc, HTTPError):
+                    if exc.code not in (408, 502, 503, 504):
+                        raise
+                elif isinstance(exc, URLError) and not isinstance(exc.reason, TimeoutError):
+                    raise
+                if attempt:
+                    if not ARTICLE.fullmatch(urlsplit(url).path):
+                        raise
+                    print("::warning::One article is unavailable after two reads. Checking other stories.")
+                    # An empty page cannot pass the existing article metadata and image checks.
+                    return b""
+                time.sleep(2)
+    return read
+
+
 def pick_stories(edition, now, count, scripts, used=None):
     """Fresh illustrated stories first; anything this channel already narrated (by link or title) is skipped.
     If the edition has too few stories inside the 48-hour window (common for DK, HK, LU, MC), the list is topped up
@@ -190,6 +216,7 @@ def pick_stories(edition, now, count, scripts, used=None):
     seen_urls = {u.rstrip("/") for u in used["urls"]}
     seen_titles = set(used["titles"])
     picked, inspected = [], set()
+    download = source_reader()
 
     def candidates(stale_ms):
         if scripts:
@@ -197,11 +224,11 @@ def pick_stories(edition, now, count, scripts, used=None):
                 for path in scripts:
                     yield reviewed_story(edition, path, now)
             return
-        yield from iter_stories(edition, now=now, language="en", exclude=inspected,
+        yield from iter_stories(edition, download=download, now=now, language="en", exclude=inspected,
                                 stale_ms=stale_ms, depth=DEPTH)
         # A feed can contain English stories but no usable pair after history and photo checks.
         if len(picked) < min(count, MIN_STORIES):
-            for story in iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH):
+            for story in iter_stories(edition, download=download, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH):
                 if story.id in inspected or (story.canonical or "").rstrip("/") in seen_urls:
                     continue
                 translated = english_story(story)

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError, URLError
 
 import yaml
 
@@ -109,3 +110,28 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual([s.id for s, _ in result], [1, 4])
         self.assertEqual(2, photo.call_count)
         self.assertEqual(2, english.call_count)
+
+    @patch.object(news.time, "sleep")
+    @patch.object(news, "fetch")
+    def test_slow_article_is_retried_then_skipped_and_cached_once(self, fetch, sleep):
+        read = news.source_reader()
+        url = "https://globalnewsflix.com/a/" + "a" * 16
+        fetch.side_effect = [TimeoutError(), URLError(TimeoutError()), b"valid"]
+        self.assertEqual(read(url), b"")
+        self.assertEqual(read(url), b"")
+        self.assertEqual(read(url + "/other"), b"valid")
+        self.assertEqual(fetch.call_count, 3)
+        sleep.assert_called_once()
+
+    @patch.object(news.time, "sleep")
+    @patch.object(news, "fetch")
+    def test_feed_unavailable_and_access_denied_remain_errors(self, fetch, sleep):
+        read = news.source_reader()
+        fetch.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            read("https://globalnewsflix.com/ae/")
+        url = "https://globalnewsflix.com/a/" + "b" * 16
+        fetch.side_effect = HTTPError(url, 403, "Denied", {}, None)
+        with self.assertRaises(HTTPError):
+            read(url)
+        self.assertEqual(fetch.call_count, 3)
