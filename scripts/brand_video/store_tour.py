@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
+
 from .commerce import SITE, one_line, product_url
 from .editorial import editorial_cut
 from .store_tour_copy import ANGLES, DEPARTMENTS, PRODUCT_LINES, SERVICES, fill, spoken
@@ -25,6 +27,9 @@ HIDE = """
   html { scrollbar-width: none; scroll-behavior: auto !important } ::-webkit-scrollbar { display: none }
   *, *::before, *::after { animation-duration: 0s !important; transition: none !important }
 """
+
+
+SAY = {"OKI": "Oki"}   # brand names the narrator would otherwise spell out
 
 
 def choose(week):
@@ -143,6 +148,7 @@ def read_store(page):
                   if one_line(title).casefold().startswith("brand")]
         brands = [m[1] for m in brands if m and m[1].casefold() not in {"generic", "other", "unbranded"}
                   and re.fullmatch(r"[A-Za-z][\w&.+ -]{1,18}", m[1])]
+        brands = [SAY.get(brand, brand) for brand in brands]
         department["brands"] = brands[:2] if len(brands) > 1 else []
         cards = page.locator("main article a[href*='/p/']").evaluate_all("links => links.map(a => a.href)")
         department["products"] = list(dict.fromkeys(u for href in cards if (u := product_url(href))))
@@ -205,11 +211,51 @@ def shelf_photos(page):
         "images => images.filter(i => i.complete && i.naturalWidth >= 200).map(i => i.currentSrc)")
 
 
+def clearest(context, sources, folder, name):
+    """The sharpest of a few product photos (some listings only have a small, blown-up picture)."""
+    best = None
+    for number, source in enumerate(sources):
+        path = folder / f"photo-{name}-{number}"
+        try:
+            path.write_bytes(context.request.get(source, timeout=30_000).body())
+            grey = ImageOps.contain(Image.open(path).convert("RGB"), (400, 400)).convert("L")
+        except Exception as error:
+            print(f"STORE_TOUR photo skipped for {name}: {error}")
+            continue
+        small = grey.resize((max(1, grey.width // 2), max(1, grey.height // 2)), Image.BILINEAR).resize(grey.size, Image.BILINEAR)
+        edges = ImageStat.Stat(grey.filter(ImageFilter.FIND_EDGES)).mean[0]
+        score = ImageStat.Stat(ImageChops.difference(grey, small)).mean[0] / max(edges, 0.5)
+        if min(Image.open(path).size) < 250:
+            score /= 2
+        if best is None or score > best[0]:
+            best = (score, str(path))
+    return best and best[1]
+
+
+def comparison(browser, options, kind, department, path):
+    """The store's compare page with four laptops ticked, in its own session so no other page shows the selection."""
+    context = browser.new_context(**options)
+    try:
+        page = context.new_page()
+        settle(page, department["url"])
+        boxes = page.locator("main article").get_by_role("checkbox", name=re.compile("^Compare", re.I))
+        for number in range(4):
+            boxes.nth(number).check(timeout=10_000, force=True)
+            page.wait_for_timeout(250)
+        settle(page, SITE + "/compare/")
+        page.locator("main a[href*='/p/']").nth(3).wait_for(state="attached", timeout=20_000)
+        page.wait_for_timeout(800)
+        return photograph(page, kind, path, None)
+    finally:
+        context.close()
+
+
 def capture_tour(browser, plan, store, kind, folder, week):
     folder.mkdir(parents=True, exist_ok=True)
     width, height, ratio = VIEW[kind]
-    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=ratio, locale="en-US",
-                                  is_mobile=kind == "short", has_touch=kind == "short", reduced_motion="reduce")
+    options = {"viewport": {"width": width, "height": height}, "device_scale_factor": ratio, "locale": "en-US",
+               "is_mobile": kind == "short", "has_touch": kind == "short", "reduced_motion": "reduce"}
+    context = browser.new_context(**options)
     shots, photos = {}, []
     try:
         page = context.new_page()
@@ -228,13 +274,10 @@ def capture_tour(browser, plan, store, kind, folder, week):
                 shots[key] = photograph(page, kind, path, page.locator("main article").first)
                 found = shelf_photos(page)
                 if found:   # a different product each week
-                    source = found[(week + number) % min(len(found), 8)]
-                    picture = folder / f"photo-{department['slug']}"
-                    try:
-                        picture.write_bytes(context.request.get(source, timeout=30_000).body())
-                        photos.append(str(picture))
-                    except Exception as error:
-                        print(f"STORE_TOUR photo skipped for {department['slug']}: {error}")
+                    turn = (week + number) % len(found)
+                    photo = clearest(context, (found[turn:] + found[:turn])[:5], folder, department["slug"])
+                    if photo:
+                        photos.append(photo)
             elif key == "product":
                 products = by_slug.get("laptops-tablets", store["departments"][0])["products"]
                 for attempt in range(6):
@@ -248,6 +291,8 @@ def capture_tour(browser, plan, store, kind, folder, week):
                         print(f"STORE_TOUR product page skipped: {error}")
                 else:
                     raise ValueError("No product page could be photographed")
+            elif key == "s:compare":
+                shots[key] = comparison(browser, options, kind, by_slug.get("laptops-tablets", store["departments"][0]), path)
             else:
                 settle(page, SITE + SERVICES[key[2:]][0])
                 shots[key] = photograph(page, kind, path, None)

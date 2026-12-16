@@ -170,7 +170,7 @@ ANGLES = (
      "hook": "New term, new kit? Walk through all of TenthCommerce with us, starting with what goes in a student's bag and ending in the server room.",
      "outro": "Start with the laptop, protect it, back it up, and add the rest when you need it.",
      "short_title": "What Goes in a Student Tech Kit? Full Store Tour",
-     "short_hook": "Packing for a new term? Tour every department at TenthCommerce, bag first.",
+     "short_hook": "Packing for a new term? Tour every department at TenthCommerce, starting with what goes in your bag.",
      "short_outro": "Laptop first. The rest can follow."},
     {"key": "hidden-corners", "order": "small", "services": ("product", "affiliates", "compare", "shipping", "ordering"),
      "accent": (120, 110, 245),
@@ -194,7 +194,7 @@ SERVICES = {
     "business": ("/business/", None, (r"quotation", r"tax number", r"PO reference"), (
         "Buying for an organisation? Turn your cart into a printable quotation, add your purchase order reference, and have the invoice made out to your company.",
         "For companies and schools, there's a quotation you can print or save, and invoices that carry your company name and tax number.")),
-    "compare": ("/business/", None, (r"[Cc]ompare up to 4",), (
+    "compare": ("/compare/", None, (r"[Cc]ompare up to 4",), (
         "Can't decide? You can compare up to four products side by side, and search by the manufacturer's part number.",
         "Every product card has a compare box. Tick up to four and you'll see them side by side.")),
     "students": ("/students/", None, (r"[Ss]tudents?", r"[Ss]tudy kit|[Kk]its?\b", r"currency"), (
