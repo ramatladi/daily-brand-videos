@@ -17,13 +17,13 @@ from .http import Failure, multipart
 from .media import REPO, encode, fetchable
 from .networks import Instagram, LinkedIn, Pinterest, Snapchat, Threads
 from .providers import PROVIDERS
-from .social import Bluesky, Mastodon, Telegram, Tumblr
+from .social import Bluesky, Mastodon, Tumblr
 
 DID = "did:plc:" + "a" * 24
 SNAP = "01234567-89ab-cdef-1234-567890abcdef"
 ENV = {k: "sample" for k in ("INSTAGRAM_TOKEN", "THREADS_TOKEN", "TUMBLR_TOKEN", "LINKEDIN_TOKEN",
                             "SNAPCHAT_TOKEN", "PINTEREST_TOKEN", "MASTODON_TOKEN", "BLUESKY_APP_PASSWORD")}
-ENV.update(TELEGRAM_BOT_TOKEN="123:abc", SNAPCHAT_CONFIRMED_ID=SNAP, MASTODON_ORIGIN="https://social.example")
+ENV.update(SNAPCHAT_CONFIRMED_ID=SNAP, MASTODON_ORIGIN="https://social.example")
 
 
 class Tests(unittest.TestCase):
@@ -45,7 +45,7 @@ class Tests(unittest.TestCase):
 
     def test_no_paid_api_or_private_tiktok_fallback(self):
         self.assertFalse({"x", "twitter", "metricool", "tiktok"} & PROVIDERS.keys())
-        self.assertEqual(len(PROVIDERS), 15)
+        self.assertEqual(len(PROVIDERS), 14)
         for stem in ("v3-daily", "v3-news", "v3-brands", "syndication-reconcile"):
             workflow = yaml.safe_load(Path(".github/workflows/" + stem + ".yml").read_text())
             for job in workflow["jobs"].values():
@@ -67,7 +67,6 @@ class Tests(unittest.TestCase):
                 (LinkedIn("urn:li:person:45"), [{"sub": "46"}]),
                 (LinkedIn("urn:li:organization:45"), [{"elements": []}]),
                 (Pinterest("45"), [{"username": "a"}, {"id": "45", "owner": {"username": "b"}}]),
-                (Telegram("-100123456"), [{"id": 34}, {"type": "group"}]),
                 (Mastodon("45"), [{"id": "46"}]),
                 (Tumblr("news"), [{"response": {"user": {"blogs": []}}}]),
                 (Bluesky(DID), [{"did": "did:plc:wrong"}]),
@@ -144,24 +143,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(client.verify(result)["state"],"verified")
         self.assertEqual(self.http.call_args_list[2].kwargs["form"], {"action":"ADD","part_number":1})
 
-    def test_telegram_bot_must_be_admin_and_capable_of_posting(self):
-        def result(value):
-            return {"ok":True,"result":value}
-        client = Telegram("-100123456")
-        chat = {"type":"channel", "id":-100123456, "username":"daily_news"}
-        auth = [result({"id":12}), result(chat)]
-        member = {"status":"administrator", "user":{"id":12}}
-        self.http.side_effect = [*auth, result(member)]
-        with self.assertRaisesRegex(Failure, "telegram-posting"):
-            client.check()
-        self.http.side_effect = [*auth,result({**member,"can_post_messages":True}),
-                                 result({"chat":chat,"video":{"file_id":"token"},"message_id":23}),
-                                 b'<div data-post="daily_news/23"><a class="tgme_widget_message_video">']
-        client.check()
-        published = client.upload(self.clip)
-        self.assertEqual(published, {"id":"23"})
-        self.assertNotIn("allow_paid_broadcast", self.http.call_args.kwargs["form"])
-        self.assertEqual(client.verify(published)["url"], "https://t.me/daily_news/23")
+    def test_excluded_platform_cannot_receive_tokens_or_uploads(self):
+        from .routes import registry, routes
+        self.assertNotIn("telegram", PROVIDERS)
+        for key, source in registry().items():
+            with self.assertRaisesRegex(ValueError, "Invalid source binding or platform"):
+                routes(json.dumps({key: {"youtube": source, "telegram": "-100123456"}}))
+        for flow in Path(".github/workflows").glob("*.yml"):
+            self.assertNotIn("SYNDICATION_TELEGRAM_BOT_TOKEN", flow.read_text())
+        self.http.assert_not_called()
 
     def test_mastodon_waits_for_media_and_uses_idempotency_key(self):
         config = {"media_attachments":{"supported_mime_types":["video/mp4"],"video_matrix_limit":1200000,

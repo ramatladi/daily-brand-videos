@@ -5,7 +5,7 @@ Temporary video files for direct YouTube publishing, including Friendly College.
 
 The three v3 workflows render the 21 Global Newsflix editions and six brands registered in
 [scripts/channels.json](scripts/channels.json). [Syndication](scripts/syndication/README.md) runs
-on the same GitHub-hosted runner after a new public YouTube insert. There are 15 optional destinations per
+on the same GitHub-hosted runner after a new public YouTube insert. There are 14 optional destinations per
 source. No account is enabled by default. The daily and single-edition news workflows use local translation
 and look for additional stories in the same edition if fewer than two English stories qualify. The
 publishing times and retirement policy are unchanged.

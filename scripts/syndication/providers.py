@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, unquote
 from xml.etree import ElementTree
 
 from .common import Destination, identifier, setting
-from .social import Bluesky, Mastodon, Telegram, Tumblr
+from .social import Bluesky, Mastodon, Tumblr
 from .networks import Instagram, LinkedIn, Pinterest, Snapchat, Threads
 from .http import allow, request, require
 
@@ -218,5 +218,5 @@ class Odysee(Destination):
 PROVIDERS = {"facebook": Facebook, "vimeo": Vimeo, "dailymotion": Dailymotion,
              "peertube": PeerTube, "rumble": Rumble, "odysee": Odysee,
              "instagram": Instagram, "threads": Threads, "linkedin": LinkedIn,
-             "pinterest": Pinterest, "telegram": Telegram, "bluesky": Bluesky,
+             "pinterest": Pinterest, "bluesky": Bluesky,
              "mastodon": Mastodon, "tumblr": Tumblr, "snapchat": Snapchat}

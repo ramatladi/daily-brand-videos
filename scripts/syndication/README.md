@@ -1,7 +1,7 @@
 # Daily video syndication
 
 The publisher uses the 27 source IDs in [channels.json](../channels.json). Each source can have one
-destination on each of 15 services. A missing destination is skipped. A YouTube channel ID cannot be
+destination on each of 14 services. A missing destination is skipped. A YouTube channel ID cannot be
 used as a substitute for another service's account ID.
 
 ## How a delivery works
@@ -11,7 +11,7 @@ used as a substitute for another service's account ID.
    and media digest. Previews, duplicate skips, previous uploads and replacement runs stay out.
 2. On the same Linux runner, the dispatcher matches the run, attempt, date, source, slot, filename and
    SHA-256. It probes the original H.264/AAC file for orientation, 4K dimensions and duration limits.
-   The nine social integrations use full-length 1080p or compact 720p MP4s. The YouTube master stays in 4K.
+   The eight social integrations use full-length 1080p or compact 720p MP4s. The YouTube master stays in 4K.
    Instagram and Threads fetch a temporary public copy from the existing GitHub staging release. The
    dispatcher removes that copy after the transfer and warns if cleanup fails. An interrupted job may
    leave a transfer file behind. Other new integrations send video bytes directly to the service.
@@ -28,7 +28,7 @@ used as a substitute for another service's account ID.
 
 Use standard hosted Linux runners on this public repository, direct organic publishing and local
 speech and translation models. The v3 news workflows do not receive metered language model keys.
-No route requires Metricool. No X client, TikTok uploader, paid bot broadcast or ad purchase is enabled.
+No route requires Metricool. No X client, TikTok uploader or ad purchase is enabled.
 Keep any destination requiring a subscription, paid quota or new hosting disabled. The dispatcher cannot
 inspect account billing or confer eligibility. Check the provider's free allowance and API access first.
 An entry in this inventory is a capability, not an approved account. Do not place unrelated brands on
@@ -78,13 +78,12 @@ source code, job input, pull request or receipt.
 | Threads | Threads user ID | `SYNDICATION_THREADS_TOKEN` with profile read and content publishing access. The dispatcher waits for video processing before publishing. |
 | LinkedIn | Member or organisation URN | `SYNDICATION_LINKEDIN_TOKEN` with video and posting access. Member preflight uses OpenID user info. Organisation preflight requires an approved admin role. A read permission is needed to confirm the post. |
 | Pinterest | Public board ID | `SYNDICATION_PINTEREST_TOKEN` with account, board and Pin read access and Pin write access. The signed upload must be for the service's media bucket. Minimum four seconds. |
-| Telegram | Channel ID starting with `-100` | `SYNDICATION_TELEGRAM_BOT_TOKEN` for an administrator allowed to post in that public channel. Verification checks its public embed. |
 | Bluesky | Exact `did:plc:` identifier | `SYNDICATION_BLUESKY_APP_PASSWORD` for an email-confirmed account on the hosted service. Skip edits over 180 seconds. |
 | Mastodon | Local numeric account ID | `SYNDICATION_MASTODON_TOKEN` and `SYNDICATION_MASTODON_ORIGIN` on the same trusted HTTPS server. Check its posting rules and size limits first. |
 | Tumblr | Public blog name without domain | `SYNDICATION_TUMBLR_TOKEN` with blog read and write access. Only administered blogs are selected. |
 | Snapchat | Public Profile UUID | `SYNDICATION_SNAPCHAT_TOKEN` with approved publishing access and `SYNDICATION_SNAPCHAT_CONFIRMED_ID` for that profile. Only Spotlight is supported. Minimum five seconds. |
 
-Compact encodes for Telegram, Mastodon and Bluesky are capped at 38 MB. Provider-specific limits
+Compact encodes for Mastodon and Bluesky are capped at 38 MB. Provider-specific limits
 still apply. An edit is never cut to fit a limit. Rotate expiring credentials at the provider and store
 them in the corresponding environment. The profiles above are tested with simulated API responses.
 Verify a real post and link on each authorised service before expanding.
@@ -131,5 +130,5 @@ does not remove copies on other services.
 
 The [checks workflow](https://github.com/ramatladi/daily-brand-videos/actions/workflows/syndication-check.yml)
 runs the source suite, real 4K test clips, simulated service responses, route validation and a simulated
-three-slot day across 27 sources and 15 destinations. It has read-only repository access and receives
+three-slot day across 27 sources and 14 destinations. It has read-only repository access and receives
 no destination credentials. These tests do not establish provider account eligibility or public delivery.

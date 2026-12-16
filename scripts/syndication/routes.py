@@ -6,7 +6,7 @@ from pathlib import Path
 
 REGISTRY = Path(__file__).resolve().parents[1] / "channels.json"
 DESTINATIONS = ("facebook", "vimeo", "dailymotion", "peertube", "rumble", "odysee",
-                "instagram", "threads", "linkedin", "pinterest", "telegram", "bluesky",
+                "instagram", "threads", "linkedin", "pinterest", "bluesky",
                 "mastodon", "tumblr", "snapchat")
 NUMERIC = r"[1-9][0-9]{0,23}"
 PATTERNS = {name: NUMERIC for name in DESTINATIONS}
@@ -15,7 +15,6 @@ PATTERNS.update(dailymotion=r"[a-zA-Z0-9]{2,32}", odysee=r"@[a-zA-Z0-9_.-]{1,100
 PATTERNS.update(
     linkedin=r"urn:li:(?:person:[A-Za-z0-9_-]{2,64}|organization:[1-9][0-9]{0,22})",
     bluesky=r"did:plc:[a-z2-7]{24}",
-    telegram=r"-100[1-9][0-9]{4,15}",
     tumblr=r"[a-z0-9][a-z0-9-]{0,30}[a-z0-9]",
     snapchat=r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}",
 )

@@ -112,7 +112,7 @@ class DispatchTests(unittest.TestCase):
             ledger.assert_not_called()
             self.client.upload.assert_not_called()
 
-    def test_simulated_27_by_15_matrix_two_shorts_and_full_video(self):
+    def test_simulated_27_by_14_matrix_two_shorts_and_full_video(self):
         self.assertEqual(set(DESTINATIONS), set(PROVIDERS))
         count = uploads = 0
         for i, key in enumerate(registry()):
@@ -128,7 +128,7 @@ class DispatchTests(unittest.TestCase):
             clients["odysee"].upload.assert_not_called()
             count += len(store.rows)
             uploads += sum(api.upload.call_count for api in clients.values())
-        self.assertEqual((count, uploads), (1215, 1134))
+        self.assertEqual((count, uploads), (1134, 1053))
 
     def test_secrets_do_not_leak(self):
         self.assertEqual(error_code(ValueError("token=redacted")), "validation-error")
