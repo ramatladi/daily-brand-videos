@@ -99,6 +99,11 @@ upload for that date blocks both formats. A complete 4K pair with separate leads
 standard publisher also checks for duplicate titles. The recheck never replaces or retires videos,
 adds a recurring schedule, stages media or sends it to secondary platforms.
 
+For a read-only status check, replace the editions list with a `verify` object keyed by edition.
+Each entry must contain the exact `short` and `video` IDs returned by the publisher. The job checks
+the signed-in owner, video IDs, date tags, formats, privacy, processing and regional restrictions.
+This mode cannot render, publish or change visibility. An ambiguous request is rejected.
+
 ## Reading and recovering deliveries
 
 Monthly receipt files are public in `receipts/YYYY-MM/<source>.json` on the receipts branch.
