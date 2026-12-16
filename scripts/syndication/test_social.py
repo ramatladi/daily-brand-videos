@@ -12,11 +12,12 @@ from unittest.mock import Mock, patch
 import yaml
 
 from .common import caption
-from .deliver import Clip, upload_clip
+from .deliver import Clip, prepare, upload_clip
 from .http import Failure, multipart
 from .media import REPO, encode, fetchable
 from .networks import Instagram, LinkedIn, Pinterest, Snapchat, Threads
 from .providers import PROVIDERS
+from .routes import PINTEREST_ACCOUNT
 from .social import Bluesky, Mastodon, Tumblr
 
 DID = "did:plc:" + "a" * 24
@@ -96,11 +97,25 @@ class Tests(unittest.TestCase):
                 client.upload(self.clip)
             self.assertEqual(self.http.call_args.args[0], "GET")
 
+    def test_pinterest_preserves_edition_and_owner(self):
+        board = {"id": "11", "privacy": "PUBLIC", "owner": {"username": PINTEREST_ACCOUNT},
+                 "name": "GlobalNewsflix South Africa"}
+        for overrides in ({}, {"name": "GlobalNewsflix Australia"}, {"name": None},
+                          {"id": "12"}, {"privacy": "SECRET"}, {"owner": {"username": "someoneelse"}}):
+            with self.subTest(overrides=overrides):
+                self.http.side_effect = [{"username": PINTEREST_ACCOUNT}, {**board, **overrides}]
+                with patch("scripts.syndication.deliver.log"):
+                    clients = prepare("ZA", {"pinterest": "11"})
+                self.assertEqual(bool(clients), not overrides)
+        self.assertTrue(all(c.args[0] == "GET" for c in self.http.call_args_list))
+
     def test_pinterest_signatures_are_only_sent_to_pinterest_bucket(self):
         client = Pinterest("11")
         begin = {"media_id":"12", "upload_url":"https://pinterest-media-upload.s3-accelerate.amazonaws.com/",
                  "upload_parameters":{"key":"file", "policy":"signed"}}
-        self.http.side_effect = [{"username":"org"}, {"id":"11","privacy":"PUBLIC","owner":{"username":"org"}},
+        self.http.side_effect = [{"username": PINTEREST_ACCOUNT},
+                                 {"id": "11", "privacy": "PUBLIC", "owner": {"username": PINTEREST_ACCOUNT},
+                                  "name": "GlobalNewsflix South Africa"},
                                  begin, b"", {"status":"succeeded"}, {"id":"13"},
                                  {"id":"13","board_id":"11","media":{"media_type":"video"}}]
         client.check()

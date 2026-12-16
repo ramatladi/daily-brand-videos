@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
-from .routes import routes, template, registry, registered_rumble, inventory, DESTINATIONS
+from .routes import routes, template, registry, registered_pinterest, registered_rumble, inventory, DESTINATIONS
 
 
 class RouteTests(unittest.TestCase):
@@ -44,6 +44,35 @@ class RouteTests(unittest.TestCase):
         self.assertTrue(records.keys() <= registry().keys())
         self.assertTrue(all(not r["rumble"] for r in routes("{}").values()))
         self.assertEqual(records["WW"], "8003774")
+
+    def test_board_pages_are_separate_from_delivery(self):
+        boards = registered_pinterest()
+        self.assertEqual(boards.keys(), registry().keys())
+        self.assertEqual(len({b["url"] for b in boards.values()}), 27)
+        self.assertEqual(boards["GB"]["name"], "GlobalNewsflix United Kingdom")
+        self.assertEqual(boards["nunagaming"]["name"], "Nuna Gaming")
+        self.assertTrue(all(not row["pinterest"] for row in routes("{}").values()))
+        output = io.StringIO()
+        with patch.dict(os.environ, {"SYNDICATION_ROUTES": "{}", "GITHUB_STEP_SUMMARY": ""}):
+            with redirect_stdout(output):
+                inventory()
+        text = output.getvalue()
+        self.assertEqual(text.count("[board created]("), 27)
+        self.assertIn("0 of 378 destination IDs configured.", text)
+        self.assertIn("Numeric board IDs configured: 0.", text)
+
+    def test_board_directory_rejects_invalid_bindings_and_unsafe_links(self):
+        boards = registered_pinterest()
+        sources = registry()
+        for bad in ({"url": "https://example.org/board/"},
+                    {"youtube": sources["CA"]}, {"name": "Another name"},
+                    {"url": boards["ZA"]["url"], "name": boards["ZA"]["name"]},
+                    {"extra": "unexpected"}):
+            rows = {**boards, "US": {**boards["US"], **bad}}
+            with self.subTest(bad=bad), patch("scripts.syndication.routes.registry", return_value=sources), \
+                    patch.object(Path, "read_text", return_value=json.dumps(rows)):
+                with self.assertRaises(ValueError):
+                    registered_pinterest()
 
     def test_inventory_distinguishes_held_matching_and_conflicting_ids(self):
         target = registered_rumble()["WW"]

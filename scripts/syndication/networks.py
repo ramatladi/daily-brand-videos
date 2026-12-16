@@ -11,6 +11,7 @@ from urllib.parse import quote, urlsplit
 from .common import Destination, caption, identifier, setting, wait_for
 from .http import allow, request, require
 from .media import encode, fetchable
+from .routes import PINTEREST_ACCOUNT
 
 DECIMAL = r"[1-9][0-9]{0,24}"
 
@@ -82,9 +83,11 @@ class Pinterest(Destination):
     def check(self):
         self.token = setting("PINTEREST_TOKEN")
         account = request("GET", self.api + "/user_account", token=self.token)
+        require(account.get("username") == PINTEREST_ACCOUNT, "wrong-pinterest-account")
         board = request("GET", self.api + "/boards/" + self.target, token=self.token)
         require(board["id"] == self.target and board["owner"]["username"] == account["username"]
                 and board["privacy"] == "PUBLIC", "wrong-or-private-board")
+        self.board_name = board.get("name")
 
     def upload(self, clip):
         require(clip.seconds >= 4, "pin-too-short")
