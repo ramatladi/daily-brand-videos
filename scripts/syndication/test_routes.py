@@ -11,7 +11,7 @@ from .routes import routes, template, registry, registered_rumble, inventory, DE
 class RouteTests(unittest.TestCase):
     def test_exact_network(self):
         self.assertEqual(27, len(registry()))
-        self.assertEqual(405, sum(len(row) for row in routes("{}").values()))
+        self.assertEqual(378, sum(len(row) for row in routes("{}").values()))
         self.assertEqual(template(), json.loads(Path(__file__).with_name("routes.example.json").read_text()))
         self.assertTrue(all(not any(row.values()) for row in routes("{}").values()))
 
@@ -21,11 +21,11 @@ class RouteTests(unittest.TestCase):
             for platform in DESTINATIONS:
                 row[platform] = {
                     "odysee": f"@feed-{i}:123abc", "linkedin": f"urn:li:organization:{i}",
-                    "telegram": f"-100{i}99", "tumblr": f"brand-{i}",
+                    "tumblr": f"brand-{i}",
                     "bluesky": "did:plc:" + "a" * 22 + chr(97 + i // 26) + chr(97 + i % 26),
                     "snapchat": f"01234567-89ab-cdef-1234-{i:012}",
                 }.get(platform, str(i))
-        self.assertEqual(405, sum(map(len, routes(json.dumps(sample)).values())))
+        self.assertEqual(378, sum(map(len, routes(json.dumps(sample)).values())))
         sample["ZA"]["facebook"] = sample["US"]["facebook"]
         with self.assertRaises(ValueError):
             routes(json.dumps(sample))
@@ -54,4 +54,4 @@ class RouteTests(unittest.TestCase):
                 with redirect_stdout(output):
                     inventory()
             self.assertIn(f"[{text}](https://rumble.com/c/c-{target})", output.getvalue())
-            self.assertIn(f"{int(bool(configured))} of 405 destination IDs configured.", output.getvalue())
+            self.assertIn(f"{int(bool(configured))} of 378 destination IDs configured.", output.getvalue())

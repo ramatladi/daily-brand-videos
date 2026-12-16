@@ -11,42 +11,6 @@ from .media import encode
 DECIMAL = r"[1-9][0-9]{0,24}"
 
 
-class Telegram(Destination):
-    def call(self, method, **kwargs):
-        response = request("POST", self.api + method, **kwargs)
-        require(response.get("ok") is True, "telegram-request-failed")
-        return response["result"]
-
-    def check(self):
-        key = setting("TELEGRAM_BOT_TOKEN")
-        require(re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", key), "invalid-bot-token")
-        self.api = "https://api.telegram.org/bot" + key + "/"
-        bot = self.call("getMe")
-        chat = self.call("getChat", data={"chat_id": self.target})
-        require(chat.get("type") == "channel" and str(chat.get("id")) == self.target, "wrong-telegram-channel")
-        self.handle = identifier(chat.get("username"), r"[a-zA-Z0-9_]{4,32}")
-        member = self.call("getChatMember", data={"chat_id": self.target, "user_id": bot["id"]})
-        require(member["user"]["id"] == bot["id"] and member["status"] == "administrator"
-                and member.get("can_post_messages") is True, "telegram-posting-not-granted")
-
-    def upload(self, clip):
-        video = encode(clip, compact=True)
-        require(video.stat().st_size < 50_000_000, "telegram-size")
-        message = self.call("sendVideo", form={"chat_id": self.target, "caption": caption(clip, 1000),
-                                             "supports_streaming": "true"}, files={"video": video})
-        require(str(message["chat"]["id"]) == self.target and message["video"]["file_id"],
-                "wrong-telegram-result")
-        return {"id": identifier(message["message_id"], DECIMAL)}
-
-    def verify(self, item):
-        uid = identifier(item["id"], DECIMAL)
-        url = f"https://t.me/{self.handle}/{uid}"
-        html = request("GET", url + "?embed=1&mode=tme", as_bytes=True).decode("utf-8", "replace")
-        if f'data-post="{self.handle}/{uid}"' in html and "tgme_widget_message_video" in html:
-            return {"state": "verified", "url": url}
-        return {}
-
-
 class Mastodon(Destination):
     def check(self):
         self.origin = setting("MASTODON_ORIGIN").rstrip("/")
