@@ -1,0 +1,130 @@
+name: TenthCommerce weekly store tour
+run-name: "TenthCommerce store tour [${{ github.event.schedule || (inputs.publish && 'publish') || 'preview' }}]"
+
+# Sello, 16 Dec 2026: once a week, one video and one Short that take viewers through the entire store, slightly
+# different from each other and from week to week. Same 4K, narrator-only standard and channel sign-in as v3-brands.
+# Wednesday 13:23 SAST is after the daily YouTube quota reset (10:00 SAST) and between the daily slots. Thursday's
+# run only does something if Wednesday's tour is not on the channel.
+on:
+  schedule:
+    - cron: '23 11 * * 3'
+    - cron: '23 11 * * 4'
+  push:
+    branches: [tenthcommerce-tour]   # preview only, never publishes
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the TenthCommerce channel
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brand-v3-tenthcommerce
+  cancel-in-progress: false
+
+jobs:
+  tour:
+    environment: ${{ (github.event_name == 'schedule' || inputs.publish) && 'youtube-brand-tenthcommerce' || 'brand-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Prepare the browser and media tools
+        run: |
+          python -m pip install --quiet playwright kokoro-onnx soundfile pillow google-api-python-client google-auth==2.62.0 numpy "opencv-python-headless<5"
+          if test -x /usr/bin/google-chrome; then
+            printf 'CHROME=/usr/bin/google-chrome\n' >> "$GITHUB_ENV"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          bash scripts/syndication/ensure_media.sh --fonts
+          # The store's pages use Inter; without it the runner falls back to a plainer font.
+          (sudo apt-get install -y -qq fonts-inter || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter)) >/dev/null || echo "::warning::Inter is not available"
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+            <alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f && fc-match system-ui
+          python -m unittest scripts.brand_video.store_tour_test
+      - name: Is this week's tour already on the channel?
+        id: week
+        if: env.PUBLISH == 'true'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from scripts.edition_video.publish import TIMEZONE, load_api
+          from scripts.v3.history import recent_uploads
+          from scripts.v3.tour import week_number
+          week = week_number(datetime.now(TIMEZONE).date())
+          tags = {tag for video in recent_uploads(load_api(), pages=1) for tag in video["snippet"].get("tags", [])}
+          done = all(f"store-tour-tenthcommerce-w{week}-{kind}" in tags for kind in ("short", "video"))
+          print(f"V3_TOUR week {week}:", "already published" if done else "to do")
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"done={'true' if done else 'false'}\n")
+          PY
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.week.outputs.done != 'true'
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: Walk through the live store and render
+        if: steps.week.outputs.done != 'true'
+        run: python -m scripts.v3.tour "$RUNNER_TEMP/tour"
+      - name: Check both files (4K, length limits, narration, no dead picture)
+        if: steps.week.outputs.done != 'true'
+        working-directory: ${{ runner.temp }}/tour
+        run: |
+          python - <<'PY'
+          import json, re, subprocess
+          for name, want, limit in (("short.mp4", (2160, 3840), 179), ("video.mp4", (3840, 2160), 300)):
+              probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+                  "stream=codec_type,width,height,duration:format=duration", "-of", "json", name]))
+              video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+              audio = next(s for s in probe["streams"] if s["codec_type"] == "audio")
+              assert (video["width"], video["height"]) == want, f"{name} is not 4K"
+              assert float(probe["format"]["duration"]) <= limit, f"{name} is too long"
+              assert abs(float(video["duration"]) - float(audio["duration"])) < 0.5, f"{name} sound and picture differ in length"
+              log = subprocess.run(["ffmpeg", "-hide_banner", "-i", name, "-vf", "scale=480:-2,blackdetect=d=0.5:pix_th=0.02", "-af",
+                                    "silencedetect=n=-45dB:d=2.6", "-f", "null", "-"], capture_output=True, text=True).stderr
+              assert "black_start" not in log, f"{name} goes black"
+              assert "silence_start" not in log, f"{name} has a silent gap"
+              print(name, want, probe["format"]["duration"], "OK")
+          PY
+      - name: Stage for review
+        if: steps.week.outputs.done != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
+          cd "$RUNNER_TEMP/tour"; files=()
+          for f in result.json short.mp4 video.mp4 short-thumb.jpg video-thumb.jpg short-sheet.jpg video-sheet.jpg; do
+            cp "$f" "store-tour-$f"; files+=("store-tour-$f")
+          done
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+      - name: Publish
+        if: env.PUBLISH == 'true' && steps.week.outputs.done != 'true'
+        env:
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.v3.publish tenthcommerce "$RUNNER_TEMP/tour" --category 28
