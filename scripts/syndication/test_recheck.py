@@ -135,3 +135,55 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(HTTPError):
             read(url)
         self.assertEqual(fetch.call_count, 3)
+
+    def test_verification_rejects_mixed_modes_and_duplicate_ids(self):
+        order = self.folder / "order.json"
+        pair = {"short": "a"*11, "video": "b"*11}
+        data = {"date": DAY.isoformat(), "verify": {"IL": pair}}
+        order.write_text(json.dumps(data))
+        self.assertEqual(recheck.request_for(DAY, order), (["IL"], {"IL": pair}))
+        order.write_text(json.dumps({**data, "editions": ["IL"]}))
+        with self.assertRaises(Failure):
+            recheck.request_for(DAY, order)
+        pair["video"] = pair["short"]
+        order.write_text(json.dumps(data))
+        with self.assertRaises(Failure):
+            recheck.request_for(DAY, order)
+
+    @patch.dict(os.environ, {"GITHUB_REPOSITORY": "ramatladi/daily-brand-videos",
+                            "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "EDITION": "IL"})
+    @patch.object(recheck, "request_for", return_value=(["IL"], {"IL": {}}))
+    @patch.object(recheck, "check_public")
+    @patch.object(recheck, "output")
+    @patch.object(recheck.subprocess, "run")
+    def test_verification_cannot_render_or_upload(self, run, output, check, manifest):
+        with patch("sys.argv", ["recheck", "history"]):
+            recheck.main()
+        check.assert_called_once()
+        with patch("sys.argv", ["recheck", "publish"]), self.assertRaises(Failure):
+            recheck.main()
+        output.assert_not_called()
+        run.assert_not_called()
+
+    @patch.object(recheck, "log")
+    @patch.object(recheck, "signed_in")
+    def test_only_exact_processed_public_pair_confirmed(self, login, log):
+        api = Mock()
+        login.return_value = (api, registry()["IL"])
+        pair = {"short": "a"*11, "video": "b"*11}
+        items = [{"id": uid, "snippet": {"channelId": registry()["IL"],
+                  "tags": ["gnf-v3-il-20261216-evening-" + kind]},
+                  "status": {"privacyStatus": "public", "uploadStatus": "processed"},
+                  "contentDetails": {"duration": "PT1M22S"}} for kind, uid in pair.items()]
+        api.videos.return_value.list.return_value.execute.return_value = {"items": items}
+        recheck.check_public("IL", DAY, pair)
+        self.assertEqual(log.call_count, 2)
+        items[0]["status"]["privacyStatus"] = "private"
+        with self.assertRaises(Failure):
+            recheck.check_public("IL", DAY, pair)
+        self.assertNotIn(pair["short"], str(log.call_args_list[2]))
+        items[1]["snippet"]["channelId"] = registry()["US"]
+        with self.assertRaises(Failure):
+            recheck.check_public("IL", DAY, pair)
+        api.videos.return_value.insert.assert_not_called()
+        api.videos.return_value.update.assert_not_called()

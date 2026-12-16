@@ -1,6 +1,9 @@
 {
   "date": "2026-12-16",
-  "editions": [
-    "AE"
-  ]
+  "verify": {
+    "IL": {
+      "short": "gr6QRFh3aPk",
+      "video": "I9D1e_L6t8g"
+    }
+  }
 }
