@@ -48,6 +48,15 @@ class NewsTests(unittest.TestCase):
             self.assertTrue(least <= seconds <= most, f"{kind} {seconds}")
             self.assertEqual(thumb.call_count, 1)
 
+    def test_few_stories_are_told_in_more_detail_and_none_is_lost(self):
+        for kind in ("short", "video"):
+            few = stories(3, words=20)
+            self.assertGreater(news.sentence_count(kind, few), news.SENTENCES[kind])
+            seconds, used, _ = narrate(kind, few)
+            self.assertEqual(len(used), 3)
+            self.assertLessEqual(seconds, 179 if kind == "short" else 300)
+        self.assertEqual(news.sentence_count("short", stories(8)), news.SENTENCES["short"])
+
     def test_a_long_story_does_not_end_the_round_up(self):
         items = stories(3, words=8)
         items[1][0].synopsis = "long " * 44

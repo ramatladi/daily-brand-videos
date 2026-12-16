@@ -35,6 +35,8 @@ LIMIT = {"video": 295.0, "short": 175.0}  # hard caps 300 s and 179 s, with marg
 STORIES = {"video": 10, "short": 8}  # as many as fit the time limit, up to this
 MIN_STORIES = 2  # every daily upload covers several stories; a lone story waits for the next day
 SENTENCES = {"video": 4, "short": 2}
+MORE_SENTENCES = {"video": 7, "short": 4}  # with few stories, each is told in more detail to use the time
+DEPTH = 40  # articles read per list: one batch now needs more stories than the older single-story videos
 FPS = 25
 PAN = 1.10  # photo is prepared 10% larger than the frame and panned slowly
 
@@ -192,9 +194,10 @@ def pick_stories(edition, now, count, scripts, used=None):
     def candidates(stale_ms):
         if scripts:
             return [reviewed_story(edition, path, now) for path in scripts] if not stale_ms else []
-        english = list(iter_stories(edition, now=now, language="en", exclude=inspected, stale_ms=stale_ms))
+        english = list(iter_stories(edition, now=now, language="en", exclude=inspected, stale_ms=stale_ms,
+                                    depth=DEPTH))
         return english if english else (english_story(s) for s in
-                                        iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms))
+                                        iter_stories(edition, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH))
 
     for stale_ms in (0, STALE_FALLBACK_MS):
         for story in candidates(stale_ms):
@@ -216,6 +219,29 @@ def pick_stories(edition, now, count, scripts, used=None):
         if stale_ms == 0:
             print(f"V3_FALLBACK {edition}: {len(picked)} fresh story(ies); adding the edition's own stories from the past week")
     return picked
+
+
+def spoken(story, count):
+    """The headline plus up to `count` sentences of the story."""
+    body = []
+    for line in [story.synopsis, *[s for p in story.paragraphs for s in sentences(p)]]:
+        if 3 <= len(line.split()) <= 45 and line not in body and line != story.title:
+            body.append(line)
+        if len(body) >= count:
+            break
+    return " ".join([story.title.rstrip(".") + ".", *body])
+
+
+def narration_seconds(text):
+    return len(text.split()) / 2.5   # a little slower than the narrator really speaks
+
+
+def sentence_count(kind, stories):
+    """The most detail per story that still leaves room for every story."""
+    for count in range(MORE_SENTENCES[kind], SENTENCES[kind], -1):
+        if 12 + sum(narration_seconds(spoken(story, count)) + 0.5 for story, _ in stories) <= LIMIT[kind]:
+            return count
+    return SENTENCES[kind]
 
 
 def render(kind, edition, stories, folder, model):
@@ -255,15 +281,10 @@ def render(kind, edition, stories, folder, model):
         parts.append(out)
 
     add("intro", f"This is Global Newsflix {name}.", ident, 0, True)
+    count = sentence_count(kind, stories)
     for number, (story, photo) in enumerate(stories, 1):
-        body = []
-        for line in [story.synopsis, *[s for p in story.paragraphs for s in sentences(p)]]:
-            if 3 <= len(line.split()) <= 45 and line not in body and line != story.title:
-                body.append(line)
-            if len(body) >= SENTENCES[kind]:
-                break
-        text = " ".join([story.title.rstrip(".") + ".", *body])
-        if total + len(text.split()) / 2.5 + 8 > LIMIT[kind]:
+        text = spoken(story, count)
+        if total + narration_seconds(text) + 8 > LIMIT[kind]:
             continue   # a later, shorter story may still fit
         add_story(f"story{number}", text, photo, bug)
         credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"

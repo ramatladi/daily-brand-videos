@@ -328,7 +328,7 @@ def edition_feed(edition, download, now, *, language=None, stale_ms=0):
             yield match[1], url
 
 
-def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None, stale_ms=0):
+def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None, stale_ms=0, depth=MAX_CANDIDATES):
     """Read the edition's front page once, then try its article feed if needed."""
     front_page = edition_url(edition)
     now = now or datetime.now(timezone.utc)
@@ -347,7 +347,7 @@ def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None
             if story and (not language or base_language(story.language) == language) and substantial(story):
                 yield story
             checked += 1
-            if checked >= MAX_CANDIDATES:
+            if checked >= depth:
                 break
 
 
