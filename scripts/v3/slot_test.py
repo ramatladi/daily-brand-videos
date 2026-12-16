@@ -1,10 +1,13 @@
 import datetime as dt
+import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
-from scripts.v3.slot import earlier_run, slot_start
+from scripts.v3.slot import earlier_run, main, slot_start
 
 UTC = dt.timezone.utc
 MORNING, EVENING = "17 8 * * *", "47 15 * * *"
@@ -43,6 +46,14 @@ class SlotTests(unittest.TestCase):
     def test_a_failed_run_may_have_published_so_it_counts(self):
         runs = [run(1, at(16, 8, 12), MORNING, "failure")]
         self.assertEqual(earlier_run(runs, MORNING, at(16, 8, 2), 9), 1)
+
+    def test_slots_from_before_the_timer_are_not_made_up(self):
+        with tempfile.NamedTemporaryFile("r+") as out, mock.patch.dict(os.environ, SLOT=MORNING, GITHUB_OUTPUT=out.name), \
+                mock.patch("sys.argv", ["slot", "v3-daily.yml", "2999-01-01T00:00:00+00:00"]), \
+                mock.patch("scripts.v3.slot.list_runs") as runs:
+            main()
+            self.assertEqual(out.read(), "skip=true\n")
+            runs.assert_not_called()
 
     def test_bad_slot_is_refused(self):
         with self.assertRaises(ValueError):
