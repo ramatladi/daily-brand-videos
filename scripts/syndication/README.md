@@ -1,7 +1,7 @@
 # Daily video syndication
 
 The publisher uses the 27 source IDs in [channels.json](../channels.json). Each source can have one
-destination on each of six services. A missing destination is skipped. A YouTube channel ID cannot be
+destination on each of 15 services. A missing destination is skipped. A YouTube channel ID cannot be
 used as a substitute for another service's account ID.
 
 ## How a delivery works
@@ -11,7 +11,10 @@ used as a substitute for another service's account ID.
    and media digest. Previews, duplicate skips, previous uploads and replacement runs stay out.
 2. On the same Linux runner, the dispatcher matches the run, attempt, date, source, slot, filename and
    SHA-256. It probes the original H.264/AAC file for orientation, 4K dimensions and duration limits.
-   No desktop, additional media host or new public copy of a render is required.
+   The nine social integrations use full-length 1080p or compact 720p MP4s. The YouTube master stays in 4K.
+   Instagram and Threads fetch a temporary public copy from the existing GitHub staging release. The
+   dispatcher removes that copy after the transfer and warns if cleanup fails. An interrupted job may
+   leave a transfer file behind. Other new integrations send video bytes directly to the service.
 3. Each configured destination is checked separately. The dispatcher reserves the source slot on
    the [receipts branch](https://github.com/ramatladi/daily-brand-videos/tree/syndication-receipts)
    before any submission. A conflicting writer cannot overwrite a newer receipt file.
@@ -21,12 +24,23 @@ used as a substitute for another service's account ID.
    The report in [videosyndication](https://github.com/ramatladi/videosyndication/actions/workflows/network-report.yml)
    runs 30 minutes later. Scheduled GitHub jobs may start late.
 
+## Operating without a paid service
+
+Use standard hosted Linux runners on this public repository, direct organic publishing and local
+speech and translation models. The v3 news workflows do not receive metered language model keys.
+No route requires Metricool. No X client, TikTok uploader, paid bot broadcast or ad purchase is enabled.
+Keep any destination requiring a subscription, paid quota or new hosting disabled. The dispatcher cannot
+inspect account billing or confer eligibility. Check the provider's free allowance and API access first.
+An entry in this inventory is a capability, not an approved account. Do not place unrelated brands on
+the same profile. Leave the map empty until the owner authorises an exact destination.
+
 ## Registered Rumble channels
 
 [Registered destinations](rumble-registered.json) pairs YouTube IDs with the numeric IDs shown
 in Rumble's channel list. The inventory links to the corresponding public pages. A registered
 channel is separate from a configured upload route. The dispatcher never loads this file as
 an upload instruction. The inventory flags a mismatch with the configured route as **check ID**.
+A mismatched Rumble route also fails preflight.
 
 After Rumble approves API access, confirm the partner licence and channel ID first. Merge the
 selected entries into the existing `SYNDICATION_ROUTES` variable without replacing other destinations.
@@ -60,6 +74,30 @@ source code, job input, pull request or receipt.
 | PeerTube | Numeric channel ID | `SYNDICATION_PEERTUBE_ORIGIN` with the trusted HTTPS server origin and either `SYNDICATION_PEERTUBE_TOKEN` or `SYNDICATION_PEERTUBE_REFRESH`. The server must support [file upload](https://docs.joinpeertube.org/api-rest-reference/api/video.html), the account must own the channel, and server quotas must accommodate the network. Rotate expiring or single-use tokens at the provider. |
 | Rumble | Numeric channel ID | Provisional partner adapter. Confirm the [upload contract](https://player.rumble.com/developers/Rumble-Upload-API.html) with Rumble first. Set `SYNDICATION_RUMBLE_TOKEN`, the matching environment-specific `SYNDICATION_RUMBLE_CONFIRMED_ID`, and `SYNDICATION_RUMBLE_LICENSE` only after the rights holder chooses the authorised code. There is no licence default. The preflight checks configuration only. A partner response is recorded as accepted. |
 | Odysee | Exact channel handle including claim suffix, such as `@example:3` | Link each eligible channel through [native YouTube sync](https://help.odysee.tv/category-syncprogram/category-walkthrough/existingaccounts/). Review [eligibility](https://help.odysee.tv/category-syncprogram/limits/) per channel. The integration watches the public RSS feed. It never uploads a second copy and cannot enrol a channel. A title match without a source video link remains unverified. |
+| Instagram | Professional account ID | `SYNDICATION_INSTAGRAM_TOKEN` for the linked Facebook Page. The Page must return that exact professional profile and the app needs content publishing access. |
+| Threads | Threads user ID | `SYNDICATION_THREADS_TOKEN` with profile read and content publishing access. The dispatcher waits for video processing before publishing. |
+| LinkedIn | Member or organisation URN | `SYNDICATION_LINKEDIN_TOKEN` with video and posting access. Member preflight uses OpenID user info. Organisation preflight requires an approved admin role. A read permission is needed to confirm the post. |
+| Pinterest | Public board ID | `SYNDICATION_PINTEREST_TOKEN` with account, board and Pin read access and Pin write access. The signed upload must be for the service's media bucket. Minimum four seconds. |
+| Telegram | Channel ID starting with `-100` | `SYNDICATION_TELEGRAM_BOT_TOKEN` for an administrator allowed to post in that public channel. Verification checks its public embed. |
+| Bluesky | Exact `did:plc:` identifier | `SYNDICATION_BLUESKY_APP_PASSWORD` for an email-confirmed account on the hosted service. Skip edits over 180 seconds. |
+| Mastodon | Local numeric account ID | `SYNDICATION_MASTODON_TOKEN` and `SYNDICATION_MASTODON_ORIGIN` on the same trusted HTTPS server. Check its posting rules and size limits first. |
+| Tumblr | Public blog name without domain | `SYNDICATION_TUMBLR_TOKEN` with blog read and write access. Only administered blogs are selected. |
+| Snapchat | Public Profile UUID | `SYNDICATION_SNAPCHAT_TOKEN` with approved publishing access and `SYNDICATION_SNAPCHAT_CONFIRMED_ID` for that profile. Only Spotlight is supported. Minimum five seconds. |
+
+Compact encodes for Telegram, Mastodon and Bluesky are capped at 38 MB. Provider-specific limits
+still apply. An edit is never cut to fit a limit. Rotate expiring credentials at the provider and store
+them in the corresponding environment. The profiles above are tested with simulated API responses.
+Verify a real post and link on each authorised service before expanding.
+
+## Rechecking missed editions
+
+The **Recheck missed edition uploads** workflow responds only to a change to
+[edition-recheck.json](edition-recheck.json) on main. The request expires on the next South African
+calendar day. It is restricted to the specified editions and the public repository. The workflow
+checks ownership and recent history before rendering and again before uploading. An existing tagged
+upload for that date blocks both formats. A complete 4K pair with separate leads is required. The
+standard publisher also checks for duplicate titles. The recheck never replaces or retires videos,
+adds a recurring schedule, stages media or sends it to secondary platforms.
 
 ## Reading and recovering deliveries
 
@@ -88,5 +126,5 @@ does not remove copies on other services.
 
 The [checks workflow](https://github.com/ramatladi/daily-brand-videos/actions/workflows/syndication-check.yml)
 runs the source suite, real 4K test clips, simulated service responses, route validation and a simulated
-three-slot day across 27 sources and six destinations. It has read-only repository access and receives
+three-slot day across 27 sources and 15 destinations. It has read-only repository access and receives
 no destination credentials. These tests do not establish provider account eligibility or public delivery.

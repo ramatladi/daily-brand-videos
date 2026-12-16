@@ -76,8 +76,6 @@ jobs:
         run: python -m scripts.v3.replace "$KEY" "$VIDEO_ID" "$RUNNER_TEMP/replace.json"
       - name: Render (4K, official logo, narration only, no on-screen text)
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EDITION: ${{ inputs.edition }}
           KINDS: ${{ inputs.kinds }}
           ENGLISH_SCRIPT: ${{ inputs.english_script }}
@@ -153,6 +151,17 @@ jobs:
           SYNDICATION_RUMBLE_TOKEN: ${{ secrets.SYNDICATION_RUMBLE_TOKEN }}
           SYNDICATION_RUMBLE_LICENSE: ${{ secrets.SYNDICATION_RUMBLE_LICENSE }}
           SYNDICATION_RUMBLE_CONFIRMED_ID: ${{ secrets.SYNDICATION_RUMBLE_CONFIRMED_ID }}
+          SYNDICATION_INSTAGRAM_TOKEN: ${{ secrets.SYNDICATION_INSTAGRAM_TOKEN }}
+          SYNDICATION_THREADS_TOKEN: ${{ secrets.SYNDICATION_THREADS_TOKEN }}
+          SYNDICATION_PINTEREST_TOKEN: ${{ secrets.SYNDICATION_PINTEREST_TOKEN }}
+          SYNDICATION_LINKEDIN_TOKEN: ${{ secrets.SYNDICATION_LINKEDIN_TOKEN }}
+          SYNDICATION_TELEGRAM_BOT_TOKEN: ${{ secrets.SYNDICATION_TELEGRAM_BOT_TOKEN }}
+          SYNDICATION_MASTODON_ORIGIN: ${{ secrets.SYNDICATION_MASTODON_ORIGIN }}
+          SYNDICATION_MASTODON_TOKEN: ${{ secrets.SYNDICATION_MASTODON_TOKEN }}
+          SYNDICATION_BLUESKY_APP_PASSWORD: ${{ secrets.SYNDICATION_BLUESKY_APP_PASSWORD }}
+          SYNDICATION_TUMBLR_TOKEN: ${{ secrets.SYNDICATION_TUMBLR_TOKEN }}
+          SYNDICATION_SNAPCHAT_CONFIRMED_ID: ${{ secrets.SYNDICATION_SNAPCHAT_CONFIRMED_ID }}
+          SYNDICATION_SNAPCHAT_TOKEN: ${{ secrets.SYNDICATION_SNAPCHAT_TOKEN }}
         run: python -m scripts.syndication.deliver "$SOURCE_KEY" --folder "$RUNNER_TEMP/v3"
       - name: Retire weak pre-fix uploads once replaced (Sello, 15 Dec 2026)
         if: inputs.publish

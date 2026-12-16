@@ -1,0 +1,80 @@
+name: Recheck missed edition uploads
+
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/syndication/edition-recheck.json']
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.repository == 'ramatladi/daily-brand-videos' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      keys: ${{ steps.targets.outputs.keys }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: targets
+        run: python3 -m scripts.syndication.recheck plan
+
+  render:
+    needs: plan
+    if: needs.plan.outputs.keys != '[]' && needs.plan.outputs.keys != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        edition: ${{ fromJSON(needs.plan.outputs.keys) }}
+    concurrency:
+      group: v3-news-${{ matrix.edition }}
+      cancel-in-progress: false
+    environment: youtube-edition-${{ matrix.edition }}
+    env:
+      EDITION: ${{ matrix.edition }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow google-api-python-client google-auth==2.62.0 ctranslate2 sentencepiece huggingface_hub "opencv-python-headless<5"
+          bash scripts/syndication/ensure_media.sh
+      - name: Check channel ownership and any uploads today
+        id: history
+        env:
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.syndication.recheck history
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.history.outputs.render == 'true'
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.history.outputs.render == 'true'
+        with:
+          path: ~/.cache/huggingface
+          key: m2m100-translation-v1
+      - name: Look for fresh stories and render a complete pair
+        if: steps.history.outputs.render == 'true'
+        run: python -m scripts.v3.news "$EDITION" "$RUNNER_TEMP/v3" --kinds short,video --used "$RUNNER_TEMP/history.json"
+      - name: Check both files and recheck history before publishing to YouTube
+        if: steps.history.outputs.render == 'true'
+        env:
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m scripts.syndication.recheck publish

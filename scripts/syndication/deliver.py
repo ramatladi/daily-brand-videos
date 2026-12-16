@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from .http import Failure, require
 from .ledger import Ledger, utc
 from .providers import PROVIDERS, title_hash
-from .routes import DESTINATIONS, registry, routes
+from .routes import DESTINATIONS, DURATION_LIMITS, registered_rumble, registry, routes
 
 SA = ZoneInfo("Africa/Johannesburg")
 
@@ -48,14 +48,13 @@ class Clip:
         return title_hash(self.title)
 
 
-def checked_clip(key, folder, kind, meta, receipt, day):
+def inspect_media(key, folder, kind, meta, day):
     require(kind in ("short", "video") and meta["file"] == kind + ".mp4", "bad-media-path")
     require(not meta.get("replaces"), "replacement-held")
     prefix = "gnf-v3-" if len(key) == 2 else "brand-v3-"
     slot = meta["tags"][-1]
     expected = prefix + key.lower() + "-" + day.strftime("%Y%m%d") + "-(morning|evening)-" + kind
-    require(re.fullmatch(expected, slot) and slot == receipt.get("slot"), "wrong-publication-slot")
-    require(re.fullmatch(r"[A-Za-z0-9_-]{11}", receipt["video"]), "invalid-youtube-id")
+    require(re.fullmatch(expected, slot), "wrong-publication-slot")
     require(isinstance(meta["title"], str) and 0 < len(meta["title"].strip()) <= 100
             and isinstance(meta["description"], str) and 0 < len(meta["description"].strip()) <= 5000,
             "bad-metadata")
@@ -77,6 +76,13 @@ def checked_clip(key, folder, kind, meta, receipt, day):
             and abs(seconds - meta["seconds"]) <= 0.25, "invalid-duration")
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
+    return path, thumb, slot, seconds, digest
+
+
+def checked_clip(key, folder, kind, meta, receipt, day):
+    path, thumb, slot, seconds, digest = inspect_media(key, folder, kind, meta, day)
+    require(slot == receipt.get("slot"), "wrong-publication-slot")
+    require(re.fullmatch(r"[A-Za-z0-9_-]{11}", receipt["video"]), "invalid-youtube-id")
     require(receipt["sha256"] == digest, "render-changed-after-publication")
     return Clip(path, thumb if thumb.is_file() else None, kind, slot, seconds, receipt["video"],
                 meta["title"], meta["description"], digest)
@@ -103,6 +109,8 @@ def prepare(key, mapping):
         if not target:
             continue
         try:
+            if name == "rumble":
+                require(registered_rumble().get(key) == target, "wrong-registered-rumble-id")
             client = PROVIDERS[name](target)
             client.check()
             providers[name] = client
@@ -136,6 +144,14 @@ def reconcile(store, clients, rows):
 
 
 def upload_clip(clip, store, clients):
+    eligible = {}
+    for name, provider in clients.items():
+        low, high = DURATION_LIMITS.get(name, (0, 300))
+        if low <= clip.seconds <= high:
+            eligible[name] = provider
+        else:
+            log(f"{store.key} {clip.kind} {name} skipped (duration)")
+    clients = eligible
     claimed = store.reserve(clip, {name: p.target for name, p in clients.items()})
     errors = 0
     for name, client in clients.items():
@@ -174,7 +190,7 @@ def run(key, folder=None, verify=False):
     mode = os.getenv("SYNDICATION_MODE") or "check"
     require(mode in {"check", "live", "off"}, "unknown-mode")
     if mode == "off" or not any(mapping.values()):
-        log(f"{key} syndication inactive, {sum(bool(t) for t in mapping.values())} of 6 IDs configured")
+        log(f"{key} syndication inactive, {sum(bool(t) for t in mapping.values())} of {len(DESTINATIONS)} IDs configured")
         return 0
     clips = [] if verify else read_clips(key, folder)
     if not clips and not verify:
@@ -200,7 +216,11 @@ def run(key, folder=None, verify=False):
     month = json.loads((folder / "result.json").read_text())["date"][:7]
     for clip in clips:
         store = Ledger(key, month)
-        failed += upload_clip(clip, store, clients)
+        try:
+            failed += upload_clip(clip, store, clients)
+        finally:
+            for path in clip.path.parent.glob(f"social-{clip.digest}-*.mp4"):
+                path.unlink(missing_ok=True)
     return failed
 
 
