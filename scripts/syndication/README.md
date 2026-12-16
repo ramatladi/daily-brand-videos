@@ -48,6 +48,11 @@ Start with one channel and verify an upload before enabling more.
 
 ## Pinterest boards
 
+See [Ecstacy Spirit Lifestyle Publisher](../../ecstacy-spirit-lifestyle-publisher/)
+and its [privacy policy](../../ecstacy-spirit-lifestyle-publisher/PRIVACY.md).
+The shared dispatcher skips Pinterest before making a reservation, even in live mode.
+The shared reconciliation job cannot append Pinterest API results to public receipts.
+
 The [board directory](pinterest-boards.json) lists the 21 GlobalNewsflix editions and six brands
 under [Ecstacy Spirit Lifestyle](https://za.pinterest.com/ecstacyspiritlifestyle/). On 16 December 2026
 we checked the name and public setting of each board in Pinterest. Inventory links remain visible
