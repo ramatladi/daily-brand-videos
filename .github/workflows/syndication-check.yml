@@ -28,7 +28,7 @@ jobs:
       - name: Run existing publisher and syndication tests without account credentials
         run: |
           bash scripts/syndication/ensure_media.sh
-          python -m pip install --quiet numpy pillow pyyaml
+          python -m pip install --quiet numpy pillow pyyaml "opencv-python-headless<5"
           python -m unittest $(find scripts -name 'test_*.py' -o -name '*_test.py' | sed -e 's/\.py$//' -e 's|/|.|g')
       - name: Report all channel and destination bindings
         env:
