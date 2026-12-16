@@ -58,16 +58,29 @@ under [Ecstacy Spirit Lifestyle](https://za.pinterest.com/ecstacyspiritlifestyle
 we checked the name and public setting of each board in Pinterest. Inventory links remain visible
 while API access is pending. A board URL does not activate delivery.
 
-Before enabling Pinterest, confirm the [developer account](https://developers.pinterest.com/account-setup/)
-and [Standard access](https://developers.pinterest.com/docs/key-concepts/access-tiers/). Trial Pins are
-visible only to their creator. Keep Pinterest out of the unattended publishing schedule.
-[Pinterest's developer guidelines](https://policy.pinterest.com/en/developer-guidelines) require the
-publisher to choose each scheduled Pin. Use the [organic editor](https://za.pinterest.com/pin-creation-tool/)
-for individual selections until an approved selection flow is available.
+[Pinterest's developer guidelines](https://policy.pinterest.com/en/developer-guidelines) require
+an individual choice for each scheduled Pin. Only the owner can start the
+[manual Pinterest workflow](https://github.com/ramatladi/daily-brand-videos/actions/workflows/syndication-pinterest.yml)
+on main. The regular publishing jobs receive no Pinterest credential.
 
-For read-only validation, use the numeric board ID from the authorised account with the matching
-source in check mode. The dispatcher checks the account, owner, visibility, ID and exact board name
-before reserving a slot. A board renamed in Pinterest must be verified again before updating its entry.
+1. After app approval, authorise the publisher's own account and store the OAuth access token
+   in the repository Actions secret `SYNDICATION_PINTEREST_TOKEN`. Use the minimum scopes
+   `user_accounts:read`, `boards:read`, `pins:write` and `pins:read`. Keep board IDs out of
+   `SYNDICATION_ROUTES`. The editor resolves them afresh during each run.
+2. Run **Check boards** with the review code blank. It reads the account and board list, filters
+   out collaborators and private boards, and checks the 27 names. This operation cannot create Pins.
+3. Wait for [Standard access](https://developers.pinterest.com/docs/key-concepts/access-tiers/)
+   before setting the repository variable `PINTEREST_ACCESS` to `standard`. Trial Pins are visible
+   only to the creator. Leave this variable unset to disable publishing.
+4. In a new v3 YouTube job summary, review the exact video, cover, caption and destination.
+   Select **Publish one Pin**, paste only its public review code, then tick the confirmation and run.
+   A code binds the source, video ID, title, caption, board, cover and video file. It confers no permissions.
+   The workflow verifies the file against the staging release, then checks board ownership and visibility.
+   Files must still be available and unchanged. A code expires after the next South African calendar day.
+5. Check Pinterest after an uncertain result. A reservation prevents a duplicate and a failed write
+   cannot be retried automatically. The monthly ledger stores the internal channel key as the target
+   and excludes Pinterest-assigned identifiers and URLs. Revoking access and removing the secret
+   stops the connection. Removing the access variable disables new posts.
 
 ## Account setup
 
@@ -100,7 +113,7 @@ source code, job input, pull request or receipt.
 | Instagram | Professional account ID | `SYNDICATION_INSTAGRAM_TOKEN` for the linked Facebook Page. The Page must return that exact professional profile and the app needs content publishing access. |
 | Threads | Threads user ID | `SYNDICATION_THREADS_TOKEN` with profile read and content publishing access. The dispatcher waits for video processing before publishing. |
 | LinkedIn | Member or organisation URN | `SYNDICATION_LINKEDIN_TOKEN` with video and posting access. Member preflight uses OpenID user info. Organisation preflight requires an approved admin role. A read permission is needed to confirm the post. |
-| Pinterest | Public board ID | `SYNDICATION_PINTEREST_TOKEN` with account, board and Pin read access and Pin write access. The signed upload must be for the service's media bucket. Minimum four seconds. |
+| Pinterest | Owner-selected public board resolved in memory | `SYNDICATION_PINTEREST_TOKEN` with account, board and Pin read access and Pin write access. The signed upload must be for the service's media bucket. Minimum four seconds. |
 | Bluesky | Exact `did:plc:` identifier | `SYNDICATION_BLUESKY_APP_PASSWORD` for an email-confirmed account on the hosted service. Skip edits over 180 seconds. |
 | Mastodon | Local numeric account ID | `SYNDICATION_MASTODON_TOKEN` and `SYNDICATION_MASTODON_ORIGIN` on the same trusted HTTPS server. Check its posting rules and size limits first. |
 | Tumblr | Public blog name without domain | `SYNDICATION_TUMBLR_TOKEN` with blog read and write access. Only administered blogs are selected. |

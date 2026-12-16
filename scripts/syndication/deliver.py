@@ -193,6 +193,8 @@ def run(key, folder=None, verify=False):
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"), "untrusted-run")
     mapping = routes()[key]
+    # Only the manual editor gets access to the Pinterest credential.
+    mapping["pinterest"] = None
     mode = os.getenv("SYNDICATION_MODE") or "check"
     require(mode in {"check", "live", "off"}, "unknown-mode")
     if mode == "off" or not any(mapping.values()):

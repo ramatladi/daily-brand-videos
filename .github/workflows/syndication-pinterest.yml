@@ -1,0 +1,80 @@
+name: Ecstacy Spirit Lifestyle Publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Choose a read-only check or one reviewed publication
+        type: choice
+        required: true
+        default: Check boards
+        options:
+          - Check boards
+          - Publish one Pin
+      selection:
+        description: For publication only, paste one public review code from the YouTube job summary
+        type: string
+        required: false
+      confirmed:
+        description: I reviewed and chose this video, cover, caption and destination for this Pin
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'ramatladi/daily-brand-videos' && github.ref == 'refs/heads/main' &&
+      github.actor == 'ramatladi' && github.triggering_actor == 'ramatladi' && github.run_attempt == '1' &&
+      inputs.action == 'Check boards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Resolve the 27 public boards without storing their IDs
+        env:
+          PIN_ACTION: ${{ inputs.action }}
+          PIN_SELECTION: ${{ inputs.selection }}
+          SYNDICATION_PINTEREST_TOKEN: ${{ secrets.SYNDICATION_PINTEREST_TOKEN }}
+        run: python3 -m scripts.syndication.pin_editor
+
+  publish:
+    if: >-
+      github.repository == 'ramatladi/daily-brand-videos' && github.ref == 'refs/heads/main' &&
+      github.actor == 'ramatladi' && github.triggering_actor == 'ramatladi' && github.run_attempt == '1' &&
+      inputs.action == 'Publish one Pin' && inputs.confirmed && inputs.selection != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check access tier
+        env:
+          PIN_ACCESS: ${{ vars.PINTEREST_ACCESS }}
+        run: |
+          if [ "$PIN_ACCESS" != standard ]; then
+            echo '::error::Publishing is disabled until Pinterest grants Standard access.'
+            exit 1
+          fi
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Prepare video checks
+        run: bash scripts/syndication/ensure_media.sh
+      - name: Match reviewed media, reserve once and verify the selected Pin
+        env:
+          PIN_ACTION: ${{ inputs.action }}
+          PIN_SELECTION: ${{ inputs.selection }}
+          PIN_CONFIRMED: ${{ inputs.confirmed }}
+          PIN_ACCESS: ${{ vars.PINTEREST_ACCESS }}
+          GH_TOKEN: ${{ github.token }}
+          SYNDICATION_PINTEREST_TOKEN: ${{ secrets.SYNDICATION_PINTEREST_TOKEN }}
+        run: python -m scripts.syndication.pin_editor
