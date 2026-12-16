@@ -191,9 +191,17 @@ class Tests(unittest.TestCase):
         self.assertEqual(client.verify(result),{})
         self.assertEqual(client.verify(result)["state"],"verified")
 
+    def test_tumblr_requires_public_admin_before_delivery(self):
+        for blog in ({"name": "news", "type": "private", "admin": True},
+                     {"name": "news", "admin": True}, {"name": "news", "type": "public"},
+                     {"name": "news", "type": "public", "admin": True, "hidden": True}):
+            self.http.side_effect = [{"response": {"user": {"blogs": [blog]}}}]
+            with self.assertRaises(Failure):
+                Tumblr("news").check()
+
     def test_tumblr_attaches_native_video_using_json_content_type(self):
         client = Tumblr("news")
-        self.http.side_effect = [{"response":{"user":{"blogs":[{"name":"news","admin":True}]}}},
+        self.http.side_effect = [{"response":{"user":{"blogs":[{"name":"news","admin":True,"type":"public"}]}}},
                                  {"response":{"id":"23"}}, {"response":{"id":"23","state":"published",
                                  "blog":{"name":"news"},"content":[{"type":"video"}]}}]
         client.check()

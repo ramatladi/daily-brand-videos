@@ -1,0 +1,44 @@
+name: Check managed publishing profiles
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Read the selected account directory
+        type: choice
+        options:
+          - dailymotion
+          - peertube
+          - tumblr
+        required: true
+      confirmed:
+        description: I verified this free account belongs to the approved Ecstacy Spirit Lifestyle identity
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  directory:
+    if: >-
+      github.repository == 'ramatladi/daily-brand-videos' && github.ref == 'refs/heads/main' &&
+      github.actor == 'ramatladi' && github.triggering_actor == 'ramatladi' && github.run_attempt == '1' &&
+      inputs.confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare managed profiles to the 27 source names
+        env:
+          SERVICE: ${{ inputs.service }}
+          SYNDICATION_ROUTES: ${{ vars.SYNDICATION_ROUTES }}
+          SYNDICATION_DM_CLIENT_ID: ${{ inputs.service == 'dailymotion' && secrets.SYNDICATION_DM_CLIENT_ID || '' }}
+          SYNDICATION_DM_CLIENT_SECRET: ${{ inputs.service == 'dailymotion' && secrets.SYNDICATION_DM_CLIENT_SECRET || '' }}
+          SYNDICATION_PEERTUBE_ORIGIN: ${{ inputs.service == 'peertube' && secrets.SYNDICATION_PEERTUBE_ORIGIN || '' }}
+          SYNDICATION_PEERTUBE_TOKEN: ${{ inputs.service == 'peertube' && secrets.SYNDICATION_PEERTUBE_TOKEN || '' }}
+          SYNDICATION_TUMBLR_TOKEN: ${{ inputs.service == 'tumblr' && secrets.SYNDICATION_TUMBLR_TOKEN || '' }}
+        run: python3 -m scripts.syndication.accounts
