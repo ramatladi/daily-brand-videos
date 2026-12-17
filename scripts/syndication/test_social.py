@@ -33,7 +33,7 @@ class Tests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "short.mp4"
         path.write_bytes(b"sample")
-        self.clip = Clip(path, None, "short", "slot", 95, "abcdefghi01", "Local report", "Image sources", "1"*64)
+        self.clip = Clip(path, None, "short", "slot", 95, "abcdefghi01", "Local report", "Image sources", "1"*64, "ZA")
         self.env = patch.dict(os.environ, {"SYNDICATION_"+k: v for k, v in ENV.items()})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -188,8 +188,20 @@ class Tests(unittest.TestCase):
                                  {"blob":{"mimeType":"video/mp4","size":6}},{"uri":uri},{"posts":[]},{"posts":[post]}]
         client.check()
         result = client.upload(self.clip)
+        record = self.http.call_args.kwargs["data"]["record"]
+        self.assertIn("utm_source=bluesky", record["facets"][0]["features"][0]["uri"])
         self.assertEqual(client.verify(result),{})
         self.assertEqual(client.verify(result)["state"],"verified")
+
+    def test_bluesky_full_video_is_not_cut_or_skipped(self):
+        client = Bluesky(DID)
+        client.token = "test"
+        self.http.side_effect = [{"blob": {"mimeType": "video/mp4", "size": 6}},
+                                 {"uri": f"at://{DID}/app.bsky.feed.post/vid"}]
+        self.assertEqual(client.upload(replace(self.clip, seconds=300, kind="video")), {"id": "vid"})
+        record = self.http.call_args.kwargs["data"]["record"]
+        self.assertEqual(record["embed"]["aspectRatio"], {"width": 16, "height": 9})
+        self.assertIn("utm_content=video-abcdefghi01", record["facets"][0]["features"][0]["uri"])
 
     def test_tumblr_requires_public_admin_before_delivery(self):
         for blog in ({"name": "news", "type": "private", "admin": True},
@@ -210,14 +222,15 @@ class Tests(unittest.TestCase):
         raw = b"".join(multipart(args["form"],args["files"])[0])
         self.assertIn(b'Content-Type: application/json',raw)
         self.assertIn(b'"identifier": "movie"',raw)
+        self.assertIn(b'utm_source=tumblr',raw)
         self.assertEqual(client.verify(item)["state"],"verified")
 
     def test_hold_without_cutting_or_reserving_an_overlength_clip(self):
         store = Mock(key="GB")
         store.reserve.return_value = {}
         client = Mock(target=DID)
-        upload_clip(replace(self.clip, seconds=196.4), store, {"bluesky":client})
-        store.reserve.assert_called_once_with(replace(self.clip,seconds=196.4),{})
+        upload_clip(replace(self.clip, seconds=300.1), store, {"bluesky":client})
+        store.reserve.assert_called_once_with(replace(self.clip,seconds=300.1),{})
         client.upload.assert_not_called()
         self.assertIn("abcdefghi01",caption(replace(self.clip,description="x"*5000),290))
 

@@ -47,7 +47,11 @@ does not grant a provider permission to post.
   more than one eligible clip. A separate [rolling limit](tumblr_limits.py) counts attempts
   in the last 24 hours, rounding each duration up to the next second. It reserves capacity
   before posting using the content SHA of `receipts/tumblr-window.json` on the receipts branch.
-  It stores slot, time and duration only. Failed or uncertain attempts retain their reservation.
+  It stores the slot, time, duration and a busy flag. One conditional write reserves capacity
+  and excludes other uploads while Tumblr processes the video. A verified publication releases
+  that slot without refunding capacity. Jobs wait briefly for a busy slot, then hold the clip.
+  A later delivery check can confirm an accepted post. An uncertain write stays reserved until
+  it ages out of the 24-hour window.
   This safeguard covers the GitHub publisher only. Other Tumblr activity can reduce the
   allowance. A held or unselected video stays on YouTube and is never backfilled automatically.
 - **Vimeo** allows [one free channel](https://help.vimeo.com/hc/en-us/articles/12426200314513-About-channels).
@@ -169,7 +173,7 @@ source code, job input, pull request or receipt.
 | Threads | Threads user ID | `SYNDICATION_THREADS_TOKEN` with profile read and content publishing access. The dispatcher waits for video processing before publishing. |
 | LinkedIn | Member or organisation URN | `SYNDICATION_LINKEDIN_TOKEN` with video and posting access. Member preflight uses OpenID user info. Organisation preflight requires an approved admin role. A read permission is needed to confirm the post. |
 | Pinterest | Owner-selected public board resolved in memory | `SYNDICATION_PINTEREST_TOKEN` with account, board and Pin read access and Pin write access. The signed upload must be for the service's media bucket. Minimum four seconds. |
-| Bluesky | Exact `did:plc:` identifier | `SYNDICATION_BLUESKY_APP_PASSWORD` for an email-confirmed account on the hosted service. Skip edits over 180 seconds. |
+| Bluesky | Exact `did:plc:` identifier | `SYNDICATION_BLUESKY_APP_PASSWORD` for an email-confirmed account. Omit direct message access. Accept the full source edit up to 300 seconds within the [video limit](https://bsky.app/profile/bsky.app/post/3mtwf7gxkwc2r). |
 | Mastodon | Local numeric account ID | `SYNDICATION_MASTODON_TOKEN` and `SYNDICATION_MASTODON_ORIGIN` on the same trusted HTTPS server. Check its posting rules and size limits first. |
 | Tumblr | Public blog name without domain | `SYNDICATION_TUMBLR_TOKEN` with blog read and write access. Only administered blogs are selected. |
 | Snapchat | Public Profile UUID | `SYNDICATION_SNAPCHAT_TOKEN` with approved publishing access and `SYNDICATION_SNAPCHAT_CONFIRMED_ID` for that profile. Only Spotlight is supported. Minimum five seconds. |
@@ -178,6 +182,28 @@ Compact encodes for Mastodon and Bluesky are capped at 38 MB. Provider-specific 
 still apply. An edit is never cut to fit a limit. Rotate expiring credentials at the provider and store
 them in the corresponding environment. The profiles above are tested with simulated API responses.
 Verify a real post and link on each authorised service before expanding.
+
+## Measuring visits from videos
+
+When an authorised Tumblr, Bluesky or Vimeo destination receives a new video, the
+[link builder](attribution.py) points to the matching edition or brand. For the six brands
+it prefers a recognised public product, journal, game or tool path in the copy and otherwise
+uses the brand home page. It never adds viewer information or forwards a query from the copy.
+The World edition keeps its own `global=1` selection.
+
+| Field | Value |
+| --- | --- |
+| `utm_source` | `tumblr`, `bluesky` or `vimeo` |
+| `utm_medium` | `social` for organic traffic |
+| `utm_campaign` | Brand key or `globalnewsflix-` with a lower-case edition code |
+| `utm_content` | `short-` or `video-` followed by the public YouTube video ID |
+
+These [campaign parameters](https://support.google.com/analytics/answer/11242870) identify
+visits only where the landing site retains them and analytics is permitted. No advertising
+pixel, ad account or spend is enabled by publishing. Before bidding, check the final URL
+after redirects, verify a completed action once in the destination analytics property,
+and confirm that the correct ad account counts it once. Keep paid campaign links separate
+from these organic links. A post receipt establishes delivery only.
 
 ## Rechecking missed editions
 

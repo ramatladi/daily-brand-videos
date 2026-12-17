@@ -73,7 +73,39 @@ class FreePublishingTests(unittest.TestCase):
         self.assertEqual(payload["branch"], "syndication-receipts")
         self.assertEqual(payload["sha"], "revision")
         self.assertEqual(json.loads(base64.b64decode(payload["content"])),
-                         [posted("active", 6, 13601), posted(self.clip.slot, 111)])
+                         [posted("active", 6, 13601), dict(posted(self.clip.slot, 111), busy=True)])
+
+    def test_only_one_account_upload_can_be_in_progress(self):
+        pending = dict(posted("other", 35), busy=True)
+        self.api.return_value = response([pending])
+        self.assertFalse(quota.reserve(self.clip))
+        self.assertTrue(all(c.args[0] == "GET" for c in self.api.call_args_list))
+        quota.complete("unrelated")
+        self.assertEqual(self.api.call_args.args[0], "GET")
+        self.api.side_effect = [response([pending]), {"content": {"sha": "updated"}}]
+        quota.complete("other")
+        payload = self.api.call_args.kwargs["data"]
+        self.assertEqual(payload["sha"], "revision")
+        self.assertEqual(json.loads(base64.b64decode(payload["content"])), [posted("other", 35)])
+
+    def test_concurrent_job_can_claim_after_previous_publication(self):
+        first = posted("other", 35)
+        self.api.side_effect = [response([dict(first, busy=True)]), response([first]), {"content": {"sha": "ok"}}]
+        self.assertTrue(quota.reserve(self.clip))
+        self.assertEqual([c.args[0] for c in self.api.call_args_list], ["GET", "GET", "PUT"])
+
+    def test_reconciliation_releases_only_verified_video(self):
+        from .deliver import reconcile
+        store = MemoryLedger("US")
+        blog = MagicMock(target="globalnewsflixus")
+        blog.verify.side_effect = [{}, {"state": "verified"}]
+        rows = [{"state": "accepted", "target": blog.target, "slot": self.clip.slot, "platform": "tumblr"}]
+        with patch.object(quota, "complete") as done:
+            reconcile(store, {"tumblr": blog}, rows)
+            done.assert_not_called()
+            reconcile(store, {"tumblr": blog}, rows)
+            done.assert_called_once_with(self.clip.slot)
+        blog.upload.assert_not_called()
 
     def test_ambiguous_writes_and_untrusted_jobs_do_not_retry(self):
         with patch.dict(os.environ, {"SYNDICATION_MODE": "check"}), self.assertRaises(Failure):

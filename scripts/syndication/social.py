@@ -1,8 +1,10 @@
 """Direct, non-promoted video posts to independently authorised accounts."""
 import json
 import re
+import time
 from urllib.parse import urlencode, urlsplit
 
+from .attribution import bluesky_text, tumblr_link
 from .common import Destination, caption, identifier, setting, wait_for
 from .http import allow, request, require
 from .ledger import utc
@@ -67,14 +69,15 @@ class Bluesky(Destination):
                 "bluesky-email-not-confirmed")
 
     def upload(self, clip):
-        require(clip.seconds <= 180, "bluesky-duration")
+        require(1 <= clip.seconds <= 300, "bluesky-duration")
+        copy = bluesky_text(clip)
         video = encode(clip, compact=True)
         require(video.stat().st_size < 50_000_000, "bluesky-size")
         blob = request("POST", self.api + "com.atproto.repo.uploadBlob", token=self.token,
                        raw=video, headers={"Content-Type": "video/mp4"})["blob"]
         require(blob["mimeType"] == "video/mp4" and blob["size"] == video.stat().st_size, "wrong-bluesky-blob")
         collection = "app.bsky.feed.post"
-        record = {"$type": collection, "text": caption(clip, 290), "createdAt": utc(), "langs": ["en"],
+        record = {"$type": collection, **copy, "createdAt": utc(), "langs": ["en"],
                   "embed": {"$type": "app.bsky.embed.video", "video": blob, "alt": clip.title,
                             "aspectRatio": {"width": 9, "height": 16} if clip.kind == "short"
                             else {"width": 16, "height": 9}}}
@@ -120,15 +123,18 @@ class Tumblr(Destination):
         body = {"state": "published", "content": [
             {"type": "video", "media": {"type": "video/mp4", "identifier": "movie",
                                         "width": width, "height": height}},
-            {"type": "text", "text": caption(clip, 4000)}]}
+            tumblr_link(clip), {"type": "text", "text": caption(clip, 4000)}]}
         reply = request("POST", self.posts, token=self.token, form={"json": json.dumps(body)},
                         files={"movie": video})
         return {"id": identifier(reply["response"]["id"], DECIMAL)}
 
     def verify(self, item):
         uid = identifier(item["id"], DECIMAL)
-        post = request("GET", self.posts + "/" + uid, token=self.token)["response"]
-        require(str(post["id"]) == uid and post["blog"]["name"] == self.target, "wrong-tumblr-post")
-        if post.get("state") == "published" and any(b.get("type") == "video" for b in post["content"]):
-            return {"state": "verified", "url": f"https://www.tumblr.com/{self.target}/{uid}"}
+        for attempt in range(7):
+            if attempt:
+                time.sleep(10)
+            post = request("GET", self.posts + "/" + uid, token=self.token)["response"]
+            require(str(post["id"]) == uid and post["blog"]["name"] == self.target, "wrong-tumblr-post")
+            if post.get("state") == "published" and any(b.get("type") == "video" for b in post["content"]):
+                return {"state": "verified", "url": f"https://www.tumblr.com/{self.target}/{uid}"}
         return {}
