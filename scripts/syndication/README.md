@@ -34,6 +34,34 @@ inspect account billing or confer eligibility. Check the provider's free allowan
 An entry in this inventory is a capability, not an approved account. Do not place unrelated brands on
 the same profile. Leave the map empty until the owner authorises an exact destination.
 
+## Free account constraints
+
+The scheduled jobs run in GitHub Actions. A browser is needed for account setup and provider
+approvals, and may be needed again to renew a revoked or expired credential. A passing test
+does not grant a provider permission to post.
+
+- **Tumblr** shares [20 videos and 60 minutes per day](https://help.tumblr.com/knowledge-base/posting-video/)
+  across this publisher. Each publication date selects up to ten configured blogs for Shorts
+  and ten for full videos. The order advances daily, offsetting the formats to cover up to
+  20 different sources. With ten or fewer blogs all are considered. Selected blogs can have
+  more than one eligible clip. A separate [rolling limit](tumblr_limits.py) counts attempts
+  in the last 24 hours, rounding each duration up to the next second. It reserves capacity
+  before posting using the content SHA of `receipts/tumblr-window.json` on the receipts branch.
+  It stores slot, time and duration only. Failed or uncertain attempts retain their reservation.
+  This safeguard covers the GitHub publisher only. Other Tumblr activity can reduce the
+  allowance. A held or unselected video stays on YouTube and is never backfilled automatically.
+- **Vimeo** allows [one free channel](https://help.vimeo.com/hc/en-us/articles/12426200314513-About-channels).
+  Mapping multiple Vimeo channels holds all new Vimeo submissions. After private staging,
+  channel assignment and publication, the publisher checks that the video can be viewed publicly
+  on Vimeo and [cannot be embedded elsewhere](https://help.vimeo.com/hc/en-us/articles/52596367531665-How-to-change-my-video-s-embed-settings).
+  Temporary private uploads can still need storage. Leave the route off until free API access
+  and storage availability are confirmed.
+- **Dailymotion** lists API key management and multi-profile switching under
+  [Edge only](https://faq.dailymotion.com/hc/en-us/articles/115009022528-Using-your-Dailymotion-Studio).
+  Leave the route empty without confirmed no-cost access. Standard creator registration is insufficient.
+- **Snapchat** requires a [distinct email per new Public Profile](https://businesshelp.snapchat.com/s/article/public-profiles-business?language=en_US).
+  Only map a verified matching profile with approved Spotlight access. Never redirect unrelated brands.
+
 ## Registered Rumble channels
 
 [Registered destinations](rumble-registered.json) pairs YouTube IDs with the numeric IDs shown
@@ -175,6 +203,7 @@ The upstream history check continues to handle earlier titles. No automatic back
 
 | State | Interpretation |
 | --- | --- |
+| held-quota | The shared Tumblr allowance held this clip before upload. |
 | reserved | A submission was reserved. A runner interruption could have occurred during transfer. |
 | review | The write did not return a trustworthy success response. Check the provider before considering any retry. |
 | accepted | The service returned a video ID. Public visibility has yet to be verified. |

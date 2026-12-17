@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import tumblr_limits
 from .http import Failure, require
 from .ledger import Ledger, utc
 from .providers import PROVIDERS, title_hash
@@ -168,6 +169,10 @@ def upload_clip(clip, store, clients):
             continue
         row = claimed[name]
         try:
+            if name == "tumblr" and not tumblr_limits.reserve(clip):
+                row.update(state="held-quota")
+                log(f"{store.key} {clip.kind} tumblr held by account upload limit")
+                continue
             ack = client.upload(clip)
             row.update(ack, state="accepted", submitted=utc())
         except Exception as exc:
@@ -192,7 +197,11 @@ def run(key, folder=None, verify=False):
     require(os.environ.get("GITHUB_REPOSITORY") == "ramatladi/daily-brand-videos"
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"), "untrusted-run")
-    mapping = routes()[key]
+    network = routes()
+    mapping = dict(network[key])
+    if mapping["vimeo"] and sum(bool(r["vimeo"]) for r in network.values()) > 1 and not verify:
+        mapping["vimeo"] = None
+        log(f"{key} vimeo held because more than one free channel was mapped", True)
     # Only the manual editor gets access to the Pinterest credential.
     mapping["pinterest"] = None
     mode = os.getenv("SYNDICATION_MODE") or "check"
@@ -221,11 +230,17 @@ def run(key, folder=None, verify=False):
                     if values:
                         log(f"{key} {name} " + ", ".join(f"{s} {values.count(s)}" for s in sorted(set(values))))
         return failed
-    month = json.loads((folder / "result.json").read_text())["date"][:7]
+    day = date.fromisoformat(json.loads((folder / "result.json").read_text())["date"])
     for clip in clips:
-        store = Ledger(key, month)
+        selected = clients.copy()
+        if "tumblr" in selected and not tumblr_limits.selected(key, clip.kind, day, network):
+            del selected["tumblr"]
+            log(f"{key} {clip.kind} tumblr outside today's rotation")
+        if not selected:
+            continue
+        store = Ledger(key, day.strftime("%Y-%m"))
         try:
-            failed += upload_clip(clip, store, clients)
+            failed += upload_clip(clip, store, selected)
         finally:
             for path in clip.path.parent.glob(f"social-{clip.digest}-*.mp4"):
                 path.unlink(missing_ok=True)

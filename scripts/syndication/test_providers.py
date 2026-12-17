@@ -86,7 +86,7 @@ class UploadTests(unittest.TestCase):
         self.request.side_effect = [{"uri": "/users/1"}, {"uri": "/channels/44", "user": {"uri": "/users/1"}},
             {"uri": "/videos/77", "upload": {"upload_link": "https://files.tus.vimeo.com/example"}},
             ({}, {"Upload-Offset": "3"}), {}, {}, {"uri": "/videos/77", "transcode": {"status": "complete"},
-                                                    "privacy": {"view": "anybody"}}]
+                                                    "privacy": {"view": "anybody", "embed": "private"}}]
         v = Vimeo("44")
         v.check()
         result = v.upload(self.clip)
@@ -95,7 +95,13 @@ class UploadTests(unittest.TestCase):
         self.assertNotIn("token", calls[3].kwargs)
         self.assertTrue(calls[4].args[1].endswith("/channels/44/videos/77"))
         self.assertEqual(calls[5].kwargs["data"]["privacy"]["view"], "anybody")
+        for idx in (2, 5):
+            self.assertEqual(calls[idx].kwargs["data"]["privacy"]["embed"], "private")
         self.assertEqual(v.verify(result)["state"], "verified")
+        self.request.side_effect = [{"uri": "/videos/77", "transcode": {"status": "complete"},
+                                     "privacy": {"view": "anybody", "embed": "public"}}]
+        with self.assertRaisesRegex(Failure, "vimeo-embedding-enabled"):
+            v.verify(result)
 
     def test_vimeo_offset_mismatch_stays_private(self):
         v = Vimeo("44")
