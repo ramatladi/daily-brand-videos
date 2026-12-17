@@ -43,6 +43,7 @@ class Clip:
     title: str
     description: str
     digest: str
+    source: str = ""
 
     @property
     def title_hash(self):
@@ -86,7 +87,7 @@ def checked_clip(key, folder, kind, meta, receipt, day):
     require(re.fullmatch(r"[A-Za-z0-9_-]{11}", receipt["video"]), "invalid-youtube-id")
     require(receipt["sha256"] == digest, "render-changed-after-publication")
     return Clip(path, thumb if thumb.is_file() else None, kind, slot, seconds, receipt["video"],
-                meta["title"], meta["description"], digest)
+                meta["title"], meta["description"], digest, source=key)
 
 
 def read_clips(key, folder):
@@ -135,6 +136,8 @@ def reconcile(store, clients, rows):
             continue
         try:
             status = client.verify(row)
+            if name == "tumblr" and status.get("state") == "verified":
+                tumblr_limits.complete(row["slot"])
             if status and any(row.get(k) != v for k, v in status.items()):
                 row.update(status, checked=utc())
                 changed = True

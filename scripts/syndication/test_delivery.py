@@ -205,6 +205,7 @@ class MediaTests(unittest.TestCase):
                                 "-c:a", "aac", str(src)], check=True, timeout=30)
                 record_new(self.folder, key, registry()[key], kind, meta, response)
                 clip = read_clips(key, self.folder)[0]
+                self.assertEqual(clip.source, key)
                 self.assertEqual((clip.kind, clip.youtube), (kind, response["id"]))
                 with src.open("ab") as fp:
                     fp.write(b"changed")

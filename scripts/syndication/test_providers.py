@@ -47,7 +47,7 @@ class UploadTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "short.mp4"
         path.write_bytes(b"abc")
-        self.clip = Clip(path, None, "short", "sample", 35, "abcdefghi01", "Cape Town news", "Credits", "a" * 64)
+        self.clip = Clip(path, None, "short", "sample", 35, "abcdefghi01", "Cape Town news", "Credits", "a" * 64, "ZA")
         creds = patch.dict(os.environ, {"SYNDICATION_FACEBOOK_TOKEN": "test", "SYNDICATION_VIMEO_TOKEN": "test",
             "SYNDICATION_DM_CLIENT_ID": "test", "SYNDICATION_DM_CLIENT_SECRET": "test",
             "SYNDICATION_PEERTUBE_ORIGIN": "https://video.example.org", "SYNDICATION_PEERTUBE_TOKEN": "test",
@@ -92,6 +92,7 @@ class UploadTests(unittest.TestCase):
         result = v.upload(self.clip)
         calls = self.request.call_args_list
         self.assertEqual(calls[2].kwargs["data"]["privacy"]["view"], "nobody")
+        self.assertIn("globalnewsflix.com/za/?utm_source=vimeo", calls[2].kwargs["data"]["description"])
         self.assertNotIn("token", calls[3].kwargs)
         self.assertTrue(calls[4].args[1].endswith("/channels/44/videos/77"))
         self.assertEqual(calls[5].kwargs["data"]["privacy"]["view"], "anybody")

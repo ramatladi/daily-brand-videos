@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit, unquote
 from xml.etree import ElementTree
 
+from .attribution import vimeo_description
 from .common import Destination, identifier, setting
 from .social import Bluesky, Mastodon, Tumblr
 from .networks import Instagram, LinkedIn, Pinterest, Snapchat, Threads
@@ -72,7 +73,7 @@ class Vimeo(Destination):
         size = clip.path.stat().st_size
         video = request("POST", VIMEO + "/me/videos", token=self.token,
                         data={"upload": {"approach": "tus", "size": str(size)},
-                              "name": clip.title, "description": clip.description,
+                              "name": clip.title, "description": vimeo_description(clip),
                               "privacy": {"view": "nobody", "embed": "private"}})
         uri = video["uri"]
         require(re.fullmatch(r"/videos/[0-9]+", uri), "invalid-vimeo-uri")

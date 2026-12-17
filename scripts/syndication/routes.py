@@ -23,7 +23,7 @@ PATTERNS.update(
 
 # Never cut a clip to fit. An unsupported length is skipped before taking a reservation.
 DURATION_LIMITS = {"instagram": (3, 300), "threads": (3, 300), "linkedin": (3, 300),
-                   "pinterest": (4, 300), "snapchat": (5, 300), "bluesky": (1, 180)}
+                   "pinterest": (4, 300), "snapchat": (5, 300), "bluesky": (1, 300)}
 
 
 def unique(pairs):
