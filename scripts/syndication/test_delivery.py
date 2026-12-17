@@ -112,7 +112,8 @@ class DispatchTests(unittest.TestCase):
             ledger.assert_not_called()
             self.client.upload.assert_not_called()
 
-    def test_simulated_27_by_14_matrix_two_shorts_and_full_video(self):
+    @patch("scripts.syndication.tumblr_limits.reserve", return_value=True)
+    def test_simulated_27_by_14_matrix_two_shorts_and_full_video(self, capacity):
         self.assertEqual(set(DESTINATIONS), set(PROVIDERS))
         count = uploads = 0
         for i, key in enumerate(registry()):
@@ -132,6 +133,8 @@ class DispatchTests(unittest.TestCase):
             uploads += sum(api.upload.call_count for api in clients.values())
         # 27 sources, 3 clips, 13 unattended routes including one read-only watcher.
         self.assertEqual((count, uploads), (1053, 972))
+        # Duplicate replays must never spend additional account capacity.
+        self.assertEqual(capacity.call_count, 81)
 
     def test_pinterest_cannot_reach_shared_public_receipts(self):
         upload_clip(self.clip, self.store, {"pinterest": self.client})

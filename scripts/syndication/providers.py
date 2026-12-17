@@ -73,7 +73,7 @@ class Vimeo(Destination):
         video = request("POST", VIMEO + "/me/videos", token=self.token,
                         data={"upload": {"approach": "tus", "size": str(size)},
                               "name": clip.title, "description": clip.description,
-                              "privacy": {"view": "nobody"}})
+                              "privacy": {"view": "nobody", "embed": "private"}})
         uri = video["uri"]
         require(re.fullmatch(r"/videos/[0-9]+", uri), "invalid-vimeo-uri")
         url = allow(video["upload"]["upload_link"], ".vimeo.com", "vimeo.com")
@@ -88,17 +88,18 @@ class Vimeo(Destination):
         require(offset == size, "tus-size-mismatch")
         # Fail private if the channel cannot be assigned.
         request("PUT", VIMEO + self.channel + uri, token=self.token, ok=(204,))
-        request("PATCH", VIMEO + uri, token=self.token, data={"privacy": {"view": "anybody"}})
+        request("PATCH", VIMEO + uri, token=self.token, data={"privacy": {"view": "anybody", "embed": "private"}})
         return {"id": uri.split("/")[-1]}
 
     def verify(self, item):
         uid = identifier(item["id"], r"[0-9]+")
-        video = request("GET", f"{VIMEO}{self.channel}/videos/{uid}?fields=uri,privacy.view,transcode.status",
+        video = request("GET", f"{VIMEO}{self.channel}/videos/{uid}?fields=uri,privacy.view,privacy.embed,transcode.status",
                         token=self.token)
         require(video["uri"] == "/videos/" + uid, "wrong-vimeo-video")
         status = video["transcode"]["status"]
         require(status != "error", "processing-error")
         if status == "complete" and video["privacy"]["view"] == "anybody":
+            require(video["privacy"].get("embed") == "private", "vimeo-embedding-enabled")
             return {"state": "verified", "url": "https://vimeo.com/" + uid}
         return {}
 
