@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import wave
 
 from .contifield_extra import EXTRA_CAPTURES
+from .frontier36_extra import CAPTURES as FRONTIER36_CAPTURES
 from .demos_catalog import ROTATION, select_demo
 
 
@@ -297,6 +298,8 @@ def run_offering(page, proof, plan):
     action = plan["offering"]
     if action in EXTRA_CAPTURES:
         return EXTRA_CAPTURES[action](page, proof, day)
+    if action in FRONTIER36_CAPTURES:
+        return FRONTIER36_CAPTURES[action](page, proof, day)
     if action in {"audio-studio", "qr-studio"}:
         finish_frontier_setup(page, action)
     if action in {"hijri-converter", "ethiopian-calendar"}:
@@ -350,7 +353,7 @@ def capture_demo(plan, output, *, headless=True, aspect="wide", chromium_executa
             page = context.new_page()
             proof = Evidence(page, folder)
             try:
-                if offering in EXTRA_CAPTURES:
+                if offering in EXTRA_CAPTURES or offering in FRONTIER36_CAPTURES:
                     # Prime the recording before navigation so later evidence keeps its timestamps.
                     page.screenshot()
                 response = page.goto(url, wait_until="domcontentloaded", timeout=45000)

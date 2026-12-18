@@ -7,7 +7,7 @@ from .editorial import BRAND_NAMES, editorial_cut
 
 ROTATION = {
     "contifield": ("prayer-calculator", "hijri-converter", "ethiopian-calendar", *EXTRA_CAPTURES),
-    "frontier36": ("audio-studio", "qr-studio"),
+    "frontier36": ("audio-studio", "qr-studio", "word-counter", "csv-to-json"),
     "nunagaming": ("pulse-orchard", "orbit-snap"),
 }
 
@@ -123,6 +123,9 @@ CATALOG = {
 
 
 CATALOG.update(extra_catalog(cut))
+from .frontier36_extra import catalog as _frontier36_catalog  # noqa: E402
+
+CATALOG.update(_frontier36_catalog(cut))
 
 
 PROMOTION = {
@@ -213,6 +216,10 @@ PROMOTION = {
         ("Paste the subtitles, enter the offset in seconds, run the tool and download the shifted file.",), (),
     ),
 }
+
+from .frontier36_extra import PROMOTION as _FRONTIER36_PROMOTION  # noqa: E402
+
+PROMOTION.update(_FRONTIER36_PROMOTION)
 
 
 def _normal(title):
