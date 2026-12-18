@@ -32,11 +32,11 @@ def command(*args, cwd=None):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], cwd=cwd, check=True)
 
 
-def source_for(brand, day, offering, folder, *, used_urls=(), slots=("short-morning", "video"), kinds=("video", "short")):
+def source_for(brand, day, offering, folder, *, used_urls=(), used_titles=(), slots=("short-morning", "video"), kinds=("video", "short")):
     if brand in DEMOS:
         from .demos import capture_demo, select_demo
 
-        plan = select_demo(brand, day, offering=offering or None)
+        plan = select_demo(brand, day, offering=offering or None, used_titles=used_titles)
         captures = {}
         proof = {}
         for kind, aspect in (("video", "wide"), ("short", "vertical")):

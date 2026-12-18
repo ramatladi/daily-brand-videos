@@ -124,10 +124,73 @@ def csv_delimiter_converter(page, proof, _day):
             "quoted_cells_match": True, "multiline_cell_match": True}
 
 
+SRT_SOURCE = (
+    "1\n00:00:01,250 --> 00:00:03,800\nWelcome to the market tour.\n\n"
+    "2\n00:00:04,100 --> 00:00:06,600\nThe fruit stalls open first.\n\n"
+    "3\n00:00:07,000 --> 00:00:09,450\nTry the coffee by the bridge.\n"
+)
+
+
+def _srt_cues(text, *, vtt=False):
+    import re
+
+    sep = r"\." if vtt else ","
+    stamp = re.compile(rf"(\d\d):(\d\d):(\d\d){sep}(\d{{3}}) --> (\d\d):(\d\d):(\d\d){sep}(\d{{3}})")
+    cues = []
+    for block in [b for b in text.replace("\r", "").strip().split("\n\n") if b.strip()]:
+        lines = block.split("\n")
+        for i, line in enumerate(lines):
+            m = stamp.search(line)
+            if m:
+                g = list(map(int, m.groups()))
+                start = ((g[0] * 60 + g[1]) * 60 + g[2]) * 1000 + g[3]
+                end = ((g[4] * 60 + g[5]) * 60 + g[6]) * 1000 + g[7]
+                cues.append((start, end, "\n".join(lines[i + 1:]).strip()))
+                break
+    return cues
+
+
+def srt_to_vtt(page, proof, _day):
+    from .demos import DemoError
+
+    slug = "srt-to-vtt"
+    form = _workspace(page, proof, slug, "SRT and WebVTT converter")
+    source = form.get_by_label("Input text", exact=True)
+    with proof.frame("input", source):
+        source.fill(SRT_SOURCE)
+        form.get_by_label("Output format", exact=True).select_option("vtt")
+    downloaded = _download_result(page, proof, form, "result", f"contifield-{slug}.vtt")
+    if not downloaded.lstrip("\ufeff").startswith("WEBVTT"):
+        raise DemoError("The WebVTT output does not start with the WEBVTT header")
+    if _srt_cues(downloaded, vtt=True) != _srt_cues(SRT_SOURCE) or len(_srt_cues(SRT_SOURCE)) != 3:
+        raise DemoError("The WebVTT cues did not keep the original times and text")
+    return {"from": "SRT", "to": "WebVTT", "cues": 3, "times_match": True, "text_match": True}
+
+
+def subtitle_time_shift(page, proof, _day):
+    from .demos import DemoError
+
+    slug = "subtitle-time-shift"
+    offset = 2.5
+    form = _workspace(page, proof, slug, "Subtitle time shift")
+    source = form.get_by_label("Input text", exact=True)
+    with proof.frame("input", source):
+        source.fill(SRT_SOURCE)
+        form.get_by_label("Offset in seconds", exact=True).fill(str(offset))
+        form.get_by_label("Timing multiplier", exact=True).fill("1")
+    downloaded = _download_result(page, proof, form, "result", f"contifield-{slug}.srt")
+    expected = [(a + 2500, b + 2500, t) for a, b, t in _srt_cues(SRT_SOURCE)]
+    if _srt_cues(downloaded) != expected:
+        raise DemoError("The shifted subtitles are not exactly 2.5 seconds later with the same text")
+    return {"format": "SRT", "offset_seconds": offset, "cues": len(expected), "shift_match": True}
+
+
 EXTRA_CAPTURES = {
     "jsonl-to-csv": jsonl_to_csv,
     "json-flatten": json_flatten,
     "csv-delimiter-converter": csv_delimiter_converter,
+    "srt-to-vtt": srt_to_vtt,
+    "subtitle-time-shift": subtitle_time_shift,
 }
 
 
@@ -179,5 +242,35 @@ def extra_catalog(cut):
                     ["CSV delimiter", "comma to semicolon CSV", "Contifield"],
                     ("input", "Need semicolon CSV? On Contifield, choose comma as the current delimiter and semicolon as the new one."),
                     ("result", "Run the tool and download the result. The commas and line breaks inside quoted cells stay in those cells.")),
+            )),
+        "srt-to-vtt": (
+            "SRT and WebVTT converter", "https://contifield.com/tools/srt-to-vtt", (
+                cut("How to convert SRT subtitles to WebVTT for web video | Contifield",
+                    "Convert a SubRip subtitle file to WebVTT and check that every cue keeps its timing and text.",
+                    ["SRT to VTT", "convert SRT to WebVTT", "subtitle converter", "Contifield"],
+                    ("tool", "Web video players often expect WebVTT subtitles, but many editors export SRT. Here is how Contifield converts one to the other."),
+                    ("input", "Paste the SRT file. This sample has three cues from a short market tour. Choose WebVTT as the output format."),
+                    ("result", "Run the converter. The output starts with the WEBVTT header, and each timestamp now uses a period before the milliseconds instead of a comma."),
+                    ("result", "The cue times and text are unchanged. Download the file and add it to your video player as a subtitle track.")),
+                cut("SRT to WebVTT in one step | Contifield",
+                    "See a real SRT to WebVTT subtitle conversion with every cue kept.",
+                    ["SRT to VTT", "WebVTT subtitles", "Contifield"],
+                    ("input", "Got SRT subtitles but your web player wants WebVTT? Paste them into Contifield and choose WebVTT."),
+                    ("result", "Run it and download. The header is added and the timestamps are rewritten, with the cue times unchanged.")),
+            )),
+        "subtitle-time-shift": (
+            "Subtitle time shift", "https://contifield.com/tools/subtitle-time-shift", (
+                cut("How to fix subtitles that are out of sync | Contifield",
+                    "Shift every subtitle later by a fixed number of seconds and check the new times before you download.",
+                    ["subtitles out of sync", "shift subtitle timing", "SRT time shift", "Contifield"],
+                    ("tool", "If your subtitles appear too early, every line needs the same delay. Here is how Contifield shifts a whole subtitle file at once."),
+                    ("input", "Paste the subtitles and set the offset to two point five seconds. Keep the timing multiplier at one, so the gaps between lines stay the same."),
+                    ("result", "Run the tool. Every start and end time is now exactly two and a half seconds later, and the subtitle text is unchanged."),
+                    ("result", "Use a negative offset instead when subtitles appear too late. Download the shifted file and test it against your video.")),
+                cut("Subtitles too early? Shift them | Contifield",
+                    "Delay every subtitle by the same amount with a real Contifield time shift.",
+                    ["subtitle sync", "shift SRT", "Contifield"],
+                    ("input", "Subtitles showing up too early? Paste them into Contifield and enter the delay in seconds."),
+                    ("result", "Run it and every line moves by exactly that amount. Download the fixed file.")),
             )),
     }

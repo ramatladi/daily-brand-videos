@@ -116,3 +116,27 @@ class BrandRenderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RotationSkipsPostedTest(unittest.TestCase):
+    def test_finished_cycle_moves_to_an_unposted_offering(self):
+        from .demos_catalog import CATALOG, ROTATION
+        posted = [cut["title"] for name in ROTATION["contifield"][:6] for cut in CATALOG[name][2]]
+        plan = select_demo("contifield", "2026-12-19", used_titles=posted)
+        self.assertIn(plan["offering"], ("srt-to-vtt", "subtitle-time-shift"))
+
+    def test_everything_posted_keeps_todays_position(self):
+        from .demos_catalog import CATALOG, ROTATION
+        posted = [cut["title"] + " #shorts" for name in ROTATION["nunagaming"] for cut in CATALOG[name][2]]
+        self.assertEqual(select_demo("nunagaming", "2026-12-18", used_titles=posted)["offering"],
+                         select_demo("nunagaming", "2026-12-18")["offering"])
+
+    def test_new_subtitle_offerings_pass_the_editorial_check(self):
+        from .contifield_extra import SRT_SOURCE, _srt_cues
+        from .editorial import verify_brand_editorial
+        for offering in ("srt-to-vtt", "subtitle-time-shift"):
+            with self.subTest(offering=offering):
+                verify_brand_editorial(select_demo("contifield", "2026-12-18", offering=offering))
+        self.assertEqual(len(_srt_cues(SRT_SOURCE)), 3)
+        vtt = "WEBVTT\n\n" + SRT_SOURCE.replace(",", ".")
+        self.assertEqual(_srt_cues(vtt, vtt=True), _srt_cues(SRT_SOURCE))

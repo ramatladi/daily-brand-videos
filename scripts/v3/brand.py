@@ -200,6 +200,8 @@ def main():
     used = json.loads(args.used.read_text()) if args.used and args.used.exists() else {"urls": [], "titles": []}
     if args.brand not in DEMOS and not swap:
         extra["used_urls"] = tuple(used["urls"])   # journals and products: never a story already posted
+    if args.brand in DEMOS and not swap:
+        extra["used_titles"] = tuple(used["titles"])   # demos: move past tools already shown on the channel
     plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
                                         Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture", **extra)
     verify_brand_editorial(plan)

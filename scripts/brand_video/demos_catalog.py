@@ -198,17 +198,50 @@ PROMOTION = {
          "Download the converted CSV, then choose semicolon as the separator when you import the output."),
         ("Set the input and output delimiters, run the tool, and download the result. Check that quoted notes and multi-line values still occupy the right cells.",), (),
     ),
+    "srt-to-vtt": (
+        "Convert Subtitles with Contifield",
+        "Try the SRT and WebVTT converter at Contifield dot com with your own subtitle file.",
+        ("The demo converts three SubRip cues to WebVTT. The header is added and the millisecond separator changes from a comma to a period, while the cue times and text stay the same.",
+         "Download the WebVTT file and add it to your web player as a subtitle track. Convert back to SRT the same way if an editor needs it."),
+        ("Paste the SRT, choose WebVTT, run the tool and download the file.",), (),
+    ),
+    "subtitle-time-shift": (
+        "Shift Subtitles with Contifield",
+        "Fix out-of-sync subtitles. Try the subtitle time shift at Contifield dot com with your own file.",
+        ("The demo moves three subtitle cues two and a half seconds later. A timing multiplier of one keeps the gaps between lines unchanged.",
+         "Use a negative offset when subtitles appear too late, then play the result against your video to check it."),
+        ("Paste the subtitles, enter the offset in seconds, run the tool and download the shifted file.",), (),
+    ),
 }
 
 
-def select_demo(brand, day, *, offering=None):
-    """Return fresh serializable metadata. Only confirmed adapters enter the rotation."""
+def _normal(title):
+    from scripts.v3.history import normal_title
+
+    return normal_title(title)
+
+
+def select_demo(brand, day, *, offering=None, used_titles=()):
+    """Return fresh serializable metadata. Only confirmed adapters enter the rotation.
+
+    With ``used_titles`` (the channel's recent upload titles), the rotation starts at today's position but moves on
+    to the first offering whose video and Short titles are not on the channel yet, so a finished cycle does not render
+    a duplicate that publishing would only skip. When every offering is already posted, today's position is kept."""
     day = date.fromisoformat(day) if isinstance(day, str) else day
     offerings = ROTATION.get(brand)
     if not offerings:
         raise ValueError(f"No capture rotation for {brand}")
     if offering is None:
-        offering = offerings[(day - ROTATION_START).days % len(offerings)]
+        start = (day - ROTATION_START).days % len(offerings)
+        order = offerings[start:] + offerings[:start]
+        offering = order[0]
+        seen = {_normal(t) for t in used_titles}
+        if seen:
+            for candidate in order:
+                titles = [cut_data["title"] for cut_data in CATALOG[candidate][2]]
+                if not any(_normal(t) in seen for t in titles):
+                    offering = candidate
+                    break
     if offering not in offerings:
         raise ValueError(f"{offering} is not a verified demo adapter for {brand}")
     title, url, cuts = CATALOG[offering]
