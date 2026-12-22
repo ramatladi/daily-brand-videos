@@ -63,7 +63,7 @@ class FreshTests(unittest.TestCase):
         def broken(offering, folder):
             raise RuntimeError("the page changed")
         found, calls = items("contifield", ["short", "video"], SHORTS["contifield"], demo=broken)
-        self.assertEqual({"short": "guide1-short", "video": "guide2-video"}, found)
+        self.assertEqual({"short": "guide2-short", "video": "guide1-video"}, found)   # the broken demo's kind is settled first
         self.assertEqual(["https://x/1"], calls[1][0])
 
     def test_nothing_left_is_a_failure_not_a_repeat(self):
