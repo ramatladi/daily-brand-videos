@@ -123,7 +123,7 @@ class RotationSkipsPostedTest(unittest.TestCase):
         from .demos_catalog import CATALOG, ROTATION
         posted = [cut["title"] for name in ROTATION["contifield"][:6] for cut in CATALOG[name][2]]
         plan = select_demo("contifield", "2026-12-19", used_titles=posted)
-        self.assertIn(plan["offering"], ("srt-to-vtt", "subtitle-time-shift"))
+        self.assertIn(plan["offering"], ROTATION["contifield"][6:])   # any of the ones not posted yet
 
     def test_everything_posted_keeps_todays_position(self):
         from .demos_catalog import CATALOG, ROTATION
@@ -134,7 +134,8 @@ class RotationSkipsPostedTest(unittest.TestCase):
     def test_new_subtitle_offerings_pass_the_editorial_check(self):
         from .contifield_extra import SRT_SOURCE, _srt_cues
         from .editorial import verify_brand_editorial
-        for offering in ("srt-to-vtt", "subtitle-time-shift"):
+        for offering in ("srt-to-vtt", "subtitle-time-shift", "vtt-to-srt", "subtitle-earlier", "semicolon-to-comma",
+                         "csv-to-tsv"):
             with self.subTest(offering=offering):
                 verify_brand_editorial(select_demo("contifield", "2026-12-18", offering=offering))
         self.assertEqual(len(_srt_cues(SRT_SOURCE)), 3)

@@ -53,7 +53,8 @@ def source_for(brand, day, offering, folder, *, used_urls=(), used_titles=(), sl
     if brand == "tenthcommerce":
         from .commerce import capture_commerce, select_commerce
 
-        plan = select_commerce(day, slots=slots, product_url_override=offering or None, used_urls=used_urls)
+        plan = select_commerce(day, slots=slots, product_url_override=offering or None, used_urls=used_urls,
+                               used_titles=used_titles)
         captures, proof = {}, {}
         for kind in kinds:
             verified = capture_commerce(plan, folder / kind, kind=kind)

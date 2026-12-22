@@ -9,8 +9,12 @@ from .editorial import BRAND_NAMES, editorial_cut
 
 VALID_SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[A-Z“"0-9])')
 HIGH_STAKES = re.compile(r"\b(?:laws?|legal|permits?|visas?|immigration|tax(?:es|ation)?|diagnos\w*|therapy|treatment|police|scam|fraud|\d+\s*(?:%|percent|per cent))\b", re.I)
-SOURCE_TOPICS = {"mutualchapter": "Dating advice", "glaciermodels": "Modeling advice"}
-JOURNAL_HUBS = {"mutualchapter": "https://mutualchapter.com/dating-tips/", "glaciermodels": "https://glaciermodels.com/journal"}
+SOURCE_TOPICS = {"mutualchapter": "Dating advice", "glaciermodels": "Modeling advice", "nunagaming": "Browser game guide",
+                 "frontier36": "Free browser tools", "contifield": "Calendars, prices and dates"}
+JOURNAL_HUBS = {"mutualchapter": "https://mutualchapter.com/dating-tips/", "glaciermodels": "https://glaciermodels.com/journal",
+                "nunagaming": "https://nunagaming.com/articles/", "frontier36": "https://frontier36.com/guides",
+                "contifield": "https://contifield.com/this-week"}
+NOUNS = {"nunagaming": "guide", "frontier36": "guide", "contifield": "article"}   # what each site calls its pieces
 
 
 def beat(title, narration, evidence):
@@ -19,8 +23,10 @@ def beat(title, narration, evidence):
 
 def journal_cut(brand, title, summary, tags, beats, article, *, cta, details, reading=()):
     publisher = BRAND_NAMES[brand]
-    journal_link = (f"Browse the {publisher} Journal", JOURNAL_HUBS[brand])
-    return editorial_cut(brand, title, summary, article, f"Read the Full {publisher} Journal Article",
+    noun = NOUNS.get(brand)
+    journal_link = (f"More {publisher} {noun}s" if noun else f"Browse the {publisher} Journal", JOURNAL_HUBS[brand])
+    return editorial_cut(brand, title, summary, article,
+                         f"Read the Full {publisher} {noun.title()}" if noun else f"Read the Full {publisher} Journal Article",
                          cta, beats, tags, details=details, links=(journal_link, *reading))
 
 
@@ -114,23 +120,24 @@ def episode_cuts(brand, source, sections):
     if len(clean_sections) < 3:
         raise ValueError("Journal article needs three substantive, verifiable sections for an episode")
     takeaways = clean_sections[:5]
+    noun = NOUNS.get(brand, "journal")
     synopsis = source["synopsis"]
     if HIGH_STAKES.search(synopsis):
-        synopsis = f"The {publisher} journal looks at practical questions, including {takeaways[0][0].rstrip('.?!').lower()}."
-    video = [beat("What the journal covers", f"In this {publisher} journal, here’s what you can try. {synopsis}", evidence)]
+        synopsis = f"The {publisher} {noun} looks at practical questions, including {takeaways[0][0].rstrip('.?!').lower()}."
+    video = [beat(f"What the {noun} covers", f"In this {publisher} {noun}, here’s what you can try. {synopsis}", evidence)]
     for heading, lines in takeaways:
         video.append(beat(heading, f'{heading.rstrip(".?!")}. ' + " ".join(lines[:3]), evidence))
     heading, lines = takeaways[0]
     short = [
-        beat("One point to try", f"Here’s one idea from the {publisher} journal. {heading.rstrip('.?!')}.", evidence),
+        beat("One point to try", f"Here’s one idea from the {publisher} {noun}. {heading.rstrip('.?!')}.", evidence),
         beat(heading, " ".join(lines[:2]), evidence),
     ]
     tags = (publisher, topic, shorten(source["title"], width=70))
-    sections = "In the journal\n" + "\n".join(f"• {title}" for title, _ in takeaways)
+    sections = f"In the {noun}\n" + "\n".join(f"• {title}" for title, _ in takeaways)
     cta = f"Read the full article at {publisher} dot com and pick one idea you can put into practice."
     return (
         journal_cut(brand, source["title"], synopsis, tags, video, evidence, cta=cta, details=(sections,)),
-        journal_cut(brand, f"{shorten(source['title'], width=52, placeholder='')} – One Journal Tip",
-                    f"A focused {publisher} journal takeaway on {heading.rstrip('.?!').lower()}.",
+        journal_cut(brand, f"{shorten(source['title'], width=52, placeholder='')} – {"One Journal Tip" if noun == "journal" else "One Quick Tip"}",
+                    f"A focused {publisher} {noun} takeaway on {heading.rstrip('.?!').lower()}.",
                     tags, short, evidence, cta=cta, details=(lines[0],)),
     )

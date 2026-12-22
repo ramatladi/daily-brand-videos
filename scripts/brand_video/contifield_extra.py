@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 
 
 JSONL_RECORDS = (
@@ -132,8 +133,6 @@ SRT_SOURCE = (
 
 
 def _srt_cues(text, *, vtt=False):
-    import re
-
     sep = r"\." if vtt else ","
     stamp = re.compile(rf"(\d\d):(\d\d):(\d\d){sep}(\d{{3}}) --> (\d\d):(\d\d):(\d\d){sep}(\d{{3}})")
     cues = []
@@ -185,12 +184,78 @@ def subtitle_time_shift(page, proof, _day):
     return {"format": "SRT", "offset_seconds": offset, "cues": len(expected), "shift_match": True}
 
 
+SEMICOLON_SOURCE = 'Produkt;Preis;Notiz\nTasse;"4,50";"rot, blau"\nBuch;"12,90";neu\n'
+TSV_SOURCE = 'City,Opening hours,Stalls\nDurban,"Mon, Wed, Fri",14\nLyon,"Tue, Sat",22\n'
+
+
+def _change_delimiter(page, proof, text, before, after, separators):
+    from .demos import DemoError
+
+    slug = "csv-delimiter-converter"
+    form = _workspace(page, proof, slug, "CSV delimiter converter")
+    source = form.get_by_label("Input text", exact=True)
+    with proof.frame("input", source):
+        source.fill(text)
+        form.get_by_label("Current delimiter", exact=True).select_option(before)
+        form.get_by_label("New delimiter", exact=True).select_option(after)
+    downloaded = _download_result(page, proof, form, "result", re.compile(rf"^contifield-{slug}\.(?:csv|tsv)$"))
+    old, new = separators
+    expected = list(csv.reader(io.StringIO(text), delimiter=old))
+    if list(csv.reader(io.StringIO(downloaded), delimiter=new)) != expected or new not in downloaded.splitlines()[0]:
+        raise DemoError(f"Changing {before} to {after} altered the cells or the rows")
+    return {"from": before, "to": after, "records": len(expected) - 1, "cells_match": True}
+
+
+def semicolon_to_comma(page, proof, _day):
+    return _change_delimiter(page, proof, SEMICOLON_SOURCE, "semicolon", "comma", (";", ","))
+
+
+def csv_to_tsv(page, proof, _day):
+    return _change_delimiter(page, proof, TSV_SOURCE, "comma", "tab", (",", "\t"))
+
+
+def vtt_to_srt(page, proof, _day):
+    from .demos import DemoError
+
+    slug = "srt-to-vtt"
+    source_text = "WEBVTT\n\n" + re.sub(r"(\d\d),(\d{3})", r"\1.\2", SRT_SOURCE)
+    form = _workspace(page, proof, slug, "SRT and WebVTT converter")
+    source = form.get_by_label("Input text", exact=True)
+    with proof.frame("input", source):
+        source.fill(source_text)
+        form.get_by_label("Output format", exact=True).select_option("srt")
+    downloaded = _download_result(page, proof, form, "result", f"contifield-{slug}.srt")
+    if "WEBVTT" in downloaded or _srt_cues(downloaded) != _srt_cues(SRT_SOURCE):
+        raise DemoError("The SRT cues did not keep the original times and text")
+    return {"from": "WebVTT", "to": "SRT", "cues": 3, "times_match": True, "text_match": True}
+
+
+def subtitle_earlier(page, proof, _day):
+    from .demos import DemoError
+
+    slug = "subtitle-time-shift"
+    form = _workspace(page, proof, slug, "Subtitle time shift")
+    source = form.get_by_label("Input text", exact=True)
+    with proof.frame("input", source):
+        source.fill(SRT_SOURCE)
+        form.get_by_label("Offset in seconds", exact=True).fill("-1")
+        form.get_by_label("Timing multiplier", exact=True).fill("1")
+    downloaded = _download_result(page, proof, form, "result", f"contifield-{slug}.srt")
+    if _srt_cues(downloaded) != [(a - 1000, b - 1000, t) for a, b, t in _srt_cues(SRT_SOURCE)]:
+        raise DemoError("The shifted subtitles are not exactly one second earlier with the same text")
+    return {"format": "SRT", "offset_seconds": -1, "cues": 3, "shift_match": True}
+
+
 EXTRA_CAPTURES = {
     "jsonl-to-csv": jsonl_to_csv,
     "json-flatten": json_flatten,
     "csv-delimiter-converter": csv_delimiter_converter,
     "srt-to-vtt": srt_to_vtt,
     "subtitle-time-shift": subtitle_time_shift,
+    "vtt-to-srt": vtt_to_srt,
+    "subtitle-earlier": subtitle_earlier,
+    "semicolon-to-comma": semicolon_to_comma,
+    "csv-to-tsv": csv_to_tsv,
 }
 
 
@@ -257,6 +322,66 @@ def extra_catalog(cut):
                     ["SRT to VTT", "WebVTT subtitles", "Contifield"],
                     ("input", "Got SRT subtitles but your web player wants WebVTT? Paste them into Contifield and choose WebVTT."),
                     ("result", "Run it and download. The header is added and the timestamps are rewritten, with the cue times unchanged.")),
+            )),
+        "vtt-to-srt": (
+            "SRT and WebVTT converter", "https://contifield.com/tools/srt-to-vtt", (
+                cut("How to convert WebVTT subtitles back to SRT | Contifield",
+                    "Turn a WebVTT caption file into SRT for a video editor and check that every cue keeps its timing and text.",
+                    ["VTT to SRT", "convert WebVTT to SRT", "subtitle converter", "Contifield"],
+                    ("tool", "Downloaded web captions, but your video editor only opens SRT? Here is how Contifield turns WebVTT back into SRT."),
+                    ("input", "Paste the WebVTT file, including its header line. This sample has three cues. Choose SRT as the output format."),
+                    ("result", "Run the converter. The header is gone, each cue has a number, and the timestamps use a comma before the milliseconds, the way SRT expects."),
+                    ("result", "The times and the words are the same as before. Download the file and import it into your editor.")),
+                cut("WebVTT to SRT for your video editor | Contifield",
+                    "A real WebVTT to SRT conversion with numbered cues and unchanged timing.",
+                    ["VTT to SRT", "SRT subtitles", "Contifield"],
+                    ("input", "Editor won't open your web captions? Paste the WebVTT text into Contifield and choose SRT."),
+                    ("result", "Run it and download. The cues are numbered and the timestamps rewritten, with the timing unchanged.")),
+            )),
+        "subtitle-earlier": (
+            "Subtitle time shift", "https://contifield.com/tools/subtitle-time-shift", (
+                cut("Subtitles appear too late? Move them earlier | Contifield",
+                    "Use a negative offset to bring every subtitle forward by one second, then check the new times.",
+                    ["subtitles too late", "move subtitles earlier", "negative subtitle offset", "Contifield"],
+                    ("tool", "When every subtitle arrives after the speaker, the whole file needs to move earlier. Here is how to do that on Contifield."),
+                    ("input", "Paste the subtitles and enter minus one as the offset in seconds. The minus sign is what moves lines earlier. Leave the timing multiplier at one."),
+                    ("result", "Run the tool. Every start and end time is now exactly one second earlier, and the wording has not changed."),
+                    ("result", "Your first subtitle has to start later than the amount you take off. Download the file and play it against your video.")),
+                cut("Bring late subtitles forward by a second | Contifield",
+                    "A real negative subtitle offset, with every cue exactly one second earlier.",
+                    ["subtitles too late", "subtitle offset", "Contifield"],
+                    ("input", "Subtitles arriving late? Paste them into Contifield and set the offset to minus one."),
+                    ("result", "Run the tool and every line moves one second earlier. Download the file and test it with your video.")),
+            )),
+        "semicolon-to-comma": (
+            "CSV delimiter converter", "https://contifield.com/tools/csv-delimiter-converter", (
+                cut("Open a European semicolon CSV as normal columns | Contifield",
+                    "Convert a semicolon CSV with decimal commas to a comma CSV without breaking the prices.",
+                    ["semicolon CSV to comma", "European CSV", "decimal comma CSV", "Contifield"],
+                    ("tool", "Some European exports separate columns with semicolons, because the comma is already used in prices. Here is how Contifield converts one safely."),
+                    ("input", "Paste the export. This sample has prices such as four comma fifty. Set the current delimiter to semicolon and the new delimiter to comma."),
+                    ("result", "Run the converter. Commas now separate the columns, and every price that contains a comma sits inside quotation marks, so it stays in one cell."),
+                    ("result", "The prices still use a decimal comma. Only the column separator changed, so check your spreadsheet's number format after you import the file.")),
+                cut("Semicolon CSV to comma without splitting prices | Contifield",
+                    "A real semicolon to comma conversion where decimal commas stay in their cells.",
+                    ["semicolon CSV", "decimal comma", "Contifield"],
+                    ("input", "A CSV full of semicolons? In Contifield, set semicolon as the current delimiter and comma as the new one."),
+                    ("result", "Run it. The columns now split on commas, and prices with a decimal comma are quoted, so they stay whole.")),
+            )),
+        "csv-to-tsv": (
+            "CSV delimiter converter", "https://contifield.com/tools/csv-delimiter-converter", (
+                cut("Convert CSV to tab-separated text for easy pasting | Contifield",
+                    "Turn comma CSV into tab-separated text and keep the commas that belong inside your cells.",
+                    ["CSV to TSV", "tab separated values", "convert CSV to TSV", "Contifield"],
+                    ("tool", "Tab-separated text pastes neatly into most spreadsheets. Here is how to make it from a CSV with Contifield."),
+                    ("input", "Paste the CSV. This sample lists market opening days, with commas inside the cells. Choose comma as the current delimiter and tab as the new one."),
+                    ("result", "Run the converter. A tab now separates the columns, and the list of opening days stays together in its own cell."),
+                    ("result", "Download the output, or copy it and paste it straight into a spreadsheet.")),
+                cut("CSV to tabs in one step | Contifield",
+                    "A real CSV to tab-separated conversion with commas kept inside the cells.",
+                    ["CSV to TSV", "tab separated", "Contifield"],
+                    ("input", "Need tabs instead of commas? Paste your CSV into Contifield and choose tab as the new delimiter."),
+                    ("result", "Run it, then copy or download the result. Commas inside a cell stay in that cell.")),
             )),
         "subtitle-time-shift": (
             "Subtitle time shift", "https://contifield.com/tools/subtitle-time-shift", (

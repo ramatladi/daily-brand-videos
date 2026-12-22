@@ -208,6 +208,34 @@ PROMOTION = {
          "Download the WebVTT file and add it to your web player as a subtitle track. Convert back to SRT the same way if an editor needs it."),
         ("Paste the SRT, choose WebVTT, run the tool and download the file.",), (),
     ),
+    "vtt-to-srt": (
+        "Convert Captions with Contifield",
+        "Try the SRT and WebVTT converter at Contifield dot com with your own caption file.",
+        ("The demo turns three WebVTT cues into numbered SRT cues. The WEBVTT header is removed and the millisecond separator changes from a period to a comma.",
+         "Import the downloaded SRT into your editor and check the first and last cue against the video."),
+        ("Paste the WebVTT text, choose SRT, run the tool and download the file.",), (),
+    ),
+    "subtitle-earlier": (
+        "Move Subtitles Earlier with Contifield",
+        "Fix late subtitles with the subtitle time shift at Contifield dot com.",
+        ("The demo uses an offset of minus one second on three subtitle cues. The gaps between lines and the text stay the same.",
+         "If only part of the file is late, the delay is not constant and a single offset will not fix every line."),
+        ("Paste the subtitles, enter a negative offset, run the tool and download the file.",), (),
+    ),
+    "semicolon-to-comma": (
+        "Convert a Semicolon CSV with Contifield",
+        "Try the CSV delimiter converter at Contifield dot com with your own export.",
+        ("The sample has decimal commas in its price column. After the conversion those prices are quoted, so they are not split into two columns.",
+         "The tool changes the separator only. It does not change number formats, names or dates."),
+        ("Choose semicolon as the current delimiter and comma as the new delimiter, then run the tool.",), (),
+    ),
+    "csv-to-tsv": (
+        "Make Tab-Separated Text with Contifield",
+        "Try the CSV delimiter converter at Contifield dot com and choose tab as the new delimiter.",
+        ("The sample keeps lists such as Mon, Wed, Fri inside one cell while the columns change from commas to tabs.",
+         "Use the output when a spreadsheet or form expects tab-separated values."),
+        ("Paste CSV, choose tab as the new delimiter, run the tool and copy or download the result.",), (),
+    ),
     "subtitle-time-shift": (
         "Shift Subtitles with Contifield",
         "Fix out-of-sync subtitles. Try the subtitle time shift at Contifield dot com with your own file.",
@@ -228,6 +256,18 @@ def _normal(title):
     return normal_title(title)
 
 
+def unposted_demos(brand, day, used_titles, kinds=("video", "short")):
+    """Today's position first, then the rest of the rotation: only offerings none of whose requested kinds is on the
+    channel. Empty when the cycle is finished (scripts.brand_video.fresh then turns to the site's guides)."""
+    day = date.fromisoformat(day) if isinstance(day, str) else day
+    offerings = ROTATION[brand]
+    start = (day - ROTATION_START).days % len(offerings)
+    seen = {_normal(title) for title in used_titles}
+    return [name for name in offerings[start:] + offerings[:start]
+            if not any(_normal(cut_data["title"]) in seen
+                       for kind, cut_data in zip(("video", "short"), CATALOG[name][2]) if kind in kinds)]
+
+
 def select_demo(brand, day, *, offering=None, used_titles=()):
     """Return fresh serializable metadata. Only confirmed adapters enter the rotation.
 
@@ -239,16 +279,8 @@ def select_demo(brand, day, *, offering=None, used_titles=()):
     if not offerings:
         raise ValueError(f"No capture rotation for {brand}")
     if offering is None:
-        start = (day - ROTATION_START).days % len(offerings)
-        order = offerings[start:] + offerings[:start]
-        offering = order[0]
-        seen = {_normal(t) for t in used_titles}
-        if seen:
-            for candidate in order:
-                titles = [cut_data["title"] for cut_data in CATALOG[candidate][2]]
-                if not any(_normal(t) in seen for t in titles):
-                    offering = candidate
-                    break
+        offering = next(iter(unposted_demos(brand, day, used_titles)),
+                        offerings[(day - ROTATION_START).days % len(offerings)])
     if offering not in offerings:
         raise ValueError(f"{offering} is not a verified demo adapter for {brand}")
     title, url, cuts = CATALOG[offering]

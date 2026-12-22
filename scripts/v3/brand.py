@@ -22,7 +22,7 @@ from scripts.brand_video.editorial import verify_brand_editorial
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
-from scripts.v3.shots import encode_sequence, plan_shots, shot_count
+from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
@@ -123,9 +123,12 @@ def render(kind, cut, capture, folder, voice):
             # Journal brands (MutualChapter, Glacier Models): the article's one photo used to sit in a box for the
             # whole video. Sello (15 Dec 2026): it now fills the frame as several moving shots that change every
             # few seconds, each beat starting on a different part of the picture.
-            photo = Image.open(hero).convert("RGB")
+            photo = Image.open(interval or hero).convert("RGB")   # a guide has one picture per beat
             count = shot_count(duration)
-            stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
+            if interval:   # a game screenshot: always whole, because a crop cuts through its labels and score
+                stills = [whole_on_backdrop(photo, tuple(round(v * PAN) // 2 * 2 for v in (width, height)), INK)] * count
+            else:
+                stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
             images = []
             for number, still in enumerate(stills):
                 path = folder / f"{kind}-beat-{index}-shot{number}.jpg"
@@ -173,6 +176,23 @@ def render(kind, cut, capture, folder, voice):
     return output, seconds
 
 
+def fresh_brand(brand, day, kinds, used, folder, *, guides_only=False):
+    """({kind: cut}, {kind: capture}) of things this demo brand's channel does not have yet."""
+    from scripts.brand_video.fresh import fresh_items
+    from scripts.brand_video.guides import capture_guide, select_guide
+
+    def demo_source(offering, target):
+        plan, captures, _proof = source_for(brand, day, offering, target)
+        verify_brand_editorial(plan)
+        return plan, captures
+
+    items = fresh_items(
+        brand, day, kinds, used, folder, guides_only=guides_only, demo_source=demo_source,
+        guide_plan=lambda taken, wanted: select_guide(brand, day, used_urls=taken["urls"], used_titles=taken["titles"], kinds=wanted),
+        guide_capture=lambda plan, target, kind: capture_guide(plan, target, kind=kind))
+    return {kind: item[0] for kind, item in items.items()}, {kind: item[1] for kind, item in items.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("brand", choices=CHANNELS)
@@ -181,6 +201,7 @@ def main():
     parser.add_argument("--offering", default="")
     parser.add_argument("--used", type=Path, help="Channel history from scripts.v3.history")
     parser.add_argument("--replace", type=Path, help="Re-render the article of one earlier upload (scripts.v3.replace)")
+    parser.add_argument("--guides", action="store_true", help="Demo brands: the site's newest guide, not a tool demo")
     args = parser.parse_args()
     swap = json.loads(args.replace.read_text()) if args.replace else None
     if swap:   # the same article, the same kind; nothing else is rendered
@@ -200,11 +221,15 @@ def main():
     used = json.loads(args.used.read_text()) if args.used and args.used.exists() else {"urls": [], "titles": []}
     if args.brand not in DEMOS and not swap:
         extra["used_urls"] = tuple(used["urls"])   # journals and products: never a story already posted
-    if args.brand in DEMOS and not swap:
-        extra["used_titles"] = tuple(used["titles"])   # demos: move past tools already shown on the channel
-    plan, captures, _proof = source_for(args.brand, now.date().isoformat(), args.offering,
-                                        Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture", **extra)
-    verify_brand_editorial(plan)
+    day, capture_folder = now.date().isoformat(), Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture"
+    if args.brand in DEMOS and not swap and not args.offering:
+        plan, captures = fresh_brand(args.brand, day, kinds, used, capture_folder, guides_only=args.guides)
+        kinds = [kind for kind in kinds if kind in plan]
+    else:
+        if args.brand == "tenthcommerce" and not swap:
+            extra["used_titles"] = tuple(used["titles"])
+        plan, captures, _proof = source_for(args.brand, day, args.offering, capture_folder, **extra)
+        verify_brand_editorial(plan)
     voice = Kokoro(*speech_assets(Path("voice-assets")))
     logo = official_logo(args.brand, folder)
     result = {"brand": args.brand, "date": now.date().isoformat()}
