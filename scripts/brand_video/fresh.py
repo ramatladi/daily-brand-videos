@@ -21,7 +21,9 @@ def groups(brand, day, kinds, used_titles):
     together = unposted_demos(brand, day, used_titles, kinds)
     if together:
         return [(tuple(kinds), together)]
-    return [((kind,), unposted_demos(brand, day, used_titles, (kind,))) for kind in kinds]
+    alone = [((kind,), unposted_demos(brand, day, used_titles, (kind,))) for kind in kinds]
+    without = tuple(kind for (kind,), demos in alone if not demos)   # these share one guide, so guides last longer
+    return [group for group in alone if group[1]] + ([(without, [])] if without else [])
 
 
 def fresh_items(brand, day, kinds, used, folder, *, demo_source, guide_plan, guide_capture, guides_only=False):

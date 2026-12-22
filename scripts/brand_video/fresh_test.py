@@ -41,6 +41,12 @@ class FreshTests(unittest.TestCase):
         self.assertEqual({"short": "guide1-short"}, found)
         self.assertEqual(1, len(calls))
 
+    def test_a_short_and_a_video_without_demos_share_one_guide(self):
+        """22 Dec 2026: the first repaired run spent two guides on one morning."""
+        found, calls = items("nunagaming", ["short", "video"], ALL["nunagaming"])
+        self.assertEqual({"short": "guide1-short", "video": "guide1-video"}, found)
+        self.assertEqual(1, len(calls))
+
     def test_each_kind_is_judged_on_its_own(self):
         """Contifield, 21 Dec 2026: the video was new but its Short was a repeat."""
         found, calls = items("contifield", ["short", "video"], SHORTS["contifield"])
