@@ -29,6 +29,7 @@ class JournalSite:
     feed: str | None = None
     slug: str = r"[a-z\d]+(?:-[a-z\d]+)*"
     pictures: bool = True
+    dated: bool = True   # False: the pages carry no publication date; a listed page is already public
 
     def article_url(self, value):
         url = urlsplit(urljoin(self.origin, value))
@@ -49,7 +50,7 @@ SITES = {
 # The demo brands' own guides (scripts.brand_video.guides), used once every tool demo is on the channel.
 GUIDES = {
     "nunagaming": JournalSite("Nuna Gaming", "https://nunagaming.com", "/articles/", "game guides"),
-    "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False),
+    "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False, dated=False),
     "contifield": JournalSite("Contifield", "https://contifield.com", "/this-week", "weekly articles", pictures=False,
                               slug=r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),
 }
@@ -230,7 +231,8 @@ def article_source(site, url, page, day):
     canonical = site.article_url(url)
     if not canonical or site.article_url(page.canonical) != canonical or not page.title or not page.sections:
         raise ValueError("Journal page did not identify a complete canonical article")
-    published = date.fromisoformat((page.meta.get("article:published_time") or page.published)[:10])
+    stamp = (page.meta.get("article:published_time") or page.published)[:10]
+    published = date.fromisoformat(stamp) if stamp or site.dated else day
     if published > day:
         raise ValueError("Journal page is dated after the edition date")
     synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")

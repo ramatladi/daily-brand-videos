@@ -101,7 +101,7 @@ class GuideTests(unittest.TestCase):
     def test_a_guide_without_pictures_shows_the_pages_it_links_to(self):
         url = "https://frontier36.com/guides/shrink-a-video"
         body = '<p><a href="/video-compressor">Tool</a> <a href="/guides/another">x</a> <a href="https://other.example/a">y</a></p>'
-        reader = lambda address, media=False: guide_page(url, body) if address == url else f'<a href="{url}">Guide</a>'.encode()
+        reader = lambda address, media=False: guide_page(url, body, "") if address == url else f'<a href="{url}">Guide</a>'.encode()
         plan = guides.select_guide("frontier36", DAY, reader=reader)
         self.assertEqual(["https://frontier36.com/video-compressor"], plan["source"]["pages"])
         verify_brand_editorial(plan)
