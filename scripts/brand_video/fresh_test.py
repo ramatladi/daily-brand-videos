@@ -67,6 +67,7 @@ class FreshTests(unittest.TestCase):
 
 def guide_page(url, body, published="2026-12-20"):
     return f'''<html><head><link rel="canonical" href="{url}"><meta name="description" content="Learn the first round of the game.">
+      <meta property="og:image" content="/og/marsh-leap.png">
       <meta property="article:published_time" content="{published}"></head><body><nav><a href="/terms">Terms</a></nav><main><article>
       <h1>Marsh Leap, one lily pad at a time</h1>{body}
       <h2>Your first jump</h2><p>Press the space bar when the frog is lined up with the next lily pad. Watch the ripples before you move again.</p>
@@ -78,7 +79,7 @@ def guide_page(url, body, published="2026-12-20"):
 class GuideTests(unittest.TestCase):
     def test_game_guide_with_its_own_screenshots(self):
         url = "https://nunagaming.com/articles/how-to-play-marsh-leap/"
-        shots = "".join(f'<figure><img src="/articles/images/marsh-{n}.webp" alt="Round {n}"></figure>' for n in (1, 2))
+        shots = '<img src="/og/marsh-leap.png" alt="Marsh Leap card">' + "".join(f'<figure><img src="/articles/images/marsh-{n}.webp" alt="Round {n}"></figure>' for n in (1, 2))
 
         def reader(address, *, media=False):
             if media:
@@ -87,6 +88,8 @@ class GuideTests(unittest.TestCase):
 
         plan = guides.select_guide("nunagaming", DAY, reader=reader)
         verify_brand_editorial(plan)
+        self.assertEqual(["https://nunagaming.com/articles/images/marsh-1.webp", "https://nunagaming.com/articles/images/marsh-2.webp"],
+                         plan["source"]["images"])   # the share card is not a screenshot
         self.assertNotIn("journal", str(plan["video"]).lower().replace("show_original_journal_picture", ""))
         with tempfile.TemporaryDirectory() as folder:
             recording, scenes, still = guides.capture_guide(plan, folder, kind="video", reader=reader)

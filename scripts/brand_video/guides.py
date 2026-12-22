@@ -39,11 +39,11 @@ def guide_pages(site, page, article):
 
 
 def guide_images(site, page):
-    """The guide's own pictures: hosted on the site, never a logo, card or placeholder."""
-    found = []
+    """The guide's own screenshots: hosted on the site, never a logo, placeholder or the title card made for sharing."""
+    found, card = [], image_url(page.meta.get("og:image"), site)
     for reference, alt, _cover, _credit in page.image_candidates:
         hosted = image_url(reference, site)
-        if hosted and urlsplit(hosted).netloc not in IMAGE_HOSTS and alt.strip() and hosted not in found:
+        if hosted and urlsplit(hosted).netloc not in IMAGE_HOSTS and alt.strip() and hosted != card and hosted not in found:
             found.append(hosted)
     return found[:4]
 
@@ -66,7 +66,7 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
             if site.pictures:
                 source["images"] = guide_images(site, page)
                 if not source["images"]:
-                    raise JournalImageUnavailable("no picture of its own")
+                    raise JournalImageUnavailable("no screenshot of its own")
                 for image in source["images"]:
                     verified_image(image, reader)
             else:

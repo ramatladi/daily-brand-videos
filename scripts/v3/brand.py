@@ -22,7 +22,7 @@ from scripts.brand_video.editorial import verify_brand_editorial
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
-from scripts.v3.shots import encode_sequence, plan_shots, shot_count
+from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
@@ -125,7 +125,10 @@ def render(kind, cut, capture, folder, voice):
             # few seconds, each beat starting on a different part of the picture.
             photo = Image.open(interval or hero).convert("RGB")   # a guide has one picture per beat
             count = shot_count(duration)
-            stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
+            if interval:   # a game screenshot: always whole, because a crop cuts through its labels and score
+                stills = [whole_on_backdrop(photo, tuple(round(v * PAN) // 2 * 2 for v in (width, height)), INK)] * count
+            else:
+                stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
             images = []
             for number, still in enumerate(stills):
                 path = folder / f"{kind}-beat-{index}-shot{number}.jpg"
