@@ -12,7 +12,7 @@ import re
 import time
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from .editorial import verify_brand_editorial
 from .journals import (IMAGE_HOSTS, JournalImageUnavailable, article_source, clean, discover, episode_plan, fetch_public,
@@ -23,19 +23,29 @@ WORDS_PER_SECOND = 2.6
 SKIPPED_PAGES = re.compile(r"^/(?:$|privacy|terms|cookies?|legal|contact|about|search|login|sign|account|feed|sitemap)", re.I)
 
 
-def guide_pages(site, page, article):
-    """Public pages of the same site that the guide itself links to, in reading order."""
+def guide_pages(site, page):
+    """{section heading: the first public page of the same site that section links to}; '' is the guide's first link."""
     host = urlsplit(site.origin).netloc
-    found = []
-    for href in page.article_links:
-        url = urlsplit(href if href.startswith("http") else site.origin + "/" + href.lstrip("/"))
+    found = {}
+    for section, href in page.article_links:
+        url = urlsplit(urljoin(site.origin, href))
         if (url.scheme != "https" or url.netloc != host or SKIPPED_PAGES.match(url.path or "/")
                 or url.path.rstrip("/") == site.listing.rstrip("/") or site.article_url(url.geturl())):
             continue
         address = f"{site.origin}{url.path}"
-        if address not in found:
-            found.append(address)
-    return found[:4]
+        found.setdefault("", address)
+        if section:
+            found.setdefault(section, address)
+    return found
+
+
+def beat_pages(pages, beats, by_section):
+    """The page on screen for each beat. By section, the picture always is what the narration is about; the opening
+    line shows the page of the section that follows it."""
+    if not by_section:
+        return [pages[""]] * len(beats)
+    own = [pages.get(beat["heading"]) for beat in beats]
+    return [address or next((later for later in own[index:] if later), pages[""]) for index, address in enumerate(own)]
 
 
 def guide_images(site, page):
@@ -70,9 +80,13 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
                 for image in source["images"]:
                     verified_image(image, reader)
             else:
-                source["pages"] = guide_pages(site, page, url)
-                if not source["pages"]:
+                pages = guide_pages(site, page)
+                if site.section_pages:   # only sections with a page to show are told
+                    page.sections = {name: lines for name, lines in page.sections.items()
+                                     if name in pages and name.lower() != "sources"}
+                if not pages:
                     raise JournalImageUnavailable("no page of the site to show")
+                source["pages"] = pages
             plan = episode_plan(brand, source, page)
             plan["qa"] = {"public_article_only": True, "canonical_verified": True}
             verify_brand_editorial(plan)
@@ -100,18 +114,18 @@ def capture_guide(plan, output, *, kind, reader=fetch_public):
             path.write_bytes(data)
             files.append(path)
         return None, [files[index % len(files)] for index in range(len(beats))], files[0]
-    return record_pages(plan["source"]["pages"], beats, output, kind)
+    return record_pages(beat_pages(plan["source"]["pages"], beats, GUIDES[plan["brand"]].section_pages), beats, output, kind)
 
 
-def record_pages(pages, beats, output, kind):
-    """A continuous recording of the pages the guide links to, one gentle scroll per beat."""
+def record_pages(targets, beats, output, kind):
+    """A continuous recording of each beat's page, from its heading down (the site's banners sit above it)."""
     from playwright.sync_api import Error as BrowserError, sync_playwright
 
     from .demos import VIEWPORTS, video_properties
 
     size = VIEWPORTS["wide" if kind == "video" else "vertical"]
     viewport = {"width": size[0], "height": size[1]}
-    host = urlsplit(pages[0]).netloc
+    host = urlsplit(targets[0]).netloc
     firefox = os.environ.get("FRONTIER_CAPTURE_BROWSER") == "firefox"
     scenes, still = [], output / "still.png"
     with sync_playwright() as runner:
@@ -126,7 +140,7 @@ def record_pages(pages, beats, output, kind):
             page.add_locator_handler(consent.first, lambda button: button.click(timeout=3000))
             shown, position = None, 0
             for index, beat in enumerate(beats):
-                target = pages[min(len(pages) - 1, index * len(pages) // len(beats))]
+                target = targets[index]
                 if target != shown:
                     response = page.goto(target, wait_until="domcontentloaded", timeout=45000)
                     if not response or not response.ok or urlsplit(page.url).netloc != host:
@@ -137,7 +151,10 @@ def record_pages(pages, beats, output, kind):
                         pass
                     page.locator("h1").first.wait_for(state="visible", timeout=30000)
                     page.wait_for_timeout(900)
-                    shown, position = target, 0
+                    position = page.locator("h1").first.evaluate("h => Math.max(0, h.getBoundingClientRect().top + scrollY - 170)")
+                    page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", position)
+                    page.wait_for_timeout(600)
+                    shown = target
                 if index == 0:
                     page.screenshot(path=still)
                 begin = time.monotonic() - started

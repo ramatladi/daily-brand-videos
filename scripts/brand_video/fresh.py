@@ -46,7 +46,7 @@ def fresh_items(brand, day, kinds, used, folder, *, demo_source, guide_plan, gui
                          for kind in wanted}
                 taken["urls"].append(guide["source"]["url"])
                 print(f"V3_GUIDE {brand} {','.join(wanted)}: {guide['source']['url']} showing "
-                      + " ".join(guide["source"].get("images") or guide["source"].get("pages") or []))
+                      + " ".join(guide["source"].get("images") or guide["source"].get("pages", {}).values()))
             except Exception as error:
                 failures.append(f"guide: {type(error).__name__}: {error}")
                 print(f"::error::{brand} {','.join(wanted)}: nothing new to publish. {failures[-1][:1500]}", file=sys.stderr)

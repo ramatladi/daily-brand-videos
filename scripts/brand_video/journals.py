@@ -29,6 +29,7 @@ class JournalSite:
     feed: str | None = None
     slug: str = r"[a-z\d]+(?:-[a-z\d]+)*"
     pictures: bool = True
+    section_pages: bool = False   # True: every section shows the page that section links to; False: the guide's first link
     dated: bool = True   # False: the pages carry no publication date; a listed page is already public
 
     def article_url(self, value):
@@ -51,7 +52,7 @@ SITES = {
 GUIDES = {
     "nunagaming": JournalSite("Nuna Gaming", "https://nunagaming.com", "/articles/", "game guides"),
     "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False, dated=False),
-    "contifield": JournalSite("Contifield", "https://contifield.com", "/this-week", "weekly articles", pictures=False,
+    "contifield": JournalSite("Contifield", "https://contifield.com", "/this-week", "weekly articles", pictures=False, section_pages=True,
                               slug=r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),
 }
 
@@ -155,7 +156,7 @@ class JournalPage(HTMLParser):
         self.stack = []
         self.meta = {}
         self.links = []
-        self.article_links = []
+        self.article_links = []   # (section heading, link)
         self.canonical = ""
         self.published = ""
         self.title = ""
@@ -180,7 +181,7 @@ class JournalPage(HTMLParser):
         elif tag == "a" and props.get("href"):
             self.links.append(props["href"])
             if in_article and not in_layout:
-                self.article_links.append(props["href"])
+                self.article_links.append((self.section, props["href"]))
         elif tag == "time" and not self.published:
             self.published = props.get("datetime") or ""
         elif tag == "img" and not in_layout:

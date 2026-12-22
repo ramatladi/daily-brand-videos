@@ -106,8 +106,18 @@ class GuideTests(unittest.TestCase):
         body = '<p><a href="/video-compressor">Tool</a> <a href="/guides/another">x</a> <a href="https://other.example/a">y</a></p>'
         reader = lambda address, media=False: guide_page(url, body, "") if address == url else f'<a href="{url}">Guide</a>'.encode()
         plan = guides.select_guide("frontier36", DAY, reader=reader)
-        self.assertEqual(["https://frontier36.com/video-compressor"], plan["source"]["pages"])
+        self.assertEqual({"": "https://frontier36.com/video-compressor"}, plan["source"]["pages"])
         verify_brand_editorial(plan)
+
+    def test_a_weekly_article_shows_the_page_each_section_is_about(self):
+        """First preview, 22 Dec 2026: Poland's calendar was on screen while the narration explained South Australia."""
+        pages = {"": "/pl", "South Australia": "/au/sa", "South Africa": "/za"}
+        beats = [{"heading": "What the article covers"}, {"heading": "South Australia"}, {"heading": "South Africa"}]
+        self.assertEqual(["/au/sa", "/au/sa", "/za"], guides.beat_pages(pages, beats, True))
+        url = "https://contifield.com/this-week/2026-w52/holidays"
+        reader = lambda address, media=False: guide_page(url, '<p><a href="/pl">Poland</a></p>') if address == url else f'<a href="{url}">x</a>'.encode()
+        with self.assertRaisesRegex(ValueError, "three substantive"):   # no section links to a page of its own
+            guides.select_guide("contifield", DAY, reader=reader)
 
     def test_future_guides_wait(self):
         url = "https://contifield.com/this-week/2026-w53/holidays"
