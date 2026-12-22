@@ -37,6 +37,10 @@ SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 295.0, "short": 175.0}  # hard caps 300 s and 179 s, with margin
 STORIES = {"video": 10, "short": 8}  # as many as fit the time limit, up to this
 MIN_STORIES = 2  # every daily upload covers several stories; a lone story waits for the next day
+# A small edition gets only a few illustrated stories a day. Telling all of them at once left one or none for the next
+# day, so its channel had uploads only every second day (ZA, IE, IS, SG and IL, 15-21 Dec 2026). With 4 to 7 stories,
+# two still-fresh ones wait for tomorrow; fewer stories are each told in more detail (sentence_count).
+SCARCE = range(4, 8)
 SENTENCES = {"video": 4, "short": 2}
 MORE_SENTENCES = {"video": 7, "short": 4}  # with few stories, each is told in more detail to use the time
 DEPTH = 40  # articles read per list: one batch now needs more stories than the older single-story videos
@@ -215,7 +219,7 @@ def pick_stories(edition, now, count, scripts, used=None):
     used = used or {"urls": [], "titles": []}
     seen_urls = {u.rstrip("/") for u in used["urls"]}
     seen_titles = set(used["titles"])
-    picked, inspected = [], set()
+    picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0}
     download = source_reader()
 
     def candidates(stale_ms):
@@ -245,6 +249,7 @@ def pick_stories(edition, now, count, scripts, used=None):
                 continue
             inspected.add(story.id)
             if (story.canonical or "").rstrip("/") in seen_urls or normal_title(story.title) in seen_titles:
+                passed_over["already on the channel"] += 1
                 continue
             try:
                 photo = load_photo(story.image)
@@ -254,13 +259,25 @@ def pick_stories(edition, now, count, scripts, used=None):
                 picked.append((story, photo))
                 seen_urls.add((story.canonical or "").rstrip("/"))
                 seen_titles.add(normal_title(story.title))
+            else:
+                passed_over["no usable photo"] += 1
             if len(picked) >= count:
                 return picked
         if stale_ms == 0 and picked and len(picked) >= min(count, STORIES["short"]):
             return picked
         if stale_ms == 0:
             print(f"V3_FALLBACK {edition}: {len(picked)} fresh story(ies); adding the edition's own stories from the past week")
+    print(f"V3_PICKED {edition}: {len(picked)} new; passed over " + ", ".join(f"{n} {why}" for why, n in passed_over.items()))
     return picked
+
+
+def keep_for_tomorrow(stories):
+    """(today's stories, the ones held back): what a small edition needs for a round-up on both days."""
+    if len(stories) not in SCARCE:
+        return stories, []
+    latest = sorted(stories[1:], key=lambda item: item[0].fresh_until or "")[-MIN_STORIES:]   # the lead always runs today
+    held = {story.id for story, _ in latest}
+    return [item for item in stories if item[0].id not in held], latest
 
 
 def spoken(story, count):
@@ -438,6 +455,10 @@ def main():
         (folder / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
         print(f"V3_SKIPPED {result['skipped']}")
         return
+    if not args.script:
+        stories, held = keep_for_tomorrow(stories)
+        if held:
+            print(f"V3_HELD {len(held)} story(ies) kept for tomorrow's round-up: " + ", ".join(s.id for s, _ in held))
     carried, leads = set(), set()
     for kind in kinds:
         # The Short and the video must not open on the same story (same title = a duplicate upload):

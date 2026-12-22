@@ -27,12 +27,14 @@ class JournalSite:
     listing: str
     topic: str
     feed: str | None = None
+    slug: str = r"[a-z\d]+(?:-[a-z\d]+)*"
+    pictures: bool = True
 
     def article_url(self, value):
         url = urlsplit(urljoin(self.origin, value))
         root = self.listing.rstrip("/")
         if url.scheme == "https" and url.netloc == urlsplit(self.origin).netloc and re.fullmatch(
-            re.escape(root) + r"/[a-z\d]+(?:-[a-z\d]+)*/?", url.path
+            re.escape(root) + "/" + self.slug + "/?", url.path
         ):
             path = url.path.rstrip("/") + ("/" if self.listing.endswith("/") else "")
             return self.origin + path
@@ -42,6 +44,14 @@ class JournalSite:
 SITES = {
     "mutualchapter": JournalSite("MutualChapter", "https://mutualchapter.com", "/dating-tips/", "dating advice", "/dating-tips/feed.xml"),
     "glaciermodels": JournalSite("Glacier Models", "https://glaciermodels.com", "/journal", "modeling advice"),
+}
+
+# The demo brands' own guides (scripts.brand_video.guides), used once every tool demo is on the channel.
+GUIDES = {
+    "nunagaming": JournalSite("Nuna Gaming", "https://nunagaming.com", "/articles/", "game guides"),
+    "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False),
+    "contifield": JournalSite("Contifield", "https://contifield.com", "/this-week", "weekly articles", pictures=False,
+                              slug=r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),
 }
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
@@ -107,7 +117,7 @@ def image_url(value, site, *, allow_proxy=True):
 
 
 def fetch_public(url, *, media=False):
-    allowed = {urlsplit(site.origin).netloc for site in SITES.values()}
+    allowed = {urlsplit(site.origin).netloc for site in (*SITES.values(), *GUIDES.values())}
     if media:
         allowed |= IMAGE_HOSTS
 
@@ -144,6 +154,7 @@ class JournalPage(HTMLParser):
         self.stack = []
         self.meta = {}
         self.links = []
+        self.article_links = []
         self.canonical = ""
         self.published = ""
         self.title = ""
@@ -167,6 +178,8 @@ class JournalPage(HTMLParser):
             self.canonical = props.get("href") or ""
         elif tag == "a" and props.get("href"):
             self.links.append(props["href"])
+            if in_article and not in_layout:
+                self.article_links.append(props["href"])
         elif tag == "time" and not self.published:
             self.published = props.get("datetime") or ""
         elif tag == "img" and not in_layout:
@@ -212,13 +225,29 @@ def parse_page(data):
     return page
 
 
-def read_journal(site, url, page, day):
+def article_source(site, url, page, day):
+    """The identity of a complete, already published article: everything but its picture."""
     canonical = site.article_url(url)
     if not canonical or site.article_url(page.canonical) != canonical or not page.title or not page.sections:
         raise ValueError("Journal page did not identify a complete canonical article")
     published = date.fromisoformat((page.meta.get("article:published_time") or page.published)[:10])
     if published > day:
         raise ValueError("Journal page is dated after the edition date")
+    synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
+    if not synopsis:
+        raise ValueError("Journal page has no published article synopsis")
+    return {
+        "url": canonical,
+        "title": page.title,
+        "published": published.isoformat(),
+        "synopsis": synopsis,
+        "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
+    }
+
+
+def read_journal(site, url, page, day):
+    article = article_source(site, url, page, day)
+    canonical, published = article["url"], date.fromisoformat(article["published"])
     social_image = image_url(page.meta.get("og:image"), site)
     candidates = {}
     for reference, alt, is_cover, attribution in page.image_candidates:
@@ -233,20 +262,13 @@ def read_journal(site, url, page, day):
         return pooled_source(site, canonical, page, published)
     else:
         raise JournalImageUnavailable(f"No unambiguous article-specific image on {canonical}")
-    synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
-    if not synopsis:
-        raise ValueError("Journal page has no published article synopsis")
     alt, attribution = candidates[photo]
     return {
-        "url": canonical,
-        "title": page.title,
+        **article,
         "image": photo,
         "image_alt": alt,
         "image_attribution": attribution,
         "credit": attribution["credit"] if attribution else f"Image as published by {site.title}",
-        "published": published.isoformat(),
-        "synopsis": synopsis,
-        "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
     }
 
 

@@ -392,7 +392,7 @@ def pairings_cut(source, kind, extras):
 
 def decoder_cut(source, kind, extras):
     name, url = short_name(source["title"]), source["url"]
-    terms = decodable(source["facts"])[: 3 if kind == "video" else 1]
+    terms = decodable(source["facts"])[extras.get("first_term", 0):][: 3 if kind == "video" else 1]
     names = [t["term"] for t in terms]
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     beats = [beat("top", url, "top", f"Spec Decoder, on TenthCommerce. What {'does' if len(names) == 1 else 'do'} {joined} on the {name} actually mean for you?")]
@@ -513,6 +513,23 @@ def fits(theme, kind, source, page, cache):
     return extras
 
 
+def unposted_cut(theme, source, kind, extras, posted):
+    """The item for this product, or None when its title is on the channel already. A Spec Decoder Short is named after
+    the spec it explains ("Core Ultra processor, Explained in a Minute"), so different products can share a title:
+    it then explains the listing's next spec instead."""
+    from scripts.v3.history import normal_title
+
+    options = [extras]
+    if theme == "decoder" and kind == "short":
+        options = [{**extras, "first_term": n} for n in range(len(decodable(source["facts"])))]
+    for option in options:
+        cut = themed_cut(theme, source, kind, option)
+        title = cut["title"][:91].rstrip() + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
+        if normal_title(title) not in posted:
+            return cut
+    return None
+
+
 def product_detail_at(page, url):
     page.goto(url, wait_until="domcontentloaded", timeout=22_000)
     return product_detail(page, url)
@@ -527,7 +544,7 @@ def walk_of(cut):
     return stops
 
 
-def select_commerce(day, *, slots=("short-morning", "video"), product_url_override=None, used_urls=(), headless=True):
+def select_commerce(day, *, slots=("short-morning", "video"), product_url_override=None, used_urls=(), used_titles=(), headless=True):
     """Plan today's themed TenthCommerce items: Review, Compare, Pairings or Spec Decoder.
 
     Each slot gets its theme from theme_for(); each item uses a different product where possible. Every
@@ -536,6 +553,9 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
     """
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
+    from scripts.v3.history import normal_title
+
+    posted = {normal_title(title) for title in used_titles}
     day = date.fromisoformat(day) if isinstance(day, str) else day
     explicit = product_url(product_url_override) if product_url_override else None
     if product_url_override and not explicit:
@@ -568,16 +588,16 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                             cache.setdefault(url, None)
                             last_error = error
                             continue
-                        if extras is not None:
-                            chosen = (theme, source, extras)
+                        cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
+                        if cut is not None:
+                            chosen = (theme, source, cut)
                             break
                     if chosen:
                         break
                 if not chosen:
                     raise ValueError(f"No sufficiently documented TenthCommerce product: {last_error or 'none fit'}")
-                theme, source, extras = chosen
+                theme, source, cut = chosen
                 taken.add(source["url"])
-                cut = themed_cut(theme, source, kind, extras)
                 plan[kind] = cut
                 plan["walks"][kind] = walk_of(cut)
                 plan["themes"][kind] = theme

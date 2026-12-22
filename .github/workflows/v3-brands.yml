@@ -30,6 +30,10 @@ on:
         default: ''
         type: string
         required: false
+      guides:
+        description: Use the site's newest guide even if a tool demo is unposted (Contifield, Frontier36, Nuna Gaming)
+        default: false
+        type: boolean
       publish:
         description: Publish to the brand's channel
         default: false
@@ -137,8 +141,10 @@ jobs:
         env:
           BRAND: ${{ matrix.brand }}
           KINDS: ${{ needs.plan.outputs.kinds }}
+          GUIDES: ${{ inputs.guides }}
         run: |
           set -- --kinds "$KINDS" --used "$RUNNER_TEMP/history.json"
+          [ "$GUIDES" = true ] && set -- "$@" --guides
           [ -f "$RUNNER_TEMP/replace.json" ] && set -- "$@" --replace "$RUNNER_TEMP/replace.json"
           python -m scripts.v3.brand "$BRAND" "$RUNNER_TEMP/v3" "$@"
       - name: Check every file (4K, length limits, audio present)

@@ -76,6 +76,19 @@ class NewsTests(unittest.TestCase):
         both = {i[0].canonical for i in items}
         self.assertEqual([i[0].id for i in news.running_order(items, both, {items[0][0].canonical})], ["1", "0"])
 
+    def test_a_small_edition_keeps_two_stories_for_tomorrow(self):
+        """South Africa told all its stories on 20 Dec 2026 and had one left on the 21st, so nothing went up."""
+        for total in range(1, 12):
+            items = stories(total)
+            for n, (story, _) in enumerate(items):
+                story.fresh_until = f"2026-12-22T{(n * 7) % 24:02}:00:00+00:00"
+            today, held = news.keep_for_tomorrow(items)
+            self.assertEqual(len(held), 2 if total in news.SCARCE else 0)
+            self.assertEqual(sorted(s.id for s, _ in today + held), sorted(s.id for s, _ in items))
+            self.assertEqual(today[0][0].id, "0")
+            if total >= news.MIN_STORIES:
+                self.assertGreaterEqual(len(today), news.MIN_STORIES)
+
 
 if __name__ == "__main__":
     unittest.main()
