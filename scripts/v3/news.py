@@ -448,6 +448,9 @@ def main():
             print("V3_RENDERED " + json.dumps({kind: round(seconds, 1)}))
         (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
         return
+    from scripts.v3.diagnose import report
+    report(args.edition, now)
+    return
     stories = pick_stories(args.edition, now, sum(STORIES[k] for k in kinds), args.script, used)
     result = {"edition": args.edition, "date": now.date().isoformat()}
     if len(stories) < MIN_STORIES:   # too little news for a round-up: nothing is used up, so tomorrow can carry it
