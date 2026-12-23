@@ -219,7 +219,7 @@ def pick_stories(edition, now, count, scripts, used=None):
     used = used or {"urls": [], "titles": []}
     seen_urls = {u.rstrip("/") for u in used["urls"]}
     seen_titles = set(used["titles"])
-    picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0}
+    picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0, "failed the translation check": 0}
     download = source_reader()
 
     def candidates(stale_ms):
@@ -238,6 +238,7 @@ def pick_stories(edition, now, count, scripts, used=None):
                 translated = english_story(story)
                 if translated is None:
                     inspected.add(story.id)
+                    passed_over["failed the translation check"] += 1   # Monaco, 23 Dec 2026: lost without a word
                 else:
                     yield translated
                 if len(picked) >= min(count, STORIES["short"]):

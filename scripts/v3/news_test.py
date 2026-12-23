@@ -89,6 +89,14 @@ class NewsTests(unittest.TestCase):
             if total >= news.MIN_STORIES:
                 self.assertGreaterEqual(len(today), news.MIN_STORIES)
 
+    def test_a_story_lost_to_the_translation_check_is_reported(self):
+        story = SimpleNamespace(id="1", canonical="https://globalnewsflix.com/a/1/s", title="Titre", image="x")
+        found = lambda *a, language=None, exclude=(), **k: iter([] if language or "1" in exclude else [story])
+        with mock.patch.object(news, "iter_stories", side_effect=found), \
+                mock.patch.object(news, "english_story", return_value=None), mock.patch("builtins.print") as log:
+            self.assertEqual(news.pick_stories("MC", None, 18, []), [])
+        self.assertIn("1 failed the translation check", log.call_args_list[-1].args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
