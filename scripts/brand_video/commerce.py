@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlsplit
 
 from scripts.edition_video.render import SIZES
 
-from scripts.v3.shortlinks import posted
+from scripts.v3.shortlinks import posted as already_posted
 
 from .editorial import editorial_cut
 
@@ -575,7 +575,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
             for slot in slots:
                 kind = "video" if slot == "video" else "short"
                 offset = (day.toordinal() * 3 + SLOTS[slot]) % len(links)
-                order = [url for url in links[offset:] + links[:offset] if not posted(url, seen)]
+                order = [url for url in links[offset:] + links[:offset] if not already_posted(url, seen)]
                 order = [url for url in order if url not in taken] + [url for url in order if url in taken]
                 chosen, last_error = None, None
                 for theme in (theme_for(day, slot), "review"):

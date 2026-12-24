@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from scripts.v3.shortlinks import posted
+from scripts.v3.shortlinks import posted as already_posted
 
 from .editorial import verify_brand_editorial
 from .journals import (IMAGE_HOSTS, JournalImageUnavailable, article_source, clean, discover, episode_plan, fetch_public,
@@ -70,7 +70,7 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
     titles = {normal_title(title) for title in used_titles}
     reasons = []
     links = discover(site, reader)
-    for url in [url for url in links if not posted(url, seen)][:limit]:
+    for url in [url for url in links if not already_posted(url, seen)][:limit]:
         try:
             page = parse_page(reader(url))
             source = article_source(site, url, page, day)

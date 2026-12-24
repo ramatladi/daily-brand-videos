@@ -16,7 +16,7 @@ from xml.etree import ElementTree
 from PIL import Image
 
 from scripts.v3.script_text import clean_credit
-from scripts.v3.shortlinks import posted
+from scripts.v3.shortlinks import posted as already_posted
 
 
 class JournalImageUnavailable(ValueError):
@@ -369,7 +369,7 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), reader=fetch_p
     if article_url and not urls[0]:
         raise ValueError("Use a public journal article URL on the selected brand's website")
     image_error = None
-    for url in [url for url in urls if not posted(url, seen)][:12]:
+    for url in [url for url in urls if not already_posted(url, seen)][:12]:
         try:
             page = parse_page(reader(url))
             source = read_journal(site, url, page, day)

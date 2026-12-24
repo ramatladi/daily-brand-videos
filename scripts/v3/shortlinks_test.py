@@ -1,4 +1,6 @@
+import sys
 import unittest
+from unittest.mock import MagicMock, patch
 
 from scripts.v3 import shortlinks as s
 
@@ -50,6 +52,19 @@ class ShortLinkTests(unittest.TestCase):
     def test_pickers_recognise_a_shortened_story(self):
         self.assertTrue(s.posted(LONG, {s.short(LONG + "/")}))
         self.assertFalse(s.posted(LONG + "-2", {s.short(LONG)}))
+
+    def test_the_store_picker_skips_a_product_posted_with_a_short_link(self):
+        from scripts.brand_video import commerce as c
+        links = [f"https://tenthcommerce.com/p/item-{n}" for n in range(3)]
+        fake = MagicMock(TimeoutError=TimeoutError)
+        with (patch.dict(sys.modules, {"playwright": MagicMock(), "playwright.sync_api": fake}),
+              patch.object(c, "product_url", lambda url: url if "/p/" in url else None),
+              patch.object(c, "device_links", lambda page: list(links)),
+              patch.object(c, "product_detail_at", lambda page, url: {"url": url}),
+              patch.object(c, "fits", lambda *a: {}), patch.object(c, "walk_of", lambda cut: []),
+              patch.object(c, "unposted_cut", lambda theme, source, kind, extras, titles: {"title": source["url"]})):
+            plan = c.select_commerce("2026-12-24", used_urls=(s.short(links[0]), links[1]), used_titles=("Old title",))
+        self.assertEqual({plan["short"]["title"], plan["video"]["title"]}, {links[2]})
 
 
 if __name__ == "__main__":
