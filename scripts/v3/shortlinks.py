@@ -43,12 +43,18 @@ def needs_short(url):
 
 
 def ask(page, **query):
-    request = urllib.request.Request(API + page + "?" + urllib.parse.urlencode({"format": "json", **query}))
+    request = urllib.request.Request(API + page + "?" + urllib.parse.urlencode({"format": "json", **query}),
+                                     headers={"User-Agent": "daily-brand-videos link shortener"})
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            return json.loads(response.read(20000))
+            status, body = response.status, response.read(20000)
     except urllib.error.HTTPError as error:
-        return json.loads(error.read(20000))
+        status, body = error.code, error.read(20000)
+    try:
+        return json.loads(body)
+    except ValueError:
+        text = " ".join(re.sub(r"<(script|style).*?</\1>|<[^>]+>", " ", body.decode("utf-8", "replace"), flags=re.S).split())
+        raise ConnectionError(f"is.gd answered HTTP {status}: {text[:150]}") from None
 
 
 def expand(url, ask=ask):
@@ -80,7 +86,7 @@ def shorten(text, keep=(), ask=ask, pause=1.5, cache={}):
                 cache[url] = make(url, ask)
                 time.sleep(pause)
             except Exception as error:   # never block an upload for a shorter link
-                print(f"::warning title=Short links::Full links kept: {type(error).__name__} {str(error)[:120]}")
+                print(f"::warning title=Short links::Full links kept: {type(error).__name__} {str(error)[:220]}")
                 break
         if cache[url]:
             links[url] = cache[url]
