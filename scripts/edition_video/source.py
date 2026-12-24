@@ -309,7 +309,7 @@ def substantial(story):
     return len(re.findall(r"[^\W_]+", body)) >= 65
 
 
-def edition_feed(edition, download, now, *, language=None, stale_ms=0):
+def edition_feed(edition, download, now, *, language=None, stale_ms=0, why=None):
     """Use the publisher's public article list if the front page offers no eligible item."""
     try:
         rows = json.loads(download(f"{SITE}/api/articles.json?country={edition}"))
@@ -318,7 +318,11 @@ def edition_feed(edition, download, now, *, language=None, stale_ms=0):
     if not isinstance(rows, list):
         return
     for row in rows:
-        if not isinstance(row, dict) or row.get("country") != edition or not image_identity(row.get("image")):
+        if not isinstance(row, dict) or row.get("country") != edition:
+            continue
+        if not image_identity(row.get("image")):   # Luxembourg, 23 Dec 2026: five of its six new stories had no photo
+            if why is not None:
+                why.setdefault("no credited photo on the site", set()).add(row.get("id"))
             continue
         if language and base_language(row.get("lang")) not in {"", language}:
             continue
@@ -343,7 +347,7 @@ def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None
     page.close()
     inspected = set(exclude)
     now_ms = int(now.timestamp() * 1000)
-    for candidates in (page.articles.items(), edition_feed(edition, download, now, language=language, stale_ms=stale_ms)):
+    for candidates in (page.articles.items(), edition_feed(edition, download, now, language=language, stale_ms=stale_ms, why=why)):
         checked = 0
         for article_id, url in candidates:
             if article_id in inspected:

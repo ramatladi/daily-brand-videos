@@ -70,6 +70,10 @@ class EditionSourceTests(unittest.TestCase):
         self.assertEqual(why, {"no credited photo on the site": {ID}, "too old": {OTHER}})
         self.assertIsNotNone(read_story(page(), ID, "US", NOW_MS, why=why))
         self.assertEqual(len(why), 2)
+        why = {}
+        rows = json.dumps([{"country": "LU", "id": ID, "image": None}]).encode()
+        found = iter_stories("LU", lambda url: rows if "api" in url else b"", NOW, why=why)
+        self.assertEqual((list(found), why), ([], {"no credited photo on the site": {ID}}))
 
     def test_exact_rendition_resolves_when_social_image_is_different(self):
         story = read_story(page(og="/media/unrelated.jpg"), ID, "US", NOW_MS)
