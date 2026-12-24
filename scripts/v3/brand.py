@@ -22,6 +22,7 @@ from scripts.brand_video.editorial import verify_brand_editorial
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
+from scripts.v3.script_text import with_script
 from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
@@ -241,7 +242,7 @@ def main():
         title = cut["title"] if kind == "video" else (cut["title"][:91].rstrip() + " #shorts")
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
                         "thumbnail": f"{kind}-thumb.jpg",
-                        "description": cut["description"],
+                        "description": with_script(cut["description"], [beat["narration"] for beat in cut["beats"]]),
                         "tags": list(cut.get("tags", []))[:12] + [f"brand-v3-{args.brand}-{now:%Y%m%d}-{slot}-{kind}"
                                                                     if not swap else f"brand-v3-{args.brand}-redo-{swap['id']}"]}
         if swap:

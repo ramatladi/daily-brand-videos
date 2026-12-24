@@ -19,6 +19,7 @@ from scripts.brand_video.editorial import verify_brand_editorial
 from scripts.brand_video.store_tour import tour
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
+from scripts.v3.script_text import with_script
 from scripts.v3.brand import BOX, INK, LIMIT, MARK, SIZE, official_logo, seconds_of
 
 FPS = 25
@@ -273,8 +274,7 @@ def main():
         description = cut["description"]
         if kind == "video":
             description += "\n\nChapters\n" + "\n".join(chapters(cut["beats"], lengths))
-        if len(description.encode()) > 4900:
-            raise ValueError("The description is too long")
+        description = with_script(description, [beat["narration"] for beat in cut["beats"]])
         title = cut["title"] if kind == "video" else cut["title"][:91].rstrip() + " #shorts"
         result[kind] = {"file": f"{kind}.mp4", "seconds": round(seconds, 1), "title": title, "description": description,
                         "thumbnail": f"{kind}-thumb.jpg", "theme": "store-tour", "angle": cut["angle"],

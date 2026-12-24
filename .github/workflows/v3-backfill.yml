@@ -1,0 +1,51 @@
+name: Correct descriptions already on brand channels
+run-name: "Correct descriptions [${{ inputs.brand || 'all' }}, apply=${{ inputs.apply }}]"
+# Adds the full spoken script and repairs "null" photo credits on existing uploads (Sello, 24 Dec 2026).
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: One brand, or blank for the five whose scripts can be rebuilt exactly
+        default: ''
+        type: string
+      apply:
+        description: Save the changes on YouTube (off = report only)
+        default: false
+        type: boolean
+      max:
+        description: Most updates per channel in this run
+        default: '40'
+        type: string
+permissions:
+  contents: read
+jobs:
+  fix:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        brand: ${{ fromJSON(inputs.brand != '' && format('["{0}"]', inputs.brand) || '["glaciermodels","mutualchapter","contifield","frontier36","nunagaming"]') }}
+    environment: youtube-brand-${{ matrix.brand }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet google-api-python-client google-auth==2.62.0 pillow numpy
+      - name: Correct descriptions
+        env:
+          BRAND: ${{ matrix.brand }}
+          APPLY: ${{ inputs.apply }}
+          MOST: ${{ inputs.max }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          set -- "$BRAND" --max "$MOST"
+          [ "$APPLY" = true ] && set -- "$@" --apply
+          python -m scripts.v3.backfill "$@"

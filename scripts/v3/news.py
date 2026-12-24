@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 
 from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url,
                                           fetch, iter_stories)
+from scripts.v3.script_text import MAX_BYTES, clean_credit, public, size
 from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 
 BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsflix"
@@ -296,10 +297,32 @@ def narration_seconds(text):
     return len(text.split()) / 2.5   # a little slower than the narrator really speaks
 
 
-def sentence_count(kind, stories):
-    """The most detail per story that still leaves room for every story."""
+def opening(edition):
+    return f"This is Global Newsflix {EDITION_NAMES[edition]}."
+
+
+def closing(edition):
+    return f"Read every story at global newsflix dot com, and subscribe to Global Newsflix {EDITION_NAMES[edition]}."
+
+
+def entry(story, text):
+    credit = clean_credit(story.credit)
+    credit = credit if credit.lower().startswith("photo") else f"Photo: {credit}"
+    return {"id": story.id, "title": story.title, "url": story.canonical, "credit": credit, "script": text}
+
+
+def fits_description(edition, kind, used):
+    """The description carries the whole script (Sello, 24 Dec 2026), so what is said must also fit YouTube's 5,000 bytes."""
+    longest_day = datetime(2026, 9, 30, tzinfo=TIMEZONE)
+    return size(metadata(edition, longest_day, kind, used)["description"]) <= MAX_BYTES
+
+
+def sentence_count(kind, stories, edition="ZA"):
+    """The most detail per story that still leaves room for every story, in the time and in the description."""
     for count in range(MORE_SENTENCES[kind], SENTENCES[kind], -1):
-        if 12 + sum(narration_seconds(spoken(story, count)) + 0.5 for story, _ in stories) <= LIMIT[kind]:
+        texts = [(story, spoken(story, count)) for story, _ in stories]
+        if (12 + sum(narration_seconds(text) + 0.5 for _, text in texts) <= LIMIT[kind]
+                and fits_description(edition, kind, [entry(*item) for item in texts])):
             return count
     return SENTENCES[kind]
 
@@ -307,7 +330,6 @@ def sentence_count(kind, stories):
 def render(kind, edition, stories, folder, model):
     import soundfile
 
-    name = EDITION_NAMES[edition]
     width, height = SIZE[kind]
     bug = folder / f"{kind}-bug.png"
     bug_overlay(kind).save(bug)
@@ -340,21 +362,20 @@ def render(kind, edition, stories, folder, model):
         total += encode_sequence(images, (width, height), wav, seconds, out, FPS, overlay)
         parts.append(out)
 
-    add("intro", f"This is Global Newsflix {name}.", ident, 0, True)
-    count = sentence_count(kind, stories)
+    add("intro", opening(edition), ident, 0, True)
+    count = sentence_count(kind, stories, edition)
     for number, (story, photo) in enumerate(stories, 1):
         text = spoken(story, count)
-        if total + narration_seconds(text) + 8 > LIMIT[kind]:
+        item = entry(story, text)
+        if total + narration_seconds(text) + 8 > LIMIT[kind] or not fits_description(edition, kind, [*used, item]):
             continue   # a later, shorter story may still fit
         add_story(f"story{number}", text, photo, bug)
-        credit = story.credit if story.credit.lower().startswith("photo") else f"Photo: {story.credit}"
-        used.append({"id": story.id, "title": story.title, "url": story.canonical, "credit": credit})
+        used.append(item)
         if len(used) == 1:
             thumbnail(photo, kind, folder / f"{kind}-thumb.jpg")
     if not used:
         raise ValueError(f"No illustrated story fits the {kind}")
-    add("outro", f"Read every story at global newsflix dot com, and subscribe to Global Newsflix {name}.",
-        ident, 0, True)
+    add("outro", closing(edition), ident, 0, True)
     listing = folder / f"{kind}.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
     output = folder / f"{kind}.mp4"
@@ -403,15 +424,16 @@ def metadata(edition, now, kind, used):
     suffix = f" | Global Newsflix {name}"
     title = (lead if len(used) == 1 else f"{lead} + {len(used) - 1} more")
     title = (title[: 100 - len(suffix) - 3].rstrip() + "...") if len(title) + len(suffix) > 100 else title
-    lines = [f"Global Newsflix {name}, {day}.", "", "In this " + ("Short" if kind == "short" else "bulletin")]
-    for index, item in enumerate(used, 1):
-        lines += [f"{index}. {item['title']}", f"   {item['url']}"]
-    lines += ["", f"Read more {name} news on Global Newsflix:", edition_url(edition), "", "Image credits"]
+    lines = [f"Global Newsflix {name}, {day}.", "",
+             "In this " + ("Short" if kind == "short" else "bulletin") + ": full script", opening(edition), ""]
+    for index, item in enumerate(used, 1):   # each story's words open with its headline
+        lines += [f"{index}. {item['script']}", f"   {item['url']}", ""]
+    lines += [closing(edition), "", f"Read more {name} news on Global Newsflix:", edition_url(edition), "", "Image credits"]
     lines += [f"{index}. {item['credit']}" for index, item in enumerate(used, 1)]
     lines += ["", f"Subscribe to Global Newsflix {name} for new Shorts and bulletins every day."]
     tags = [f"{name} news", "Global Newsflix", f"Global Newsflix {name}", f"{name} news today",
             f"gnf-v3-{edition.lower()}-{now:%Y%m%d}-{slot}-{kind}"]
-    return {"title": title + suffix, "description": "\n".join(lines), "tags": tags}
+    return {"title": title + suffix, "description": public("\n".join(lines)), "tags": tags}
 
 
 def main():

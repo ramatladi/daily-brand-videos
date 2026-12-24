@@ -15,6 +15,8 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
+from scripts.v3.script_text import clean_credit
+
 
 class JournalImageUnavailable(ValueError):
     """The article cannot currently supply an exact, publishable thumbnail."""
@@ -83,7 +85,7 @@ def clean(value):
 
 
 def cover_attribution(props):
-    credit = clean(props.get("data-image-credit") or "")
+    credit = clean_credit(props.get("data-image-credit") or "")
     source = (props.get("data-image-source") or "").strip()
     license_url = (props.get("data-image-license") or "").strip()
     if not any((credit, source, license_url)):

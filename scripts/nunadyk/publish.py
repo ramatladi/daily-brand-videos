@@ -130,7 +130,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             video = download(it["media_url"], it.get("sha256"), Path(tmp) / "video.mp4")
             tags = [t for t in (it.get("tags") or []) if isinstance(t, str)][:25] + [tag]
-            body = {"snippet": {"title": it["title"][:100], "description": it["description"][:4900], "tags": tags,
+            body = {"snippet": {"title": it["title"][:100], "description": it["description"], "tags": tags,
                                 "categoryId": str(it.get("category_id") or "27"), "defaultLanguage": "en",
                                 "defaultAudioLanguage": "en"},
                     "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
