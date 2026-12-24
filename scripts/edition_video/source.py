@@ -244,7 +244,8 @@ def article_photo(article):
     return None
 
 
-def read_story(html, article_id, edition, now_ms, stale_ms=0):
+def read_story(html, article_id, edition, now_ms, stale_ms=0, why=None):
+    """The article as a story, or None. `why` (reason -> article ids) collects the reason, so an empty day can be explained."""
     article = ArticlePage()
     article.feed(html)
     article.close()
@@ -261,6 +262,11 @@ def read_story(html, article_id, edition, now_ms, stale_ms=0):
         or not article.canonical or not isinstance(title, str) or not title.strip()
         or not picture or not article.credit or not LANGUAGE.fullmatch(article.lang or "") or not article.paragraphs
     ):
+        if why is not None:
+            reason = ("another edition's story" if metadata.get("c") not in (None, edition) else
+                      "too old" if not (fresh or recent) else
+                      "no credited photo on the site" if not picture or not article.credit else "incomplete page")
+            why.setdefault(reason, set()).add(article_id)
         return None
     canonical_id = ARTICLE.fullmatch(urlsplit(article.canonical).path)
     if not canonical_id or canonical_id[1] != article_id:
@@ -275,9 +281,9 @@ def read_story(html, article_id, edition, now_ms, stale_ms=0):
                  list(dict.fromkeys(article.sources)), reported, expires, article.section)
 
 
-def _download_story(url, article_id, edition, now_ms, download, stale_ms=0):
+def _download_story(url, article_id, edition, now_ms, download, stale_ms=0, why=None):
     try:
-        return read_story(download(url).decode("utf-8"), article_id, edition, now_ms, stale_ms)
+        return read_story(download(url).decode("utf-8"), article_id, edition, now_ms, stale_ms, why)
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
@@ -328,7 +334,7 @@ def edition_feed(edition, download, now, *, language=None, stale_ms=0):
             yield match[1], url
 
 
-def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None, stale_ms=0, depth=MAX_CANDIDATES):
+def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None, stale_ms=0, depth=MAX_CANDIDATES, why=None):
     """Read the edition's front page once, then try its article feed if needed."""
     front_page = edition_url(edition)
     now = now or datetime.now(timezone.utc)
@@ -343,7 +349,9 @@ def iter_stories(edition, download=fetch, now=None, *, exclude=(), language=None
             if article_id in inspected:
                 continue
             inspected.add(article_id)
-            story = _download_story(url, article_id, edition, now_ms, download, stale_ms)
+            story = _download_story(url, article_id, edition, now_ms, download, stale_ms, why)
+            if story and why is not None and not substantial(story):
+                why.setdefault("too short", set()).add(article_id)
             if story and (not language or base_language(story.language) == language) and substantial(story):
                 yield story
             checked += 1

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError
 
 from .source import EDITION_NAMES, SITE, get_story, get_story_by_id, iter_stories, read_story
-from .translate import translated_draft
+from .translate import checked_translation, english_numbers, translated_draft
 
 
 NOW = datetime(2026, 12, 10, 8, tzinfo=timezone.utc)
@@ -62,6 +62,14 @@ class EditionSourceTests(unittest.TestCase):
         no_lead = page(og="/media/unrelated.jpg").replace(f'<img src="{VARIANT}">', "")
         self.assertIsNone(read_story(no_lead, ID, "US", NOW_MS))
         self.assertIsNone(read_story(page(credit="") + "<figure><figcaption>Unrelated credit</figcaption></figure>", ID, "US", NOW_MS))
+
+    def test_unusable_articles_are_named_with_their_reason(self):
+        why = {}
+        read_story(page(credit=""), ID, "US", NOW_MS, why=why)
+        read_story(page(expires=NOW_MS - 1), OTHER, "US", NOW_MS, why=why)
+        self.assertEqual(why, {"no credited photo on the site": {ID}, "too old": {OTHER}})
+        self.assertIsNotNone(read_story(page(), ID, "US", NOW_MS, why=why))
+        self.assertEqual(len(why), 2)
 
     def test_exact_rendition_resolves_when_social_image_is_different(self):
         story = read_story(page(og="/media/unrelated.jpg"), ID, "US", NOW_MS)
@@ -156,6 +164,30 @@ class EditionSourceTests(unittest.TestCase):
         self.assertEqual(ID, next(choices).id)
         self.assertEqual(OTHER, next(choices).id)
         self.assertEqual(list(responses), calls)
+
+    def test_numbers_copied_in_the_source_style_are_written_the_english_way(self):
+        """Norway and Monaco lost stories on 23 Dec 2026 although no number was wrong."""
+        for language, source, copied, english in (
+                ("no", "Over 1.500 fly", "Over 1.500 flights", "Over 1,500 flights"),
+                ("no", "2,5 millioner", "2,5 million", "2.5 million"),
+                ("fr", "1 500 euros", "1 500 euros", "1,500 euros"),
+                ("fr", "12 300,50 euros", "12 300,50 euros", "12,300.50 euros"),
+                ("da", "Mødet 1.12.2026", "Meeting 1.12.2026", "Meeting 1.12.2026")):
+            self.assertEqual(english_numbers(source, copied, language), english)
+            self.assertEqual(checked_translation(source, copied, language, tuple), english)
+
+    def test_another_wording_is_used_only_when_every_number_matches(self):
+        good = lambda: ["Three killed", "2 killed, 15 hurt", "2 killed and 15 hurt"]
+        self.assertEqual(checked_translation("2 tués, 15 blessés", "2 killed", "fr", good), "2 killed, 15 hurt")
+        bad = lambda: ["3 killed, 15 hurt", ""]
+        self.assertEqual(checked_translation("2 tués, 15 blessés", "2 killed", "fr", bad), "2 killed")
+        self.assertEqual(checked_translation("1.500 mennesker", "1.600 people", "da", tuple), "1.600 people")
+
+    def test_a_changed_number_is_still_refused(self):
+        for source, translated in (("1.500 mennesker", "1.600 people"), ("2,5 %", "25 %"), ("Hold 3", "The team")):
+            localized = replace(read_story(page(edition="DK", language="da"), ID, "DK", NOW_MS), title=source)
+            draft = translated_draft(localized, lambda _, segments, t=translated: [t, *segments[1:]])
+            self.assertIn(0, draft["machine_translation"]["numeric_check_segments"])
 
     def test_translation_draft_is_tied_to_source_and_flags_numeric_changes(self):
         story = read_story(page(edition="AE"), ID, "AE", NOW_MS)

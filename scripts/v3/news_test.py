@@ -97,6 +97,14 @@ class NewsTests(unittest.TestCase):
             self.assertEqual(news.pick_stories("MC", None, 18, []), [])
         self.assertIn("1 failed the translation check", log.call_args_list[-1].args[0])
 
+    def test_translated_stories_already_posted_are_counted(self):
+        story = SimpleNamespace(id="1", canonical="https://globalnewsflix.com/a/1/s", title="Titel", image="x")
+        found = lambda *a, language=None, exclude=(), **k: iter([] if language or "1" in exclude else [story])
+        used = {"urls": [story.canonical], "titles": []}
+        with mock.patch.object(news, "iter_stories", side_effect=found), mock.patch("builtins.print") as log:
+            self.assertEqual(news.pick_stories("DK", None, 18, [], used), [])
+        self.assertIn("1 already on the channel", log.call_args_list[-1].args[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,9 @@ on:
       - 'scripts/syndication/**'
       - 'scripts/channels.json'
       - 'scripts/v3/publish.py'
+      - 'scripts/v3/news.py'
+      - 'scripts/edition_video/**'
+      - 'scripts/stage_release*'
       - '.github/workflows/v3-*.yml'
       - '.github/workflows/syndication-*.yml'
   workflow_dispatch:

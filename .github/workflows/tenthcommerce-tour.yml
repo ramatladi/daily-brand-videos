@@ -113,13 +113,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="staging-$(TZ=Africa/Johannesburg date +%F)"
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "$tag" --notes "Staged media"
           cd "$RUNNER_TEMP/tour"; files=()
           for f in result.json short.mp4 video.mp4 short-thumb.jpg video-thumb.jpg short-sheet.jpg video-sheet.jpg; do
             cp "$f" "store-tour-$f"; files+=("store-tour-$f")
           done
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          bash "$GITHUB_WORKSPACE/scripts/stage_release.sh" "${files[@]}"
       - name: Publish
         if: env.PUBLISH == 'true' && steps.week.outputs.done != 'true'
         env:

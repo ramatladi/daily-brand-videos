@@ -223,6 +223,7 @@ def pick_stories(edition, now, count, scripts, used=None):
     seen_titles = set(used["titles"])
     picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0, "failed the translation check": 0}
     download = source_reader()
+    unusable = {}   # reason -> article ids the site offers but a round-up cannot use
 
     def candidates(stale_ms):
         if scripts:
@@ -231,11 +232,16 @@ def pick_stories(edition, now, count, scripts, used=None):
                     yield reviewed_story(edition, path, now)
             return
         yield from iter_stories(edition, download=download, now=now, language="en", exclude=inspected,
-                                stale_ms=stale_ms, depth=DEPTH)
+                                stale_ms=stale_ms, depth=DEPTH, why=unusable if stale_ms else None)
         # A feed can contain English stories but no usable pair after history and photo checks.
         if len(picked) < min(count, MIN_STORIES):
-            for story in iter_stories(edition, download=download, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH):
-                if story.id in inspected or posted((story.canonical or "").rstrip("/"), seen_urls):
+            for story in iter_stories(edition, download=download, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH,
+                                      why=unusable if stale_ms else None):
+                if story.id in inspected:
+                    continue
+                if posted((story.canonical or "").rstrip("/"), seen_urls):
+                    inspected.add(story.id)
+                    passed_over["already on the channel"] += 1   # Denmark, 23 Dec 2026: "0 new" without a reason
                     continue
                 translated = english_story(story)
                 if translated is None:
@@ -271,6 +277,8 @@ def pick_stories(edition, now, count, scripts, used=None):
         if stale_ms == 0:
             print(f"V3_FALLBACK {edition}: {len(picked)} fresh story(ies); adding the edition's own stories from the past week")
     print(f"V3_PICKED {edition}: {len(picked)} new; passed over " + ", ".join(f"{n} {why}" for why, n in passed_over.items()))
+    if len(picked) < MIN_STORIES and unusable:
+        print(f"V3_UNUSABLE {edition}: " + ", ".join(f"{len(ids)} {why}" for why, ids in sorted(unusable.items())))
     return picked
 
 

@@ -8,8 +8,10 @@ before it may be used for a public upload.
 
 import argparse
 import hashlib
+import itertools
 import json
 import re
+import sys
 import unicodedata
 from collections import Counter
 from decimal import Decimal, InvalidOperation
@@ -27,6 +29,7 @@ LANGUAGE_CODES = {"ar": "ar", "da": "da", "de": "de", "fr": "fr", "he": "he", "i
                   "is": "is", "lb": "lb", "nl": "nl", "no": "no", "nb": "no", "nn": "no", "zh": "zh",
                   "yue": "zh"}
 NUMBERS = re.compile(r"[-−]?\d+(?:[.,٫٬\u00a0\u202f]\d+)*\s*[%٪]?")
+SPACED_NUMBERS = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)+)(?!\d)")
 DECIMAL_COMMA = {"da", "de", "fr", "is", "lb", "nb", "nl", "nn", "no"}
 MAX_TOKENS = 512
 
@@ -58,6 +61,15 @@ def local_translation(model_directory):
             outputs.append(tokenizer.decode(tokens[1:]).strip())
         return outputs
 
+    def alternatives(language, segment):
+        """The model's other complete translations of one segment, best first."""
+        tokens = [f"__{language}__", *tokenizer.encode(segment, out_type=str), "</s>"]
+        result = translator.translate_batch([tokens], target_prefix=[["__en__"]], beam_size=8, num_hypotheses=8,
+                                            max_input_length=MAX_TOKENS, max_decoding_length=MAX_TOKENS)[0]
+        return [tokenizer.decode(found[1:]).strip() for found in result.hypotheses
+                if found and found[0] == "__en__" and len(found) < MAX_TOKENS]
+
+    translate.alternatives = alternatives
     return translate
 
 
@@ -131,6 +143,41 @@ def numeric_facts(text, language):
     return facts
 
 
+def english_numbers(source, translated, language):
+    """Rewrite a number the model copied in the source's own style ("1.500", "2,5", "1 500") the English way ("1,500", "2.5").
+    Only numbers written exactly as in the source are touched, so a wrong number stays wrong and is still refused."""
+    if language not in DECIMAL_COMMA:
+        return translated
+    for raw in sorted({raw.strip() for raw in SPACED_NUMBERS.findall(source)}, key=len, reverse=True):
+        digits = re.sub(r"[ \u00a0\u202f]", "", raw)
+        whole, _, decimals = digits.partition(",")
+        if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", whole):
+            whole = whole.replace(".", "")
+        if not whole.isascii() or not whole.isdigit() or (decimals and not decimals.isdigit()):
+            continue   # a date, a time or a list, not one plain number
+        grouped = whole != digits.partition(",")[0] or bool(re.search(r"\s", raw))
+        english = (f"{int(whole):,}" if grouped else whole) + (f".{decimals}" if decimals else "")
+        pattern = r"[ \u00a0\u202f]".join(map(re.escape, re.split(r"[ \u00a0\u202f]", raw)))
+        translated = re.sub(rf"(?<![\d.,]){pattern}(?![.,]?\d)", english, translated)
+    return translated
+
+
+def same_numbers(source, translated, language):
+    if language in DECIMAL_COMMA:   # "1 500" with plain spaces is one number, 1500
+        source = SPACED_NUMBERS.sub(lambda found: found[0].replace(" ", "\u00a0"), source)
+    return numeric_facts(source, language) == numeric_facts(translated, "en")
+
+
+def checked_translation(source, translated, language, alternatives):
+    """The translation, or the model's next-best one whose numbers all match the source. The check itself never changes:
+    with no matching wording the segment is returned as it was and is refused as before (Monaco, 23 Dec 2026)."""
+    for text in itertools.chain([translated], alternatives()):
+        for candidate in (english_numbers(source, text, language), text):
+            if candidate.strip() and same_numbers(source, candidate, language):
+                return candidate
+    return translated
+
+
 def translated_draft(story, translator):
     primary_language = story.language.lower().split("-")[0]
     if primary_language == "en":
@@ -142,8 +189,13 @@ def translated_draft(story, translator):
     result = translator(language, original)
     if len(result) != len(original) or any(not text.strip() for text in result):
         raise ValueError("Machine translation did not return all source text segments")
+    more = getattr(translator, "alternatives", None)
+    result = [checked_translation(src, dst, primary_language, lambda src=src: more(language, src) if more else ())
+              for src, dst in zip(original, result)]
     issues = [index for index, (src, dst) in enumerate(zip(original, result))
-              if numeric_facts(src, primary_language) != numeric_facts(dst, "en")]
+              if not same_numbers(src, dst, primary_language)]
+    for index in issues[:3]:
+        print(f"V3_NUMBERS_DIFFER {story.id} segment {index}: {original[index][:160]!r} -> {result[index][:160]!r}", file=sys.stderr)
     return {"article_id": story.id, "edition": story.country, "article_url": story.canonical,
             "source_language": story.language, "source_content_sha256": source_fingerprint(story),
             "title": result[0], "synopsis": result[1], "paragraphs": result[2:],
