@@ -14,6 +14,8 @@ import re
 import sys
 from pathlib import Path
 
+from scripts.v3.shortlinks import expand
+
 URL = re.compile(r"https?://\S+")
 
 
@@ -68,6 +70,7 @@ def main():
     if not found or found[0]["snippet"]["channelId"] != mine:
         raise SystemExit(f"{args.video_id} is not an upload of this channel")
     plan = plan_for(found[0], brand=not args.channel_key.isupper())
+    plan["urls"] = [expand(url) for url in plan["urls"]]   # short links back to the article
     if not plan["urls"]:
         raise SystemExit(f"{args.video_id}: its description names no story to re-render")
     args.out.write_text(json.dumps(plan, indent=1), encoding="utf-8")

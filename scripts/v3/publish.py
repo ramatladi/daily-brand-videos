@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from scripts.v3.shortlinks import shorten
 from scripts.edition_video.publish import load_api
 from scripts.v3.history import normal_title
 
@@ -115,7 +116,7 @@ def main():
                 print(f"V3_DUPLICATE_SKIPPED {kind}: '{meta['title']}' is already on the channel as {titles[key]}")
                 duplicates[kind] = f"'{meta['title']}' repeats {titles[key]}"
                 continue
-            body = {"snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
+            body = {"snippet": {"title": meta["title"], "description": shorten(meta["description"]), "tags": meta["tags"],
                                 "categoryId": args.category, "defaultLanguage": "en", "defaultAudioLanguage": "en"},
                     "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
                                "containsSyntheticMedia": False}}

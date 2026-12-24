@@ -12,6 +12,10 @@ on:
         description: Save the changes on YouTube (off = report only)
         default: false
         type: boolean
+      links:
+        description: Also shorten long links
+        default: false
+        type: boolean
       max:
         description: Most updates per channel in this run
         default: '40'
@@ -41,6 +45,7 @@ jobs:
         env:
           BRAND: ${{ matrix.brand }}
           APPLY: ${{ inputs.apply }}
+          LINKS: ${{ inputs.links }}
           MOST: ${{ inputs.max }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
@@ -48,4 +53,5 @@ jobs:
         run: |
           set -- "$BRAND" --max "$MOST"
           [ "$APPLY" = true ] && set -- "$@" --apply
+          [ "$LINKS" = true ] && set -- "$@" --links
           python -m scripts.v3.backfill "$@"

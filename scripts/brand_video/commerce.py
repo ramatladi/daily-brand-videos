@@ -13,6 +13,8 @@ from urllib.parse import urljoin, urlsplit
 
 from scripts.edition_video.render import SIZES
 
+from scripts.v3.shortlinks import posted
+
 from .editorial import editorial_cut
 
 
@@ -560,7 +562,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
     explicit = product_url(product_url_override) if product_url_override else None
     if product_url_override and not explicit:
         raise ValueError("Expected an exact /p/ product listing on TenthCommerce")
-    seen = {product_url(url) for url in used_urls}
+    seen = {product_url(url) for url in used_urls} | set(used_urls)
     plan = {"brand": "tenthcommerce", "walks": {}, "themes": {}}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless, executable_path=os.environ.get("CHROME"))
@@ -573,7 +575,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
             for slot in slots:
                 kind = "video" if slot == "video" else "short"
                 offset = (day.toordinal() * 3 + SLOTS[slot]) % len(links)
-                order = [url for url in links[offset:] + links[:offset] if url not in seen]
+                order = [url for url in links[offset:] + links[:offset] if not posted(url, seen)]
                 order = [url for url in order if url not in taken] + [url for url in order if url in taken]
                 chosen, last_error = None, None
                 for theme in (theme_for(day, slot), "review"):

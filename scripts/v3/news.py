@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url,
                                           fetch, iter_stories)
 from scripts.v3.script_text import MAX_BYTES, clean_credit, public, size
+from scripts.v3.shortlinks import posted
 from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 
 BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsflix"
@@ -234,7 +235,7 @@ def pick_stories(edition, now, count, scripts, used=None):
         # A feed can contain English stories but no usable pair after history and photo checks.
         if len(picked) < min(count, MIN_STORIES):
             for story in iter_stories(edition, download=download, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH):
-                if story.id in inspected or (story.canonical or "").rstrip("/") in seen_urls:
+                if story.id in inspected or posted((story.canonical or "").rstrip("/"), seen_urls):
                     continue
                 translated = english_story(story)
                 if translated is None:
@@ -250,7 +251,7 @@ def pick_stories(edition, now, count, scripts, used=None):
             if story is None or story.id in inspected:
                 continue
             inspected.add(story.id)
-            if (story.canonical or "").rstrip("/") in seen_urls or normal_title(story.title) in seen_titles:
+            if posted((story.canonical or "").rstrip("/"), seen_urls) or normal_title(story.title) in seen_titles:
                 passed_over["already on the channel"] += 1
                 continue
             try:

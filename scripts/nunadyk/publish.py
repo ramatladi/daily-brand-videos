@@ -24,6 +24,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from scripts.v3.shortlinks import shorten
+
 CHANNEL = "UC5N2wus_TBsOb2tM848dcuQ"  # @NunaGamingOfficial (scripts/channels.json "nunagaming")
 HANDLE = "@NunaGamingOfficial"
 RAW = "https://raw.githubusercontent.com/ramatladi/videosyndication/media/nunadyk/{day}/manifest.json"
@@ -130,7 +132,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             video = download(it["media_url"], it.get("sha256"), Path(tmp) / "video.mp4")
             tags = [t for t in (it.get("tags") or []) if isinstance(t, str)][:25] + [tag]
-            body = {"snippet": {"title": it["title"][:100], "description": it["description"], "tags": tags,
+            body = {"snippet": {"title": it["title"][:100], "description": shorten(it["description"]), "tags": tags,
                                 "categoryId": str(it.get("category_id") or "27"), "defaultLanguage": "en",
                                 "defaultAudioLanguage": "en"},
                     "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False,

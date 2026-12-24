@@ -19,6 +19,7 @@ from scripts.brand_video.guides import guide_pages
 from scripts.brand_video.journals import GUIDES, SITES, article_source, episode_plan, fetch_public, parse_page
 from scripts.edition_video.publish import TIMEZONE, load_api
 from scripts.v3.replace import article_link
+from scripts.v3.shortlinks import shorten
 from scripts.v3.script_text import HEADING, clean_credit, with_script
 
 CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())
@@ -95,6 +96,7 @@ def main():
     parser.add_argument("brand", choices=CHANNELS["brands"])
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--max", type=int, default=40, help="Most updates in one run (50 quota units each)")
+    parser.add_argument("--links", action="store_true", help="Also shorten long links")
     args = parser.parse_args()
     from scripts.launch_polish.polish import public_uploads
 
@@ -107,6 +109,10 @@ def main():
     for video in public_uploads(api, mine[0]["contentDetails"]["relatedPlaylists"]["uploads"], channel):
         snippet = video["snippet"]
         description, changes = corrected(args.brand, video)
+        if args.links and (not args.apply or done < args.max):
+            linked = shorten(description)
+            if linked != description:
+                description, changes = linked, [*changes, "links"]
         changed = description != snippet.get("description", "")
         if changed and args.apply and done < args.max:
             body = {**{field: snippet[field] for field in KEEP if field in snippet}, "description": description}
