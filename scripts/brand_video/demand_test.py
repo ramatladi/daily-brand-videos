@@ -64,6 +64,10 @@ class DemandTests(unittest.TestCase):
         lead_with(plan, "when to say i love you", "MutualChapter")
         self.assertEqual("When to Say I Love You | MutualChapter", plan["short"]["title"])
         self.assertEqual("when to say i love you", plan["video"]["tags"][0])
+        plan["source"]["title"] = "Irons, lacquer and long show days: skin and hair care for Poland's working models"
+        plan["short"]["title"] = "x – One Journal Tip | MutualChapter"
+        lead_with(plan, "skin and hair care in winter", "MutualChapter")
+        self.assertEqual("Skin and hair care for Poland's working models | MutualChapter", plan["short"]["title"])
         self.assertEqual("Convert SRT to VTT", headline("convert srt to vtt", "How to convert SRT files to VTT"))
 
     def test_demos_nobody_searches_for_are_not_used(self):

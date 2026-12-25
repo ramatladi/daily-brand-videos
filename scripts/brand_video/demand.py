@@ -148,9 +148,13 @@ def lead_with(plan, search, publisher):
 
     short, video = plan["short"], plan["video"]
     if re.search(r" – One (?:Journal|Quick) Tip", short["title"]):
-        title = branded_title(headline(search, plan["source"]["title"]), publisher)
-        short["title"] = (title if title.lower() != video["title"].lower()
-                          else branded_title(headline(search, plan["source"]["title"]) + ": One Tip", publisher))
+        article = plan["source"]["title"]
+        name = headline(search, article)
+        if subject(search) - subject(article):   # the search says more than the article's title does: keep the article's own words
+            name = max(clauses(article), key=lambda part: len(subject(part) & subject(search)))
+            name = name[:1].upper() + name[1:]
+        title = branded_title(name, publisher)
+        short["title"] = title if title.lower() != video["title"].lower() else branded_title(name + ": One Tip", publisher)
     for cut in (short, video):
         cut["tags"] = [search, *cut["tags"]]
     return plan
