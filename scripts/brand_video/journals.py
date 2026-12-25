@@ -57,7 +57,7 @@ SITES = {
 GUIDES = {
     "nunagaming": JournalSite("Nuna Gaming", "https://nunagaming.com", "/articles/", "game guides"),
     "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False, dated=False),
-    "contifield": JournalSite("Contifield", "https://contifield.com", "/guides", "how-to guides", pictures=False, section_pages=True, whole=True,
+    "contifield": JournalSite("Contifield", "https://contifield.com", "/guides", "how-to guides", pictures=False, section_pages=True, whole=True, dated=False,
                               also=(("/this-week", r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),)),
 }
 
