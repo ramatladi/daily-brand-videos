@@ -33,7 +33,7 @@ def guide_pages(site, page):
     for section, href in page.article_links:
         url = urlsplit(urljoin(site.origin, href))
         if (url.scheme != "https" or url.netloc != host or SKIPPED_PAGES.match(url.path or "/")
-                or url.path.rstrip("/") == site.listing.rstrip("/") or site.article_url(url.geturl())):
+                or url.path.rstrip("/") in {listing.rstrip("/") for listing in (site.listing, *(also for also, _ in site.also))} or site.article_url(url.geturl())):
             continue
         address = f"{site.origin}{url.path}"
         found.setdefault("", address)
@@ -94,7 +94,8 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
                 if not pages:
                     raise JournalImageUnavailable("no page of the site to show")
                 source["pages"] = pages
-            plan = episode_plan(brand, source, page, search or "")
+            plan = episode_plan(brand, source, page, search or "",
+                                whole=site.whole and urlsplit(url).path.startswith(site.listing.rstrip("/") + "/"))
             plan["qa"] = {"public_article_only": True, "canonical_verified": True}
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])
