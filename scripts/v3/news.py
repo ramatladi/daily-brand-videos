@@ -59,7 +59,7 @@ PAN = 1.10  # photo is prepared 10% larger than the frame and panned slowly
 # What makes a headline local: a Short leads with it. On the NZ and ZA channels the local stories did best (Wellington football, Beitbridge).
 LOCAL = {
     "US": r"US|U\.S\.|America\w*|Congress|Senate|White House|New York|California|Texas|Florida|Washington|Chicago|Los Angeles|NFL|NBA",
-    "GB": r"UK|Brit\w+|England|English|Scot\w+|Wales|Welsh|London|Manchester|NHS|Belfast|Birmingham|Liverpool|Leeds|MPs?|Downing Street",
+    "GB": r"UK|Brit\w+|England|English|Scot\w+|Wales|Welsh|London|Manchester|NHS|Belfast|Birmingham|Liverpool|Leeds|MPs?|Downing Street|BBC|ITV|RNLI|Phillipson|Ofcom|Met Office|Whitehall",
     "CA": r"Canad\w+|Ontario|Quebec|Québec|Alberta|Toronto|Vancouver|Montreal|Ottawa|Calgary|B\.C\.|Raptors|Oilers|Manitoba|Saskatchewan|Nova Scotia",
     "ZA": r"South Africa\w*|SA|Johannesburg|Joburg|Cape Town|Durban|Pretoria|Gauteng|KwaZulu\w*|KZN|Limpopo|Beitbridge|Eskom|Sars|Nsfas|Springboks?|Proteas|"
           r"Bafana|Pirates|Chiefs|Sundowns|Soweto|Free State|Mpumalanga|Eastern Cape|Western Cape|Rand|SABC|Home Affairs",
