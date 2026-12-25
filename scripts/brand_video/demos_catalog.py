@@ -8,7 +8,7 @@ from .editorial import BRAND_NAMES, editorial_cut
 ROTATION = {
     "contifield": ("prayer-calculator", "hijri-converter", "ethiopian-calendar", *EXTRA_CAPTURES),
     "frontier36": ("audio-studio", "qr-studio", "word-counter", "csv-to-json"),
-    "nunagaming": ("pulse-orchard", "orbit-snap"),
+    "nunagaming": ("pulse-orchard", "orbit-snap", "towers-of-hanoi", "wolf-goat-cabbage"),
 }
 
 ROTATION_START = date(2026, 12, 10)
@@ -126,6 +126,9 @@ CATALOG.update(extra_catalog(cut))
 from .frontier36_extra import catalog as _frontier36_catalog  # noqa: E402
 
 CATALOG.update(_frontier36_catalog(cut))
+from .nuna_extra import catalog as _nuna_catalog  # noqa: E402
+
+CATALOG.update(_nuna_catalog(cut))
 
 
 PROMOTION = {
@@ -248,6 +251,9 @@ PROMOTION = {
 from .frontier36_extra import PROMOTION as _FRONTIER36_PROMOTION  # noqa: E402
 
 PROMOTION.update(_FRONTIER36_PROMOTION)
+from .nuna_extra import PROMOTION as _NUNA_PROMOTION  # noqa: E402
+
+PROMOTION.update(_NUNA_PROMOTION)
 
 
 def _normal(title):

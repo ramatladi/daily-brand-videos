@@ -141,3 +141,27 @@ class RotationSkipsPostedTest(unittest.TestCase):
         self.assertEqual(len(_srt_cues(SRT_SOURCE)), 3)
         vtt = "WEBVTT\n\n" + SRT_SOURCE.replace(",", ".")
         self.assertEqual(_srt_cues(vtt, vtt=True), _srt_cues(SRT_SOURCE))
+
+    def test_new_nuna_puzzles_pass_the_editorial_check_and_solve(self):
+        from .editorial import verify_brand_editorial
+        from .nuna_extra import FERRY_PLAN, hanoi_moves, parse_pegs
+        for offering in ("towers-of-hanoi", "wolf-goat-cabbage"):
+            with self.subTest(offering=offering):
+                verify_brand_editorial(select_demo("nunagaming", "2026-12-18", offering=offering))
+        pegs = [[4, 3, 2, 1], [], []]
+        for source, target in hanoi_moves(4):
+            disk = pegs[source - 1].pop()
+            self.assertTrue(not pegs[target - 1] or pegs[target - 1][-1] > disk)
+            pegs[target - 1].append(disk)
+        self.assertEqual((pegs, len(hanoi_moves(4))), ([[], [], [4, 3, 2, 1]], 15))
+        self.assertEqual(parse_pegs("Move it. Peg 1 bottom to top 4, 3, 2, 1; Peg 2 bottom to top empty; "
+                                    "Peg 3 bottom to top empty. Selected source 0"), [[4, 3, 2, 1], [], []])
+        side = [0, 0, 0, 0]
+        for key, _label in FERRY_PLAN:
+            passenger = int(key)
+            self.assertTrue(passenger == 0 or side[passenger] == side[0])
+            side[0] = 1 - side[0]
+            if passenger:
+                side[passenger] = 1 - side[passenger]
+            self.assertFalse((side[1] == side[2] != side[0]) or (side[2] == side[3] != side[0]))
+        self.assertEqual(side, [1, 1, 1, 1])
