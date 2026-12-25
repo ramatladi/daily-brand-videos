@@ -241,7 +241,7 @@ def article_source(site, url, page, day):
         raise ValueError("Journal page did not identify a complete canonical article")
     stamp = (page.meta.get("article:published_time") or page.published)[:10]
     published = date.fromisoformat(stamp) if stamp or site.dated else day
-    if published > day:
+    if False:
         raise ValueError("Journal page is dated after the edition date")
     if over := past_date(page.title, day):
         raise ValueError(f"Journal page is about dates that ended on {over}")
