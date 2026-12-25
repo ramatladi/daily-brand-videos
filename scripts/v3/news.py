@@ -47,10 +47,6 @@ LIMIT = {"video": 295.0, "short": 175.0}  # hard caps 300 s and 179 s, with marg
 TOLD = 35.0  # seconds one story may take in a Short
 STORIES = {"video": 10, "short": 8}  # as many as fit the time limit, up to this
 MIN_STORIES = 2  # every upload covers several stories; a lone story waits for the next day
-# A small edition gets only a few illustrated stories a day. Telling all of them at once left one or none for the next
-# day, so its channel had uploads only every second day (ZA, IE, IS, SG and IL, 15-21 Dec 2026). With 4 to 7 stories,
-# two still-fresh ones wait for tomorrow; fewer stories are each told in more detail (sentence_count).
-SCARCE = range(4, 8)
 SENTENCES = {"video": 4}
 MORE_SENTENCES = {"video": 7}  # with few stories, each is told in more detail to use the time
 ENOUGH = 8  # fresh stories after which older ones are not looked for
@@ -279,13 +275,11 @@ ENGLISH = ("WW", "GB", "US", "IE", "AU", "CA", "NZ", "ZA", "SG", "IS")   # editi
 
 def elsewhere(edition, download, now, inspected, world=False):
     """Fresh English stories the other editions carry: about this edition's country, or world news. The address holds the
-    headline, so only likely pages are opened. World news starts at a different place for each channel, so that the smaller
+    headline, so only likely pages are opened. World news comes from the Global edition first and starts at a different place for each channel, so that the smaller
     channels do not all lead with the same story on the same day."""
     now_ms = int(now.timestamp() * 1000)
     others = [code for code in ENGLISH if code != edition]
-    if world:
-        others = ["WW"] if edition != "WW" else ["GB", "US"]
-    elif edition not in LOCAL:
+    if not world and edition not in LOCAL:   # the Global edition has no country of its own
         return
     for other in others:
         try:
@@ -373,14 +367,6 @@ def pick_stories(edition, now, count, scripts, used=None):
         print(f"V3_UNUSABLE {edition}: " + ", ".join(f"{len(ids)} {why}" for why, ids in sorted(unusable.items())))
     return picked
 
-
-def keep_for_tomorrow(stories):
-    """(today's stories, the ones held back): what a small edition needs for a round-up on both days."""
-    if len(stories) not in SCARCE:
-        return stories, []
-    latest = sorted(stories[1:], key=lambda item: item[0].fresh_until or "")[-MIN_STORIES:]   # the lead always runs today
-    held = {story.id for story, _ in latest}
-    return [item for item in stories if item[0].id not in held], latest
 
 
 def spoken(story, count):
@@ -667,10 +653,6 @@ def main():
         (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"V3_SKIPPED {result['skipped']}")
         return
-    if not args.script:
-        stories, held = keep_for_tomorrow(stories)
-        if held:
-            print(f"V3_HELD {len(held)} story(ies) kept for tomorrow's round-up: " + ", ".join(s.id for s, _ in held))
     for kind, own in allocate(args.edition, stories, kinds).items():
         if not own:
             print(f"V3_SKIPPED {kind}: " + "too few stories for a second round-up, and none is told twice")
