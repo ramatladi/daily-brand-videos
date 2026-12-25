@@ -4,7 +4,7 @@ name: Editorial preview (renders for review, publishes nothing)
 # upload, stage, syndicate, retire or change anything. Results are workflow artifacts that expire after 14 days.
 on:
   push:
-    branches: [editorial-safeguards]
+    branches: [editorial-safeguards, multi-story-english-captions]
     paths: ['scripts/v3/**', 'scripts/brand_video/**', 'scripts/edition_video/**', '.github/workflows/editorial-preview.yml']
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       max-parallel: 7
       matrix:
-        edition: [NZ, ZA, WW, US, GB, CA, AU, IE, IS, SG, DE, AT, CH, NL, LU, DK, NO, IL, AE, HK, MC]
+        edition: [DE, LU, NZ, ZA, MC, WW, US, AT, HK, IL, GB, CA, AU, IE, IS, SG, CH, NL, DK, NO, AE]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -49,7 +49,7 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install --quiet kokoro-onnx numpy soundfile pillow "opencv-python-headless<5"
-          bash scripts/syndication/ensure_media.sh
+          bash scripts/syndication/ensure_media.sh --fonts
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: voice-assets
