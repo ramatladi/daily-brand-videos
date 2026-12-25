@@ -12,6 +12,8 @@ on:
       - 'scripts/stage_release*'
       - '.github/workflows/v3-*.yml'
       - '.github/workflows/syndication-*.yml'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
