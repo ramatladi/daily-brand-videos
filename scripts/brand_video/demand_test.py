@@ -36,6 +36,16 @@ class DemandTests(unittest.TestCase):
         self.assertIsNone(Demand(box)("Night walks and city lights with somebody new"))
         self.assertIsNone(Demand(box)("How to host a rooftop picnic for forty"))
 
+    def test_a_different_question_is_not_answered(self):
+        """25 Dec 2026 preview: an article on when Asr begins was about to be titled "How to Do the Asr Prayer"."""
+        echo = lambda q: ["how to do the asr prayer", "asr prayer how many rakats", "how to pray asr prayer"]
+        self.assertIsNone(Demand(echo)("One shadow or two: where the Asr prayer begins"))
+
+    def test_a_game_name_alone_is_not_a_search_for_the_game(self):
+        title = "Harbor City: driving deliveries and building a fortune in 3D"
+        self.assertIsNone(Demand(lambda q: ["harbor city"] * 3, brand="Nuna Gaming")(title))
+        self.assertEqual("harbor city game", Demand(lambda q: ["harbor city game"] * 3, brand="Nuna Gaming")(title))
+
     def test_the_brand_is_not_a_search(self):
         echo = lambda q: ["nuna gaming orbit snap", "nuna gaming", "nuna gaming games"]
         self.assertIsNone(Demand(echo, brand="Nuna Gaming")("Play Orbit Snap on Nuna Gaming"))

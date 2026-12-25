@@ -26,6 +26,12 @@ idea ideas thing things way ways know need needs best free online try live see r
 journal article read watch today day days""".split())
 
 
+# "How to do the Asr prayer" is not answered by "where the Asr prayer begins": the kind of question must be the title's own.
+QUESTIONS = set("how what when where which who why can does is are should vs".split())
+# A game's own name ("Harbor City") is often a place or another product: a two-word match must also say it is a game.
+GAMES = set("game games online play browser puzzle gameplay 3d".split())
+
+
 class SearchBoxUnavailable(RuntimeError):
     """YouTube's search suggestions could not be read."""
 
@@ -92,6 +98,10 @@ class Demand:
 
     def __call__(self, title, about=""):
         covered = subject(f"{title} {about}", self.brand)
+        asked = set(tokens(title))
+        games = "gaming" in self.brand
+        if games:
+            covered |= {stem(word) for word in GAMES}
         for clause in clauses(title):
             wanted = subject(clause, self.brand)
             if len(wanted) < 2:
@@ -101,9 +111,11 @@ class Demand:
                 if len(offered) < MIN_SUGGESTIONS:
                     continue
                 for real in offered:
-                    words = subject(real, self.brand)
+                    words, said = subject(real, self.brand), set(tokens(real))
+                    if (said & QUESTIONS) - asked or (games and len(words & wanted) < 3 and not said & GAMES):
+                        continue
                     if (len(words & wanted) >= max(2, COVER * len(wanted)) and words <= covered
-                            and not self.brand & set(tokens(real))):
+                            and not self.brand & said):
                         self.passed.append((title, real))
                         return real
         self.refused.append(title)
