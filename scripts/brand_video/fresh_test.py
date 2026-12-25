@@ -125,6 +125,25 @@ class GuideTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "three substantive"):   # no section links to a page of its own
             guides.select_guide("contifield", DAY, reader=reader)
 
+    def test_contifield_how_to_guides_come_first_and_are_told_in_full(self):
+        """Dry run, 26 Dec 2026: three long lines per section dropped 'Divide both by 75 to reach 2:3', the answer."""
+        url, weekly = "https://contifield.com/guides/simplify-ratios", "https://contifield.com/this-week/2026-w52/holidays"
+        steps = ["Divide both sides by 10 to get 45:60.", "Divide both by 15.", "Stop there, because nothing above 1 divides both 3 and 4.",
+                 "Type both numbers into the tool, which goes straight to the answer."]
+        section = lambda name, lines: f'<h2>{name}</h2><p><a href="/tools/ratio-simplifier">The tool</a> will simplify ratios to check your answer.</p><ol>' + "".join(f"<li>{line}</li>" for line in lines) + "</ol>"
+        page = (f'<html><head><link rel="canonical" href="{url}"><meta name="description" content="Simplify a ratio with one rule and a short example.">'
+                f'</head><body><article><h1>How to Simplify Ratios</h1><p><time datetime="2026-12-20">20 December 2026</time></p>'
+                + section("When it has decimals", steps[:1]) + section("Flour and water, step by step", steps) + section("Share an amount", steps[2:]) + "</article></body></html>").encode()
+        listings = {"https://contifield.com/guides": f'<a href="/guides/simplify-ratios">x</a>', "https://contifield.com/this-week": f'<a href="{weekly}">x</a>'}
+        reader = lambda address, media=False: page if address == url else listings.get(address, "").encode()
+        self.assertEqual([url, weekly], guides.discover(guides.GUIDES["contifield"], reader))
+        plan = guides.select_guide("contifield", DAY, demand=lambda title, text: "how to simplify ratios", reader=reader)
+        verify_brand_editorial(plan)
+        for told in (plan["short"]["beats"][1]["narration"], plan["video"]["beats"][2]["narration"]):
+            for step in steps:
+                self.assertIn(step, told)
+        self.assertIn("https://contifield.com/guides", str(plan["video"]))
+
     def test_future_guides_wait(self):
         url = "https://contifield.com/this-week/2026-w53/holidays"
         body = '<p><a href="/public-holidays">All holidays</a></p>'

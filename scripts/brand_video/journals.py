@@ -34,16 +34,17 @@ class JournalSite:
     slug: str = r"[a-z\d]+(?:-[a-z\d]+)*"
     pictures: bool = True
     section_pages: bool = False   # True: every section shows the page that section links to; False: the guide's first link
+    whole: bool = False   # True: how-to pages, whose sections are told in full so no step is missing
+    also: tuple[tuple[str, str], ...] = ()   # (listing, slug) of further sections, read after the main one
     dated: bool = True   # False: the pages carry no publication date; a listed page is already public
 
     def article_url(self, value):
         url = urlsplit(urljoin(self.origin, value))
-        root = self.listing.rstrip("/")
-        if url.scheme == "https" and url.netloc == urlsplit(self.origin).netloc and re.fullmatch(
-            re.escape(root) + "/" + self.slug + "/?", url.path
-        ):
-            path = url.path.rstrip("/") + ("/" if self.listing.endswith("/") else "")
-            return self.origin + path
+        if url.scheme != "https" or url.netloc != urlsplit(self.origin).netloc:
+            return None
+        for listing, slug in ((self.listing, self.slug), *self.also):
+            if re.fullmatch(re.escape(listing.rstrip("/")) + "/" + slug + "/?", url.path):
+                return self.origin + url.path.rstrip("/") + ("/" if listing.endswith("/") else "")
         return None
 
 
@@ -56,8 +57,8 @@ SITES = {
 GUIDES = {
     "nunagaming": JournalSite("Nuna Gaming", "https://nunagaming.com", "/articles/", "game guides"),
     "frontier36": JournalSite("Frontier36", "https://frontier36.com", "/guides", "browser tool guides", pictures=False, dated=False),
-    "contifield": JournalSite("Contifield", "https://contifield.com", "/this-week", "weekly articles", pictures=False, section_pages=True,
-                              slug=r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),
+    "contifield": JournalSite("Contifield", "https://contifield.com", "/guides", "how-to guides", pictures=False, section_pages=True, whole=True,
+                              also=(("/this-week", r"\d{4}-w\d{2}/[a-z]+(?:-[a-z]+)*"),)),
 }
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
@@ -334,7 +335,9 @@ def verified_image(url, reader):
 
 
 def discover(site, reader):
-    listing = parse_page(reader(site.origin + site.listing))
+    links = parse_page(reader(site.origin + site.listing)).links
+    for listing, _ in site.also:
+        links = links + parse_page(reader(site.origin + listing)).links
     feed_links = []
     if site.feed:
         try:
@@ -342,13 +345,13 @@ def discover(site, reader):
             feed_links = [entry.text or "" for entry in feed.findall(".//item/link")]
         except (OSError, ElementTree.ParseError):
             pass
-    return list(dict.fromkeys(url for link in feed_links + listing.links if (url := site.article_url(link))))
+    return list(dict.fromkeys(url for link in feed_links + links if (url := site.article_url(link))))
 
 
-def episode_plan(brand, source, page, focus=""):
+def episode_plan(brand, source, page, focus="", whole=False):
     from .journals_editorial import episode_cuts
 
-    video, short = episode_cuts(brand, source, page.sections, focus)
+    video, short = episode_cuts(brand, source, page.sections, focus, whole)
     attribution = source["image_attribution"]
     if attribution:
         for cut in (video, short):

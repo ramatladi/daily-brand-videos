@@ -13,11 +13,11 @@ from .editorial import BRAND_NAMES, branded_title, editorial_cut
 VALID_SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[A-Z“"0-9])')
 HIGH_STAKES = re.compile(r"\b(?:laws?|legal|permits?|visas?|immigration|tax(?:es|ation)?|diagnos\w*|therapy|treatment|police|scam|fraud|\d+\s*(?:%|percent|per cent))\b", re.I)
 SOURCE_TOPICS = {"mutualchapter": "Dating advice", "glaciermodels": "Modeling advice", "nunagaming": "Browser game guide",
-                 "frontier36": "Free browser tools", "contifield": "Calendars, prices and dates"}
+                 "frontier36": "Free browser tools", "contifield": "Files, dates and numbers"}
 JOURNAL_HUBS = {"mutualchapter": "https://mutualchapter.com/dating-tips/", "glaciermodels": "https://glaciermodels.com/journal",
                 "nunagaming": "https://nunagaming.com/articles/", "frontier36": "https://frontier36.com/guides",
-                "contifield": "https://contifield.com/this-week"}
-NOUNS = {"nunagaming": "guide", "frontier36": "guide", "contifield": "article"}   # what each site calls its pieces
+                "contifield": "https://contifield.com/guides"}
+NOUNS = {"nunagaming": "guide", "frontier36": "guide", "contifield": "guide"}   # what each site calls its pieces
 
 
 def beat(title, narration, evidence):
@@ -119,7 +119,8 @@ def short_title(names, headings, publisher, taken):
     raise ValueError("No finished title for the Short")
 
 
-def episode_cuts(brand, source, sections, focus=""):
+def episode_cuts(brand, source, sections, focus="", whole=False):
+    """whole: a how-to's sections are told in full. Three long sentences each once left out the step with the answer."""
     slug = urlsplit(source["url"]).path.strip("/").rsplit("/", 1)[-1]
     adapter = CURATED.get((brand, slug))
     if adapter and source["published"] == "2026-12-10":
@@ -132,7 +133,7 @@ def episode_cuts(brand, source, sections, focus=""):
         if HIGH_STAKES.search(heading) or heading.lower().startswith(("meet people", "more dating tips")):
             continue
         lines = [line for paragraph in paragraphs for line in VALID_SENTENCE.split(paragraph)
-                 if 8 <= len(line.split()) <= 32 and line.rstrip("”’\"')")[-1:] in {".", "!", "?"} and not HIGH_STAKES.search(line)]
+                 if (3 if whole else 8) <= len(line.split()) <= 32 and line.rstrip("”’\"')")[-1:] in {".", "!", "?"} and not HIGH_STAKES.search(line)]
         if lines:
             clean_sections.append((heading, lines))
     if len(clean_sections) < 3:
@@ -144,7 +145,7 @@ def episode_cuts(brand, source, sections, focus=""):
         synopsis = f"The {publisher} {noun} looks at practical questions, including {takeaways[0][0].rstrip('.?!').lower()}."
     video = [beat(f"What the {noun} covers", synopsis, evidence)]   # the subject first: no greeting
     for heading, lines in takeaways:
-        video.append(beat(heading, f'{heading.rstrip(".?!")}. ' + " ".join(lines[:3]), evidence))
+        video.append(beat(heading, f'{heading.rstrip(".?!")}. ' + " ".join(lines if whole else lines[:3]), evidence))
     # The Short tells the section its title names. "Independence Day Timor Leste" once told a 1949 petition in Road Town.
     wanted = subject(focus or source["title"])
     covered = [len(wanted & subject(f"{heading} {' '.join(lines)}")) for heading, lines in clean_sections]
@@ -160,7 +161,7 @@ def episode_cuts(brand, source, sections, focus=""):
         hook = f"{topic}." if len(heading.split()) <= 3 else f"{topic}? {hook}"
     told = lines[:2]
     for line in lines[2:]:   # 15 seconds at least, and well under 35
-        if len(" ".join([hook, *told]).split()) >= 38 or len(" ".join([hook, *told, line]).split()) > 74:
+        if (not whole and len(" ".join([hook, *told]).split()) >= 38) or len(" ".join([hook, *told, line]).split()) > (90 if whole else 74):
             break
         told.append(line)
     short = [beat("The point", hook, evidence), beat(heading, " ".join(told), evidence)]
