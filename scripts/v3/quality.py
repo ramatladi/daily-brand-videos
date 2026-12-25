@@ -83,6 +83,8 @@ def title_faults(title, source_title=""):
             faults.append(f"unmatched {left if stem.count(left) > stem.count(right) else right}")
     if stem.count('"') % 2:
         faults.append('unmatched "')
+    if (pair := re.fullmatch(r"(.+?) (?:vs\.?|versus|or) (.+)", stem, re.I)) and pair[1].lower() == pair[2].lower():
+        faults.append("compares a thing with itself")   # "Dell Alienware 16 vs Dell Alienware 16", preview of 25 Dec 2026
     source = " ".join(source_title.split())
     if source and source != stem and source.lower().startswith(stem.lower()) and not re.match(r"\s*(?:[:;,.!?(|]|[–—-]\s)", source[len(stem):]):
         faults.append("cut from the middle of its headline")

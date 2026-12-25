@@ -139,7 +139,7 @@ ABBREVIATION = re.compile(r"(?:\b(?:St|Dr|Mr|Mrs|Ms|Prof|Sen|Gov|Gen|Lt|Sgt|Rev|
 
 def sentences(text):
     found = []
-    for part in re.split(r"(?<=[.!?])\s+", text or ""):
+    for part in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”])\s+(?=[\"“A-Z])", text or ""):
         if found and ABBREVIATION.search(found[-1]) and not (re.search(r"\b[AaPp]\.[Mm]\.$", found[-1]) and part[:1].isupper()):
             found[-1] += " " + part
         elif part.strip():
@@ -384,6 +384,9 @@ UNCLEAR_START = re.compile(r"^(?:He|She|They|It|This|That|These|Those|But|And|Ho
 SPEAKER = re.compile(r"^([A-Z][\w’'-]+) (?:has |had |also )?(?:said|says|told|tells|added|adds|hoped|called|warned|believes?|thinks?|explained|noted)\b")
 
 
+SAID = re.compile(r"\b(?:said|says|told|tells|added|adds|wrote|asked|according to)\b")
+
+
 def short_script(story, limit=None):
     """One story for one Short: the headline as the hook, the facts, then the pay-off. Only the article's own sentences are used,
     in the article's order; a sentence that leans on one that was left out ("He said...") is never the pay-off."""
@@ -394,7 +397,8 @@ def short_script(story, limit=None):
         known = quality.subject(" ".join([hook, *lines]))
         own = quality.subject(line)
         stranger = SPEAKER.match(line)   # "Bailey said ..." when nobody has been told who Bailey is
-        clear = not quality.overdue(line, today) and (follows or not UNCLEAR_START.match(line)) and not (stranger and not quality.subject(stranger[1]) & known)
+        nameless = line[:1] in "\"“'‘" and not SAID.search(line)   # a quotation, and no word of whose it is
+        clear = not nameless and not quality.overdue(line, today) and (follows or not UNCLEAR_START.match(line)) and not (stranger and not quality.subject(stranger[1]) & known)
         follows = clear and 4 <= len(line.split()) <= 34 and line not in lines and len(own - known) >= max(3, 0.45 * len(own))   # nothing twice
         if follows:
             lines.append(line)

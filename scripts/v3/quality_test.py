@@ -30,7 +30,7 @@ class QualityTests(unittest.TestCase):
                       "The ECB holds birds and water courses for the rectum of future euro... | Global Newsflix Luxembourg",
                       "Westpac says technical fault affecting online banking is resolved +... | Global Newsflix New Zealand",
                       "Dating in Singapore, where the flat question comes – One Journal Tip | MutualChapter #shorts",
-                      "Dating in Sweden through fika, forest paths and the", "Daniel Kinahan to stay in prison as bail hearing set for", "Netanyahu: \"Don't talk to me"):
+                      "Dating in Sweden through fika, forest paths and the", "Dell Alienware 16 vs Dell Alienware 16 | TenthCommerce #shorts", "Daniel Kinahan to stay in prison as bail hearing set for", "Netanyahu: \"Don't talk to me"):
             self.assertTrue(title_faults(title), title)
         self.assertIn("cut from the middle of its headline", title_faults("Alles Walzer! Dating in Austria between coffee", "Alles Walzer! Dating in Austria between coffee houses and balls"))
 

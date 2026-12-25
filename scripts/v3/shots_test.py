@@ -44,6 +44,17 @@ class PlanTests(unittest.TestCase):
             out = shots.plan_shots(photo(1600, 1067), (1080, 1920), 3)
         self.assertEqual(len(out), 3)
 
+    def test_a_small_picture_still_opens_large(self):
+        """New Zealand's preview (25 Dec 2026) showed one small landscape picture for its whole 28 seconds."""
+        views = []
+        with mock.patch.object(shots, "subject_box", return_value=None), \
+                mock.patch.object(shots, "close_on_backdrop", side_effect=lambda p, s, b, t: views.append("close") or Image.new("RGB", s)), \
+                mock.patch.object(shots, "whole_on_backdrop", side_effect=lambda p, s, t=None: views.append("whole") or Image.new("RGB", s)):
+            busy = Image.effect_noise((640, 360), 80).convert("RGB")
+            shots.plan_shots(busy, (2160, 3840), 6)
+        self.assertEqual("close", views[0])
+        self.assertNotIn("whole whole", " ".join(views))
+
 
 if __name__ == "__main__":
     unittest.main()

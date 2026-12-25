@@ -520,6 +520,7 @@ def unposted_cut(theme, source, kind, extras, posted):
     the spec it explains ("Core Ultra processor, Explained in a Minute"), so different products can share a title:
     it then explains the listing's next spec instead."""
     from scripts.v3.history import normal_title
+    from scripts.v3.quality import title_faults
 
     options = [extras]
     if theme == "decoder" and kind == "short":
@@ -527,7 +528,7 @@ def unposted_cut(theme, source, kind, extras, posted):
     for option in options:
         cut = themed_cut(theme, source, kind, option)
         title = cut["title"] + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
-        if normal_title(title) not in posted:
+        if normal_title(title) not in posted and not title_faults(cut["title"]):
             return cut
     return None
 
@@ -558,6 +559,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
     from scripts.v3.history import normal_title
+    from scripts.v3.quality import title_faults
 
     posted = {normal_title(title) for title in used_titles}
     day = date.fromisoformat(day) if isinstance(day, str) else day

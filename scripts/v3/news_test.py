@@ -80,6 +80,13 @@ class NewsTests(unittest.TestCase):
         story.paragraphs = [story.paragraphs[0].partition("county offers. ")[2]]
         self.assertNotIn("Bailey", news.short_script(story))
 
+    def test_a_quotation_names_its_speaker(self):
+        story, _ = article("Tribe misses England training with illness", "The batter is a doubt for the second Test in Pretoria.", [
+            "\"We had six ill the last time we played here and it was very hard work.\" \"He will be assessed tonight,\" the team doctor said on Thursday."])
+        script = news.short_script(story)
+        self.assertNotIn("six ill", script)
+        self.assertIn("the team doctor said", script)
+
     def test_nothing_plays_before_the_story(self):
         """The first sound and picture used to be a logo card and "This is Global Newsflix ..."."""
         for kind in ("short", "video"):
