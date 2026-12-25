@@ -162,6 +162,20 @@ class NewsTests(unittest.TestCase):
         self.assertIn("broken character U+2047", news.HELD[0]["reasons"][0])
         self.assertIn("V3_HOLD", " ".join(str(c.args[0]) for c in log.call_args_list))
 
+    def test_other_editions_give_stories_about_the_country_and_never_their_own_local_news(self):
+        from datetime import datetime, timezone
+        pages = {"WW": [("w1", "Dutch court bans smart glasses"), ("w2", "Actor dies aged 96")], "GB": [("g1", "UK sea swims cancelled"), ("g2", "Actor wins award")]}
+        feed = lambda code, *a, **k: iter([(i, f"https://globalnewsflix.com/a/{i}/{title.lower().replace(' ', '-')}") for i, title in pages.get(code, [])])
+        titles = {i: title for rows in pages.values() for i, title in rows}
+        page = lambda url, i, code, *a: Story(i, code, "en", titles[i], "Summary.", ["Body."], "i", "c", url, [])
+        now = datetime(2026, 12, 25, tzinfo=timezone.utc)
+        with mock.patch.object(news, "edition_feed", side_effect=feed), mock.patch.object(news, "_download_story", side_effect=page), \
+                mock.patch.object(news, "substantial", return_value=True):
+            got = lambda *a: sorted(s.id for s in news.elsewhere("NL", None, now, set(), *a))
+            self.assertEqual(["w1"], got())
+            self.assertEqual(["w1", "w2"], got("global"))
+            self.assertEqual(["g2"], got("others"))
+
     def test_a_local_machine_translation_is_never_narrated(self):
         story = SimpleNamespace(id="9", title="La BCE retient des oiseaux", canonical="u", language="fr")
         news.HELD.clear()

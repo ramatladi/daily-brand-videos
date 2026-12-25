@@ -4,7 +4,7 @@ name: Editorial preview (renders for review, publishes nothing)
 # upload, stage, syndicate, retire or change anything. Results are workflow artifacts that expire after 14 days.
 on:
   push:
-    branches: [editorial-safeguards, multi-story-english-captions]
+    branches: [editorial-safeguards, multi-story-english-captions, local-first]
     paths: ['scripts/v3/**', 'scripts/brand_video/**', 'scripts/edition_video/**', '.github/workflows/editorial-preview.yml']
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       max-parallel: 7
       matrix:
-        edition: [DE, LU, NZ, ZA, MC, WW, US, AT, HK, IL, GB, CA, AU, IE, IS, SG, CH, NL, DK, NO, AE]
+        edition: [NL, DE, CH, LU, ZA, MC, NZ, WW, US, AT, HK, IL, GB, CA, AU, IE, IS, SG, DK, NO, AE]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:

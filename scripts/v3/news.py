@@ -59,7 +59,7 @@ PAN = 1.10  # photo is prepared 10% larger than the frame and panned slowly
 # What makes a headline local: a Short leads with it. On the NZ and ZA channels the local stories did best (Wellington football, Beitbridge).
 LOCAL = {
     "US": r"US|U\.S\.|America\w*|Congress|Senate|White House|New York|California|Texas|Florida|Washington|Chicago|Los Angeles|NFL|NBA",
-    "GB": r"UK|Brit\w+|England|English|Scot\w+|Wales|Welsh|London|Manchester|NHS|Belfast|Birmingham|Liverpool|Leeds|MPs?|Downing Street",
+    "GB": r"UK|Brit\w+|England|English|Scot\w+|Wales|Welsh|London|Manchester|NHS|Belfast|Birmingham|Liverpool|Leeds|MPs?|Downing Street|BBC|ITV|RNLI|Phillipson|Ofcom|Met Office|Whitehall",
     "CA": r"Canad\w+|Ontario|Quebec|Québec|Alberta|Toronto|Vancouver|Montreal|Ottawa|Calgary|B\.C\.|Raptors|Oilers|Manitoba|Saskatchewan|Nova Scotia",
     "ZA": r"South Africa\w*|SA|Johannesburg|Joburg|Cape Town|Durban|Pretoria|Gauteng|KwaZulu\w*|KZN|Limpopo|Beitbridge|Eskom|Sars|Nsfas|Springboks?|Proteas|"
           r"Bafana|Pirates|Chiefs|Sundowns|Soweto|Free State|Mpumalanga|Eastern Cape|Western Cape|Rand|SABC|Home Affairs",
@@ -273,17 +273,22 @@ def source_reader():
 ENGLISH = ("WW", "GB", "US", "IE", "AU", "CA", "NZ", "ZA", "SG", "IS")   # editions written in English, or partly
 
 
-def elsewhere(edition, download, now, inspected, world=False):
-    """Fresh English stories the other editions carry: about this edition's country, or world news. The address holds the
-    headline, so only likely pages are opened. World news comes from the Global edition first and starts at a different place for each channel, so that the smaller
-    channels do not all lead with the same story on the same day."""
+WORLD_EXTRA_MS = 2 * 24 * 3600 * 1000   # world news may be up to four days old; an overtaken story is held by quality.overdue
+
+
+def elsewhere(edition, download, now, inspected, world=None, stale_ms=0):
+    """English stories the other editions carry, for an edition short of its own. world=None: about this edition's country, from any
+    of them. world="global": the Global edition's stories. world="others": the last resort, stories of the other editions that are not
+    about their own country (the Dutch channel once told of British sea swims, 25 Dec 2026). The address holds the headline, so
+    only likely pages are opened. World news starts at a different place for each channel, so that they do not all lead with one story."""
     now_ms = int(now.timestamp() * 1000)
-    others = [code for code in ENGLISH if code != edition]
     if not world and edition not in LOCAL:   # the Global edition has no country of its own
         return
-    for other in others:
+    for other in ENGLISH:
+        if other == edition or (world == "global" and other != "WW") or (world == "others" and other == "WW"):
+            continue
         try:
-            rows = list(edition_feed(other, download, now, language="en"))
+            rows = list(edition_feed(other, download, now, language="en", stale_ms=stale_ms))
         except (OSError, ValueError) as error:
             print(f"::warning::The {other} list is unavailable: {error}")
             continue
@@ -298,8 +303,10 @@ def elsewhere(edition, download, now, inspected, world=False):
             if not world and not re.search(rf"\b(?:{LOCAL[edition]})\b", slug, re.I):
                 continue
             opened += 1
-            story = _download_story(url, article_id, other, now_ms, download)
-            if story and base_language(story.language) == "en" and substantial(story) and (world or about(edition, story)):
+            story = _download_story(url, article_id, other, now_ms, download, stale_ms)
+            if not story or base_language(story.language) != "en" or not substantial(story):
+                continue
+            if about(edition, story) if not world else world == "global" or not about(other, story):
                 yield story
 
 
@@ -325,11 +332,14 @@ def pick_stories(edition, now, count, scripts, used=None):
         yield from iter_stories(edition, download=download, now=now, language="en", exclude=inspected,
                                 stale_ms=stale_ms, depth=DEPTH, why=unusable if stale_ms else None)
 
-    # Its own fresh stories, those the other editions tell about its country, its own of the past week, then world news.
+    # Its own fresh stories, those the other editions tell about its country, both again over the past week, then world news.
     rounds = [("own", lambda: candidates(0))]
     if not scripts:
         rounds += [("country", lambda: elsewhere(edition, download, now, inspected)), ("week", lambda: candidates(STALE_FALLBACK_MS)),
-                   ("world", lambda: elsewhere(edition, download, now, inspected, world=True))]
+                   ("country-week", lambda: elsewhere(edition, download, now, inspected, stale_ms=STALE_FALLBACK_MS)),
+                   ("world", lambda: elsewhere(edition, download, now, inspected, "global")),
+                   ("world-days", lambda: elsewhere(edition, download, now, inspected, "global", WORLD_EXTRA_MS)),
+                   ("others", lambda: elsewhere(edition, download, now, inspected, "others"))]
     for name, found in rounds:
         before = len(picked)
         for story in found():
