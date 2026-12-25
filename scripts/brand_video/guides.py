@@ -16,6 +16,7 @@ from urllib.parse import urljoin, urlsplit
 
 from scripts.v3.shortlinks import posted as already_posted
 
+from .demand import lead_with
 from .editorial import verify_brand_editorial
 from .journals import (IMAGE_HOSTS, JournalImageUnavailable, article_source, clean, discover, episode_plan, fetch_public,
                        image_url, parse_page, verified_image)
@@ -60,7 +61,7 @@ def guide_images(site, page):
     return found[:4]
 
 
-def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "short"), reader=fetch_public, limit=30):
+def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "short"), demand=None, reader=fetch_public, limit=60):
     """Plan the newest guide whose link and titles are not on the channel yet."""
     from scripts.v3.history import normal_title
 
@@ -73,6 +74,10 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
     for url in [url for url in links if not already_posted(url, seen)][:limit]:
         try:
             page = parse_page(reader(url))
+            search = demand(page.title, " ".join(page.sections)) if demand else None
+            if demand and not search:
+                reasons.append(f"{urlsplit(url).path}: no real search")
+                continue
             source = article_source(site, url, page, day)
             source.update(image=None, image_attribution=None, credit=f"Published by {site.title}")
             if site.pictures:
@@ -91,6 +96,8 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
                 source["pages"] = pages
             plan = episode_plan(brand, source, page)
             plan["qa"] = {"public_article_only": True, "canonical_verified": True}
+            if search:
+                lead_with(plan, search, plan["video"]["framing"]["brand"])
             verify_brand_editorial(plan)
         except (OSError, ValueError) as error:
             reasons.append(f"{urlsplit(url).path}: {clean(str(error))}")

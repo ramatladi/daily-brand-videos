@@ -77,7 +77,14 @@ jobs:
           week = week_number(datetime.now(TIMEZONE).date())
           tags = {tag for video in recent_uploads(load_api(), pages=1) for tag in video["snippet"].get("tags", [])}
           done = all(f"store-tour-tenthcommerce-w{week}-{kind}" in tags for kind in ("short", "video"))
-          print(f"V3_TOUR week {week}:", "already published" if done else "to do")
+          if not done:   # Sello, 25 Dec 2026: brand videos only when the title answers a real search (demand.py)
+              from scripts.brand_video.demand import Demand
+              from scripts.brand_video.store_tour import tour_titles
+              demand = Demand(brand="TenthCommerce")
+              if not all(demand(title, "tech store tour laptops computer accessories") for title in tour_titles(week)):
+                  print("::warning title=Store tour skipped::" + demand.report())
+                  done = True
+          print(f"V3_TOUR week {week}:", "nothing to do" if done else "to do")
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"done={'true' if done else 'false'}\n")
           PY
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

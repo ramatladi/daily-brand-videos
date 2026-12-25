@@ -1,6 +1,15 @@
 # daily-brand-videos
 Temporary video files for direct YouTube publishing, including Friendly College.
 
+## Brand videos answer a real search (Sello, 25 Dec 2026)
+
+The six brand channels publish **up to** 2 Shorts and 1 video a day, and only when the title answers something people
+really type into YouTube. [`scripts/brand_video/demand.py`](scripts/brand_video/demand.py) asks YouTube's search box about every
+candidate (tool demos, guides, journal articles, products and the weekly store tour), takes the newest one that qualifies and names
+article Shorts after that search. **When nothing qualifies the slot stays empty with a "Nothing uploaded: no real search" notice. That is correct:
+do not fill it, re-run it or treat it as a missing upload.** If the search box cannot be read, the run fails instead of publishing
+unchecked. Check a title by hand: `python -m scripts.brand_video.demand "Gregorian to Ethiopian in Three Steps"`.
+
 ## Publishing to the daily network
 
 The three v3 workflows render the 21 Global Newsflix editions and six brands registered in

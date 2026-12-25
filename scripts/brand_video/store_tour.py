@@ -37,6 +37,12 @@ def choose(week):
     return ANGLES[week % len(ANGLES)], ANGLES[(week + 3) % len(ANGLES)]
 
 
+def tour_titles(week):
+    """This week's two titles without the live store's numbers (for the search check)."""
+    video, short = choose(week)
+    return [re.sub(r"\{\w+\}", "", title) for title in (video["title"], short["short_title"])]
+
+
 def ordered(rule, departments):
     if rule == "listed":
         return list(departments)

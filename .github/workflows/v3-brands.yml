@@ -1,6 +1,7 @@
-name: Brand channels v3 (2 Shorts + 1 video a day, 4K, narrator only)
+name: Brand channels v3 (up to 2 Shorts + 1 video a day, 4K, narrator only)
 run-name: "Brand channels v3 [${{ github.event.schedule || inputs.slot || 'manual' }}]"
 
+# Sello, 25 Dec 2026: an item is made only when its title answers a real search (scripts/brand_video/demand.py); empty slots are correct.
 # Sello's standard (11-12 Dec 2026): per channel per day 2 Shorts (max 2:59) + 1 video (max 5:00), 4K,
 # the channel's official logo, narration only, no on-screen text. Topics, live-site capture and the editorial
 # check come from scripts/brand_video; rendering is scripts/v3/brand.py.

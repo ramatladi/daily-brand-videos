@@ -1,0 +1,150 @@
+"""Brand videos are made only when their title answers a search people really type (Sello, 25 Dec 2026).
+
+Why: "Gregorian to Ethiopian in Three Steps" got 219 views against a channel median of 32, while titles nobody types
+got almost none. YouTube's own search box suggests what people type, so a title counts as a real search when the box
+offers a search that (1) covers most of the title's subject words, (2) has at least two of them, and (3) adds nothing
+the video doesn't cover. If nothing in a brand's list qualifies, that slot stays empty: that is correct, not a fault.
+If the search box cannot be read the run fails loudly; it never publishes unchecked and never skips quietly.
+
+    python -m scripts.brand_video.demand "Gregorian to Ethiopian in Three Steps" ["another title" ...]
+"""
+
+import json
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+COVER = 0.6            # share of a title clause's subject words the real search must contain
+MIN_SUGGESTIONS = 3    # the box must know the subject, not just echo one stray query
+FILLER = set("""a an and are as at be been before by can could do does for from get getting give go had has have how i if in into is it
+its just make me my new not of off on one only or our out over own really should so that the their them then there these they this to too
+up use using vs was we what when where which while who why will with without would you your here help every any all more most
+quick quickly simple simply easy fast three two four five six seven step steps minute minutes seconds guide tip tips explained review
+idea ideas thing things way ways know need needs best free online try live see right first specs spec mean matter matters buy
+journal article read watch today day days""".split())
+
+
+class SearchBoxUnavailable(RuntimeError):
+    """YouTube's search suggestions could not be read."""
+
+
+class NoSearch(RuntimeError):
+    """Nothing this brand could publish now answers a real search."""
+
+
+def stem(word):
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith("es") and word[-3] in "sxz":
+        return word[:-2]
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text.lower().replace("’", "'").replace("'", ""))
+
+
+def subject(text, skip=()):
+    return {stem(word) for word in tokens(text) if word not in FILLER and word not in skip}
+
+
+def clauses(title):
+    """The parts of a title a person could type: before and after a colon, dash or question mark."""
+    title = re.sub(r"#shorts", "", title.split(" | ")[0], flags=re.I)
+    return [part.strip(" .,!") for part in re.split(r"\s[–—-]\s|[:?!;|]\s*|\.\s+", title) if part.strip(" .,!")]
+
+
+def queries(clause):
+    """The clause as typed, then shorter beginnings of it (the box completes what has been typed so far)."""
+    words = re.sub(r"[^\w\s.'’&+-]", " ", clause).split()
+    found = [" ".join(words[:n]) for n in (len(words), 7, 5, 4, 3, 2) if n <= len(words)]
+    return list(dict.fromkeys(query.lower() for query in found if len(query) > 3))
+
+
+def search_box(query):
+    """What YouTube's search box offers for these words."""
+    url = "https://suggestqueries.google.com/complete/search?" + urllib.parse.urlencode(
+        {"client": "firefox", "ds": "yt", "hl": "en", "gl": "us", "oe": "utf-8", "q": query})
+    problem = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as answer:
+                return [str(item) for item in json.loads(answer.read().decode("utf-8", "replace"))[1]]
+        except (OSError, ValueError, IndexError) as error:
+            problem = error
+            time.sleep(2 * (attempt + 1))
+    raise SearchBoxUnavailable(f"YouTube's search suggestions could not be read: {problem}")
+
+
+class Demand:
+    """demand(title, about) -> the real search the title answers, or None. ``about`` is what the video also covers."""
+
+    def __init__(self, box=search_box, brand=""):
+        self.box, self.cache, self.brand = box, {}, set(tokens(brand)) | {brand.lower()}
+        self.passed, self.refused = [], []
+
+    def ask(self, query):
+        if query not in self.cache:
+            self.cache[query] = self.box(query)
+        return self.cache[query]
+
+    def __call__(self, title, about=""):
+        covered = subject(f"{title} {about}", self.brand)
+        for clause in clauses(title):
+            wanted = subject(clause, self.brand)
+            if len(wanted) < 2:
+                continue
+            for query in queries(clause):
+                offered = self.ask(query)
+                if len(offered) < MIN_SUGGESTIONS:
+                    continue
+                for real in offered:
+                    words = subject(real, self.brand)
+                    if (len(words & wanted) >= max(2, COVER * len(wanted)) and words <= covered
+                            and not self.brand & set(tokens(real))):
+                        self.passed.append((title, real))
+                        return real
+        self.refused.append(title)
+        return None
+
+    def report(self, limit=8):
+        return (f"no real search for {len(self.refused)} candidate title(s): "
+                + "; ".join(f"'{title}'" for title in self.refused[:limit]))
+
+
+def headline(search, title):
+    """The search in title case, keeping the spelling the article uses (I, SRT, ThinkPad)."""
+    own = {re.sub(r"[^\w]", "", word).lower(): word.strip(".,:;!?\"“”()") for word in title.split()}
+    small = {"a", "an", "and", "at", "for", "in", "of", "on", "or", "the", "to", "with", "vs", "from"}
+    out = []
+    for number, word in enumerate(search.split()):
+        kept = own.get(re.sub(r"[^\w]", "", word).lower(), word)
+        if any(letter.isupper() for letter in kept[1:]) or kept == "I":
+            out.append(kept)
+        elif number and word in small:
+            out.append(word)
+        else:
+            out.append(word[:1].upper() + word[1:])
+    return " ".join(out)
+
+
+def lead_with(plan, search, publisher):
+    """Name an article's Short after the search it answers (it used to end in "One Journal Tip") and tag both with it."""
+    from .editorial import branded_title
+
+    short, video = plan["short"], plan["video"]
+    if re.search(r" – One (?:Journal|Quick) Tip", short["title"]):
+        title = branded_title(headline(search, plan["source"]["title"]), publisher)
+        short["title"] = (title if title.lower() != video["title"].lower()
+                          else branded_title(headline(search, plan["source"]["title"]) + ": One Tip", publisher))
+    for cut in (short, video):
+        cut["tags"] = [search, *cut["tags"]]
+    return plan
+
+
+if __name__ == "__main__":
+    demand = Demand()
+    for given in sys.argv[1:]:
+        print(f"{'YES' if (answer := demand(given)) else 'no '}  {given}" + (f"  <-  {answer}" if answer else ""))

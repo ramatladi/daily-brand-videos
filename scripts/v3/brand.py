@@ -18,7 +18,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from scripts.brand_video.editorial import verify_brand_editorial
+from scripts.brand_video.demand import Demand
+from scripts.brand_video.editorial import BRAND_NAMES, verify_brand_editorial
+from scripts.brand_video.fresh import NothingNew
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
@@ -177,7 +179,7 @@ def render(kind, cut, capture, folder, voice):
     return output, seconds
 
 
-def fresh_brand(brand, day, kinds, used, folder, *, guides_only=False):
+def fresh_brand(brand, day, kinds, used, folder, *, guides_only=False, demand=None):
     """({kind: cut}, {kind: capture}) of things this demo brand's channel does not have yet."""
     from scripts.brand_video.fresh import fresh_items
     from scripts.brand_video.guides import capture_guide, select_guide
@@ -188,8 +190,8 @@ def fresh_brand(brand, day, kinds, used, folder, *, guides_only=False):
         return plan, captures
 
     items = fresh_items(
-        brand, day, kinds, used, folder, guides_only=guides_only, demo_source=demo_source,
-        guide_plan=lambda taken, wanted: select_guide(brand, day, used_urls=taken["urls"], used_titles=taken["titles"], kinds=wanted),
+        brand, day, kinds, used, folder, guides_only=guides_only, demand=demand, demo_source=demo_source,
+        guide_plan=lambda taken, wanted: select_guide(brand, day, used_urls=taken["urls"], used_titles=taken["titles"], kinds=wanted, demand=demand),
         guide_capture=lambda plan, target, kind: capture_guide(plan, target, kind=kind))
     return {kind: item[0] for kind, item in items.items()}, {kind: item[1] for kind, item in items.items()}
 
@@ -223,14 +225,28 @@ def main():
     if args.brand not in DEMOS and not swap:
         extra["used_urls"] = tuple(used["urls"])   # journals and products: never a story already posted
     day, capture_folder = now.date().isoformat(), Path(tempfile.mkdtemp(prefix="brand-v3-")) / "capture"
-    if args.brand in DEMOS and not swap and not args.offering:
-        plan, captures = fresh_brand(args.brand, day, kinds, used, capture_folder, guides_only=args.guides)
-        kinds = [kind for kind in kinds if kind in plan]
-    else:
-        if args.brand == "tenthcommerce" and not swap:
-            extra["used_titles"] = tuple(used["titles"])
-        plan, captures, _proof = source_for(args.brand, day, args.offering, capture_folder, **extra)
-        verify_brand_editorial(plan)
+    # Sello, 25 Dec 2026: only titles that answer a real search (demand.py). A named offering or a redo is his own choice.
+    demand = None if swap or args.offering else Demand(brand=BRAND_NAMES[args.brand])
+    try:
+        if args.brand in DEMOS and not swap and not args.offering:
+            plan, captures = fresh_brand(args.brand, day, kinds, used, capture_folder, guides_only=args.guides, demand=demand)
+        else:
+            if args.brand not in DEMOS and not swap:
+                extra["used_titles"] = tuple(used["titles"])
+                extra["demand"] = demand
+            plan, captures, _proof = source_for(args.brand, day, args.offering, capture_folder, **extra)
+            verify_brand_editorial(plan)
+        kinds = [kind for kind in kinds if kind in captures]
+    except (ValueError, NothingNew):
+        if not demand or demand.passed or not demand.refused:
+            raise   # a real fault: something qualified but could not be made, or there was nothing to look at
+        reason = demand.report()
+        (folder / "result.json").write_text(json.dumps({"brand": args.brand, "date": day, "skipped": reason}, ensure_ascii=False, indent=1),
+                                            encoding="utf-8")
+        print(f"V3_BRAND_SKIPPED {reason}")
+        return
+    if demand:
+        print("V3_SEARCHES " + json.dumps(demand.passed, ensure_ascii=False) + " refused " + str(len(demand.refused)))
     voice = Kokoro(*speech_assets(Path("voice-assets")))
     logo = official_logo(args.brand, folder)
     result = {"brand": args.brand, "date": now.date().isoformat()}

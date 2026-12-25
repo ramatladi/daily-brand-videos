@@ -546,12 +546,14 @@ def walk_of(cut):
     return stops
 
 
-def select_commerce(day, *, slots=("short-morning", "video"), product_url_override=None, used_urls=(), used_titles=(), headless=True):
+def select_commerce(day, *, slots=("short-morning", "video"), product_url_override=None, used_urls=(), used_titles=(), headless=True,
+                    demand=None, kinds=("video", "short")):
     """Plan today's themed TenthCommerce items: Review, Compare, Pairings or Spec Decoder.
 
     Each slot gets its theme from theme_for(); each item uses a different product where possible. Every
     claim comes from the live listings: the product's own specifications, the store's "How it compares"
-    rivals and its "Goes well with" pairings.
+    rivals and its "Goes well with" pairings. With ``demand`` (demand.py) a requested item must answer a real search; a kind
+    with none is listed in plan["unsearched"] and is not published.
     """
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
@@ -577,8 +579,9 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                 offset = (day.toordinal() * 3 + SLOTS[slot]) % len(links)
                 order = [url for url in links[offset:] + links[:offset] if not already_posted(url, seen)]
                 order = [url for url in order if url not in taken] + [url for url in order if url in taken]
-                chosen, last_error = None, None
-                for theme in (theme_for(day, slot), "review"):
+                chosen, last_error, spare = None, None, None
+                gated = demand is not None and kind in kinds
+                for theme in dict.fromkeys((theme_for(day, slot), "review", *(("compare", "decoder", "pairings") if gated else ()))):
                     for url in order[:24]:
                         if cache.get(url, True) is None:
                             continue
@@ -591,11 +594,20 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                             last_error = error
                             continue
                         cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
+                        if cut is not None and gated:
+                            search = demand(cut["title"], f"{source['title']} {' '.join(cut['tags'])}")
+                            if not search:
+                                spare = spare or (theme, source, cut)
+                                continue
+                            cut["tags"] = [search, *cut["tags"]]
                         if cut is not None:
                             chosen = (theme, source, cut)
                             break
                     if chosen:
                         break
+                if not chosen and spare:
+                    chosen = spare
+                    plan.setdefault("unsearched", []).append(kind)
                 if not chosen:
                     raise ValueError(f"No sufficiently documented TenthCommerce product: {last_error or 'none fit'}")
                 theme, source, cut = chosen

@@ -360,8 +360,12 @@ def episode_plan(brand, source, page):
     }
 
 
-def select_journal(brand, day, *, article_url=None, used_urls=(), reader=fetch_public):
-    """Select an unused published story; hold the pair if article art is absent."""
+def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=(), demand=None, reader=fetch_public):
+    """Select an unused published story that answers a real search (demand.py); hold the pair if article art is absent."""
+    from scripts.v3.history import normal_title
+
+    from .demand import lead_with
+
     site = SITES[brand]
     day = date.fromisoformat(day) if isinstance(day, str) else day
     seen = {site.article_url(url) for url in used_urls} | set(used_urls)
@@ -369,12 +373,20 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), reader=fetch_p
     if article_url and not urls[0]:
         raise ValueError("Use a public journal article URL on the selected brand's website")
     image_error = None
-    for url in [url for url in urls if not already_posted(url, seen)][:12]:
+    for url in [url for url in urls if not already_posted(url, seen)][:60 if demand else 12]:
         try:
             page = parse_page(reader(url))
+            search = demand(page.title, " ".join(page.sections)) if demand else None
+            if demand and not search:
+                continue
             source = read_journal(site, url, page, day)
             _, source["image_details"] = verified_image(source["image"], reader)
-            return episode_plan(brand, source, page)
+            plan = episode_plan(brand, source, page)
+            if search:
+                lead_with(plan, search, plan["video"]["framing"]["brand"])
+                if any(normal_title(plan[kind]["title"]) in used_titles for kind in ("video", "short")):
+                    continue
+            return plan
         except JournalImageUnavailable as error:
             image_error = image_error or error
         except (OSError, ValueError):
