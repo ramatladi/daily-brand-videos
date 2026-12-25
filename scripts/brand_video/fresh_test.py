@@ -144,6 +144,26 @@ class GuideTests(unittest.TestCase):
                 self.assertIn(step, told)
         self.assertIn("https://contifield.com/guides", str(plan["video"]))
 
+    def test_a_guide_video_uses_the_tool_in_step_with_the_words(self):
+        """First render, 26 Dec 2026: the tool's page only scrolled, so nobody saw a value typed or a result."""
+        from .guide_actions import PACE, RESULT, RUN, SCRIPTS, TOOL, schedule, script_for
+        told = "Take the ratio. Type 450 and 600 into the tool, which goes straight to 3:4."
+        script = [("", TOOL, "/tools/ratio-simplifier"), ("Type 450", RUN), ("not said", RUN), ("which goes", RESULT, "3:4")]
+        times = [at for at, _ in schedule(script, told)]
+        self.assertEqual([0.0, 3 / PACE, 3 / PACE, 10 / PACE], times)   # a cue nobody says follows the one before it
+        address = "https://contifield.com/guides/"
+        for slug, sections in SCRIPTS.items():
+            for heading, own in sections.items():
+                self.assertIs(own, script_for(address + slug, heading, "/tools/x"))
+                self.assertEqual("", own[0][0], f"{slug}: {heading} must open its page first")
+        new = script_for(address + "a-new-guide", "Any section", "/tools/sha256-file-checksum")
+        self.assertEqual([TOOL, "/tools/sha256-file-checksum"], list(new[0][1:]))
+        self.assertIn(("", RUN), new)   # a guide without its own script still shows its tool working
+        self.assertIsNone(script_for(address + "a-new-guide", "Any section", "/countries"))
+        self.assertTrue(guides.tool_guide("contifield", address + "simplify-ratios"))
+        self.assertFalse(guides.tool_guide("contifield", "https://contifield.com/this-week/2026-w52/fuel"))
+        self.assertFalse(guides.tool_guide("frontier36", "https://frontier36.com/guides/shrink-a-video"))
+
     def test_future_guides_wait(self):
         url = "https://contifield.com/this-week/2026-w53/holidays"
         body = '<p><a href="/public-holidays">All holidays</a></p>'
