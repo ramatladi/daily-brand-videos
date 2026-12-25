@@ -124,14 +124,22 @@ def capture_guide(plan, output, *, kind, reader=fetch_public):
             path.write_bytes(data)
             files.append(path)
         return None, [files[index % len(files)] for index in range(len(beats))], files[0]
-    return record_pages(beat_pages(plan["source"]["pages"], beats, GUIDES[plan["brand"]].section_pages), beats, output, kind)
+    return record_pages(beat_pages(plan["source"]["pages"], beats, GUIDES[plan["brand"]].section_pages), beats, output, kind,
+                        guide=plan["source"]["url"] if tool_guide(plan["brand"], plan["source"]["url"]) else None)
 
 
-def record_pages(targets, beats, output, kind):
-    """A continuous recording of each beat's page, from its heading down (the site's banners sit above it)."""
+def tool_guide(brand, url):
+    """Contifield's how-to guides are about using a tool, so their videos use it (guide_actions)."""
+    return GUIDES[brand].whole and urlsplit(url).path.startswith(GUIDES[brand].listing.rstrip("/") + "/")
+
+
+def record_pages(targets, beats, output, kind, guide=None):
+    """A continuous recording of each beat's page, from its heading down (the site's banners sit above it).
+    guide: the address of a how-to guide, whose tools are used on screen instead."""
     from playwright.sync_api import Error as BrowserError, sync_playwright
 
     from .demos import VIEWPORTS, video_properties
+    from .guide_actions import GUIDE, ZOOM, ToolDemo, script_for
 
     size = VIEWPORTS["wide" if kind == "video" else "vertical"]
     viewport = {"width": size[0], "height": size[1]}
@@ -143,14 +151,27 @@ def record_pages(targets, beats, output, kind):
                    runner.chromium.launch(executable_path=os.environ.get("CHROME")))
         try:
             context = browser.new_context(viewport=viewport, record_video_size=viewport, record_video_dir=output / "raw",
-                                          locale="en-US", timezone_id="Africa/Johannesburg")
+                                          locale="en-GB" if guide else "en-US", timezone_id="Africa/Johannesburg")
             page = context.new_page()
             started = time.monotonic()
             consent = page.get_by_role("button", name=re.compile(r"^(Reject analytics|Reject all|Decline|Decline all)$"))
             page.add_locator_handler(consent.first, lambda button: button.click(timeout=3000))
             shown, position = None, 0
+            demo = ToolDemo(page, "https://" + host, guide, ZOOM[kind]) if guide else None
+            if demo:
+                demo.open(GUIDE)   # the guide's own title and summary open the video, while the narrator reads them
+                page.wait_for_timeout(900)
             for index, beat in enumerate(beats):
                 target = targets[index]
+                script = script_for(guide, beat["heading"], urlsplit(target).path) if demo and index else None
+                if demo and (script or not index):
+                    if not index:
+                        page.screenshot(path=still)
+                    begin = time.monotonic() - started
+                    demo.tell(script or [("", GUIDE)], beat["heading"] if index else "", beat["narration"])
+                    scenes.append({"start": round(begin, 3), "end": round(time.monotonic() - started, 3)})
+                    shown = None
+                    continue
                 if target != shown:
                     response = page.goto(target, wait_until="domcontentloaded", timeout=45000)
                     if not response or not response.ok or urlsplit(page.url).netloc != host:
