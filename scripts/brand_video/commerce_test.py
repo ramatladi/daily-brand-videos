@@ -53,6 +53,21 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual({A, B}, {b["evidence"]["url"] for b in cut["beats"]})
         self.assertIn(" vs ", cut["title"])
 
+    def test_a_short_makes_one_point_and_fits_half_a_minute(self):
+        for theme in THEMES:
+            cut = themed_cut(theme, SOURCE, "short", EXTRAS[theme])
+            words = len(" ".join(b["narration"] for b in cut["beats"]).split())
+            self.assertLessEqual(words, 78, theme)
+            self.assertGreaterEqual(words, 34, theme)
+            self.assertLessEqual(len(cut["beats"]), 3, theme)
+
+    def test_a_short_comparison_talks_about_the_spec_that_differs(self):
+        same = {**SOURCE["facts"][1]}
+        rival = {**RIVAL, "facts": [dict(SOURCE["facts"][0]), {**same, "value": "16 GB"}], "label": "spend less"}
+        spoken = " ".join(b["narration"] for b in themed_cut("compare", SOURCE, "short", {"rival": rival})["beats"])
+        self.assertIn("Look at the memory first", spoken)
+        self.assertIn("The second lists 16 GB", spoken)
+
     def test_pairings_visit_each_paired_listing_and_explain_its_role(self):
         cut = themed_cut("pairings", SOURCE, "video", EXTRAS["pairings"])
         urls = [b["evidence"]["url"] for b in cut["beats"]]
