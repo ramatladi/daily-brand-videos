@@ -44,6 +44,7 @@ class DemandTests(unittest.TestCase):
     def test_a_game_name_alone_is_not_a_search_for_the_game(self):
         title = "Harbor City: driving deliveries and building a fortune in 3D"
         self.assertIsNone(Demand(lambda q: ["harbor city"] * 3, brand="Nuna Gaming")(title))
+        self.assertIsNone(Demand(lambda q: ["how to play ball"] * 3, brand="Nuna Gaming")("How to play Ball Balance: rules, controls and tips"))
         self.assertEqual("harbor city game", Demand(lambda q: ["harbor city game"] * 3, brand="Nuna Gaming")(title))
 
     def test_the_brand_is_not_a_search(self):

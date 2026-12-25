@@ -28,7 +28,8 @@ journal article read watch today day days""".split())
 
 # "How to do the Asr prayer" is not answered by "where the Asr prayer begins": the kind of question must be the title's own.
 QUESTIONS = set("how what when where which who why can does is are should vs".split())
-# A game's own name ("Harbor City") is often a place or another product: a two-word match must also say it is a game.
+# A game's own name ("Harbor City") is often a place or another product, and part of one ("play ball") is
+# another thing altogether: the search must hold the whole name and say it is a game.
 GAMES = set("game games online play browser puzzle gameplay 3d".split())
 
 
@@ -112,7 +113,7 @@ class Demand:
                     continue
                 for real in offered:
                     words, said = subject(real, self.brand), set(tokens(real))
-                    if (said & QUESTIONS) - asked or (games and len(words & wanted) < 3 and not said & GAMES):
+                    if (said & QUESTIONS) - asked or (games and (not said & GAMES or not wanted - {stem(w) for w in GAMES} <= words)):
                         continue
                     if (len(words & wanted) >= max(2, COVER * len(wanted)) and words <= covered
                             and not self.brand & said):
