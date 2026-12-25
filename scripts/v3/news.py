@@ -7,8 +7,10 @@ sources and image credits go in the YouTube description instead.
 Shorts are 2160x3840 and at most 2 min 59 s; videos are 3840x2160 and at most 5 min.
 One Short and one video a day per edition (Sello, 16 Dec 2026). Since the YouTube audit (25 Dec 2026):
 - both open on the story itself, picture and voice from the first frame, with no silent logo card and no greeting;
-- a Short tells ONE story in 15-35 s and ends on what it means or what happens next;
-- the video is a bulletin of the edition's other stories: nothing is told in both;
+- a Short covers several stories (Sello chose to keep this on 25 Dec 2026), each told in up to 35 s and ended on what happens next;
+- the video tells the edition's other stories: nothing is told in both;
+- nothing is translated (Sello, 25 Dec 2026: "just post in English"). An edition short of English stories of its own takes
+  English stories about its country from the other editions, and then world stories;
 - every story passes scripts.v3.quality first. An uncertain one is held, with its reason in the log and in result.json.
 """
 
@@ -31,8 +33,8 @@ from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, read_english_script, speech_assets
 from urllib.parse import urlsplit
 
-from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, edition_url,
-                                          fetch, iter_stories)
+from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, base_language,
+                                          edition_feed, edition_url, fetch, iter_stories, substantial)
 from scripts.v3 import quality
 from scripts.v3.script_text import MAX_BYTES, clean_credit, public, size
 from scripts.v3.shortlinks import posted
@@ -41,19 +43,19 @@ from scripts.v3.shots import encode_sequence, plan_shots, shot_count
 BRAND = Path(__file__).resolve().parents[2] / "assets" / "brand" / "globalnewsflix"
 NAVY = (17, 21, 33)
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
-LIMIT = {"video": 295.0, "short": 35.0}  # hard caps 300 s and 179 s; one-story Shorts are tested at 15-35 s
-STORIES = {"video": 10, "short": 1}  # a Short is one story; the video holds as many others as fit
-MIN_STORIES = 2  # one for the Short and at least one other for the video
+LIMIT = {"video": 295.0, "short": 175.0}  # hard caps 300 s and 179 s, with margin
+TOLD = 35.0  # seconds one story may take in a Short
+STORIES = {"video": 10, "short": 8}  # as many as fit the time limit, up to this
+MIN_STORIES = 2  # every upload covers several stories; a lone story waits for the next day
 # A small edition gets only a few illustrated stories a day. Telling all of them at once left one or none for the next
 # day, so its channel had uploads only every second day (ZA, IE, IS, SG and IL, 15-21 Dec 2026). With 4 to 7 stories,
 # two still-fresh ones wait for tomorrow; fewer stories are each told in more detail (sentence_count).
 SCARCE = range(4, 8)
-SENTENCES = {"video": 4, "short": 1}
-MORE_SENTENCES = {"video": 7, "short": 7}  # with few stories, each is told in more detail to use the time
+SENTENCES = {"video": 4}
+MORE_SENTENCES = {"video": 7}  # with few stories, each is told in more detail to use the time
 ENOUGH = 8  # fresh stories after which older ones are not looked for
 DEPTH = 40  # articles read per list: one batch now needs more stories than the older single-story videos
 FPS = 25
-SHORTEST = 17  # estimated seconds a story must fill to carry a Short; the narrator is a little quicker (15 s at least)
 GAP = 0.12  # seconds of breath between sentences
 PAN = 1.10  # photo is prepared 10% larger than the frame and panned slowly
 
@@ -272,17 +274,51 @@ def source_reader():
     return read
 
 
+ENGLISH = ("WW", "GB", "US", "IE", "AU", "CA", "NZ", "ZA", "SG", "IS")   # editions written in English, or partly
+
+
+def elsewhere(edition, download, now, inspected, world=False):
+    """Fresh English stories the other editions carry: about this edition's country, or world news. The address holds the
+    headline, so only likely pages are opened. World news starts at a different place for each channel, so that the smaller
+    channels do not all lead with the same story on the same day."""
+    now_ms = int(now.timestamp() * 1000)
+    others = [code for code in ENGLISH if code != edition]
+    if world:
+        others = ["WW"] if edition != "WW" else ["GB", "US"]
+    elif edition not in LOCAL:
+        return
+    for other in others:
+        try:
+            rows = list(edition_feed(other, download, now, language="en"))
+        except (OSError, ValueError) as error:
+            print(f"::warning::The {other} list is unavailable: {error}")
+            continue
+        if world and rows:
+            turn = sorted(EDITION_NAMES).index(edition) % len(rows)
+            rows = rows[turn:] + rows[:turn]
+        opened = 0
+        for article_id, url in rows:
+            if article_id in inspected or opened >= DEPTH:
+                continue
+            slug = urlsplit(url).path.rstrip("/").rpartition("/")[2].replace("-", " ")
+            if not world and not re.search(rf"\b(?:{LOCAL[edition]})\b", slug, re.I):
+                continue
+            opened += 1
+            story = _download_story(url, article_id, other, now_ms, download)
+            if story and base_language(story.language) == "en" and substantial(story) and (world or about(edition, story)):
+                yield story
+
+
 def pick_stories(edition, now, count, scripts, used=None):
     """Fresh illustrated stories first; anything this channel already narrated (by link or title) is skipped.
-    If the edition has too few stories inside the 48-hour window (common for DK, HK, LU, MC), the list is topped up
-    with the edition's own stories from the past week (Sello, 15 Dec 2026: those channels had nothing public)."""
+    An edition with too few of its own is topped up in rounds: English stories about its country from the other editions,
+    its own from the past week (Sello, 15 Dec 2026: those channels had nothing public), then world news."""
     from scripts.v3.history import normal_title
 
     used = used or {"urls": [], "titles": []}
     seen_urls = {u.rstrip("/") for u in used["urls"]}
     seen_titles = set(used["titles"])
-    picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0, "failed the translation check": 0,
-                                                "held by the editorial check": 0, "told already in other words": 0}
+    picked, inspected, passed_over = [], set(), {"already on the channel": 0, "no usable photo": 0, "held by the editorial check": 0, "told already in other words": 0}
     download = source_reader()
     unusable = {}   # reason -> article ids the site offers but a round-up cannot use
 
@@ -294,27 +330,15 @@ def pick_stories(edition, now, count, scripts, used=None):
             return
         yield from iter_stories(edition, download=download, now=now, language="en", exclude=inspected,
                                 stale_ms=stale_ms, depth=DEPTH, why=unusable if stale_ms else None)
-        # A feed can contain English stories but no usable pair after history and photo checks.
-        if len(picked) < min(count, MIN_STORIES):
-            for story in iter_stories(edition, download=download, now=now, exclude=inspected, stale_ms=stale_ms, depth=DEPTH,
-                                      why=unusable if stale_ms else None):
-                if story.id in inspected:
-                    continue
-                if posted((story.canonical or "").rstrip("/"), seen_urls):
-                    inspected.add(story.id)
-                    passed_over["already on the channel"] += 1   # Denmark, 23 Dec 2026: "0 new" without a reason
-                    continue
-                translated = english_story(story)
-                if translated is None:
-                    inspected.add(story.id)
-                    passed_over["failed the translation check"] += 1   # Monaco, 23 Dec 2026: lost without a word
-                else:
-                    yield translated
-                if len(picked) >= min(count, ENOUGH):
-                    break
 
-    for stale_ms in (0, STALE_FALLBACK_MS):
-        for story in candidates(stale_ms):
+    # Its own fresh stories, those the other editions tell about its country, its own of the past week, then world news.
+    rounds = [("own", lambda: candidates(0))]
+    if not scripts:
+        rounds += [("country", lambda: elsewhere(edition, download, now, inspected)), ("week", lambda: candidates(STALE_FALLBACK_MS)),
+                   ("world", lambda: elsewhere(edition, download, now, inspected, world=True))]
+    for name, found in rounds:
+        before = len(picked)
+        for story in found():
             if story is None or story.id in inspected:
                 continue
             inspected.add(story.id)
@@ -339,12 +363,11 @@ def pick_stories(edition, now, count, scripts, used=None):
                 seen_titles.add(normal_title(story.title))
             else:
                 passed_over["no usable photo"] += 1
-            if len(picked) >= count:
-                return picked
-        if stale_ms == 0 and picked and len(picked) >= min(count, ENOUGH):
-            return picked
-        if stale_ms == 0:
-            print(f"V3_FALLBACK {edition}: {len(picked)} fresh story(ies); adding the edition's own stories from the past week")
+            if len(picked) >= (count if name == "own" else min(count, ENOUGH)):
+                break
+        print(f"V3_ROUND {edition} {name}: {len(picked) - before} story(ies)")
+        if len(picked) >= min(count, ENOUGH):
+            break
     print(f"V3_PICKED {edition}: {len(picked)} new; passed over " + ", ".join(f"{n} {why}" for why, n in passed_over.items()))
     if len(picked) < MIN_STORIES and unusable:
         print(f"V3_UNUSABLE {edition}: " + ", ".join(f"{len(ids)} {why}" for why, ids in sorted(unusable.items())))
@@ -388,9 +411,9 @@ SAID = re.compile(r"\b(?:said|says|told|tells|added|adds|wrote|asked|according t
 
 
 def short_script(story, limit=None):
-    """One story for one Short: the headline as the hook, the facts, then the pay-off. Only the article's own sentences are used,
+    """One story of a Short: the headline as the hook, the facts, then the pay-off. Only the article's own sentences are used,
     in the article's order; a sentence that leans on one that was left out ("He said...") is never the pay-off."""
-    room = (limit or LIMIT["short"]) - 3   # breaths between sentences, and names the narrator takes slowly
+    room = (limit or TOLD) - 3   # breaths between sentences, and names the narrator takes slowly
     hook = spoken_headline(story.title)
     lines, follows, today = [], True, datetime.now(TIMEZONE).date()
     for line in [*sentences(story.synopsis), *[s for p in story.paragraphs for s in sentences(p)]]:
@@ -497,9 +520,11 @@ def render(kind, edition, stories, folder, model):
         total += encode_sequence(images, (width, height), wav, seconds, out, FPS, overlay)
         parts.append(out)
 
+    stories = stories[:STORIES[kind]]
     count = sentence_count(kind, stories, edition) if kind == "video" else 0
+    each = max(18.0, min(TOLD, (LIMIT["short"] - 2) / len(stories)))
     for number, (story, photo) in enumerate(stories, 1):
-        text = spoken(story, count) if kind == "video" else short_script(story)
+        text = spoken(story, count) if kind == "video" else short_script(story, each)
         item = entry(story, text)
         if total + narration_seconds(text) + (8 if kind == "video" else 0) > LIMIT[kind] or not fits_description(edition, kind, [*used, item]):
             continue   # a later, shorter story may still fit
@@ -507,14 +532,14 @@ def render(kind, edition, stories, folder, model):
         used.append(item)
         if len(used) == 1:
             thumbnail(photo, kind, folder / f"{kind}-thumb.jpg")
-        if len(used) >= (1 if kind == "short" else STORIES[kind]):
+        if len(used) >= STORIES[kind]:
             break
     if not used:
         raise ValueError(f"No illustrated story fits the {kind}")
     if kind == "video":   # a Short ends on its pay-off; the invitation is in the description
         captions.append((total, total + narration_seconds(closing(edition)), closing(edition)))
         add("outro", closing(edition), ident, 0, True)
-    (folder / f"{kind}.vtt").write_text(vtt(captions), encoding="utf-8")   # for review; never uploaded (Sello, 11 Dec 2026)
+    (folder / f"{kind}.vtt").write_text(vtt(captions), encoding="utf-8")   # a caption track viewers can switch on; nothing is drawn on the picture
     listing = folder / f"{kind}.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
     output = folder / f"{kind}.mp4"
@@ -560,16 +585,18 @@ def about(edition, story):
 
 
 def allocate(edition, stories, kinds):
-    """{kind: its stories}: the Short gets one, the video all the others, and none is told twice (122 of 129 days repeated at least one
-    story between them, 11-25 Dec 2026). The Short takes the first story about the edition's own country."""
+    """{kind: its stories}. Both uploads cover several stories, and none is told in both (122 of 129 days repeated at least one,
+    11-25 Dec 2026). Stories about the edition's own country come first and are dealt out in turn, so both can open on one.
+    With too few for two round-ups, the Short gets them all and the video waits."""
     rest = sorted(stories, key=lambda item: not about(edition, item[0]))   # stable: the site's own order otherwise
-    if "short" not in kinds:
-        return {"video": rest}
-    own = next((item for item in rest if narration_seconds(short_script(item[0])) >= SHORTEST), None)
-    plan = {"short": [own] if own else []}
-    if "video" in kinds:
-        plan["video"] = [item for item in rest if item is not own]
-    return plan
+    if len(rest) < MIN_STORIES:
+        return {kind: [] for kind in kinds}
+    if not {"short", "video"} <= set(kinds):
+        return {kind: rest for kind in kinds}
+    if len(rest) < 2 * MIN_STORIES:
+        return {"short": rest, "video": []}
+    short = rest[::2][:STORIES["short"]]
+    return {"short": short, "video": [item for item in rest if all(item is not other for other in short)]}
 
 
 def metadata(edition, now, kind, used):
@@ -633,7 +660,7 @@ def main():
     result = {"edition": args.edition, "date": now.date().isoformat()}
     if HELD:
         result["held"] = HELD
-    if len(stories) < (1 if "short" in kinds else MIN_STORIES):   # nothing is used up, so tomorrow can carry it
+    if len(stories) < MIN_STORIES:   # nothing is used up, so tomorrow can carry it
         result["skipped"] = f"{len(stories)} illustrated story(ies), too few" + (f"; {len(HELD)} held by the editorial check" if HELD else "")
         (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"V3_SKIPPED {result['skipped']}")
@@ -644,7 +671,7 @@ def main():
             print(f"V3_HELD {len(held)} story(ies) kept for tomorrow's round-up: " + ", ".join(s.id for s, _ in held))
     for kind, own in allocate(args.edition, stories, kinds).items():
         if not own:
-            print(f"V3_SKIPPED {kind}: " + ("no story fills 15 seconds" if kind == "short" else "its only story is in the Short, and none is told twice"))
+            print(f"V3_SKIPPED {kind}: " + "too few stories for a second round-up, and none is told twice")
             continue
         path, seconds, used_stories = render(kind, args.edition, own, folder, model)
         print(f"V3_STORIES {kind}: {len(used_stories)} stories in {seconds:.0f} s")

@@ -54,13 +54,13 @@ class NewsTests(unittest.TestCase):
         self.assertTrue(220 <= seconds <= 300, seconds)
         self.assertEqual(thumb.call_count, 1)
 
-    def test_a_short_is_one_story_of_15_to_35_seconds(self):
+    def test_a_short_covers_several_stories_and_each_ends_on_its_pay_off(self):
         story = article("Ferry service to Waiheke Island resumes on Monday", "Sailings stopped after a storm damaged the main wharf last week.", [
             "Engineers replaced eleven timber piles and tested the ramp on Friday. Commuters used a barge from Half Moon Bay in the meantime. "
             "He said the work was finished early. Auckland Transport will add two evening sailings until the end of January."])
-        seconds, used, _ = narrate("short", [story, *stories(3)])
-        self.assertEqual(1, len(used))
-        self.assertTrue(15 <= seconds <= 35, seconds)
+        seconds, used, _ = narrate("short", [story, *stories(5, words=12)])
+        self.assertGreaterEqual(len(used), 4)
+        self.assertLessEqual(seconds, 179)
         script = used[0]["script"]
         self.assertTrue(script.startswith("Ferry service to Waiheke Island resumes on Monday."), script)
         self.assertNotIn("He said", script)   # its "he" was never introduced
@@ -109,17 +109,32 @@ class NewsTests(unittest.TestCase):
             _, used, _ = narrate("video", [items[0], items[1], items[2]])
         self.assertEqual([u["id"] for u in used], ["0", "2"])
 
-    def test_no_story_is_in_both_uploads_and_the_short_is_local(self):
-        items = stories(7)
+    def test_both_uploads_are_round_ups_and_no_story_is_in_both(self):
+        for total in range(1, 19):
+            plan = news.allocate("ZA", stories(total), ["short", "video"])
+            short, video = [[s.id for s, _ in plan[kind]] for kind in ("short", "video")]
+            self.assertFalse(set(short) & set(video))
+            self.assertTrue(all(len(own) != 1 for own in (short, video)), total)
+            self.assertEqual(total if total > 1 else 0, len(short) + len(video))
+        items = stories(6)
         items[4][0].title = "Beitbridge border post clears its Christmas queue"
-        plan = news.allocate("ZA", items, ["short", "video"])
-        self.assertEqual(["4"], [s.id for s, _ in plan["short"]])
-        self.assertEqual(["0", "1", "2", "3", "5", "6"], [s.id for s, _ in plan["video"]])
-        self.assertEqual(7, len(news.allocate("ZA", items, ["video"])["video"]))
+        self.assertEqual("4", news.allocate("ZA", items, ["short", "video"])["short"][0][0].id)
+        self.assertEqual(6, len(news.allocate("ZA", items, ["video"])["video"]))
 
-    def test_a_story_too_thin_for_a_short_goes_to_the_video(self):
-        thin = stories(1, words=2)
-        self.assertEqual({"short": [], "video": thin}, news.allocate("ZA", thin, ["short", "video"]))
+    def test_a_thin_edition_is_filled_from_the_other_editions_in_english(self):
+        """Germany's stories are in German. Nothing is translated: English stories about Germany come first, then world news."""
+        site = {"GB": [("a1", "Berlin zoo reopens its aquarium")], "WW": [("b1", "Volcano erupts in Iceland"), ("b2", "Berlin mayor resigns")]}
+        feed = lambda other, *a, language=None, **k: iter([(i, f"https://globalnewsflix.com/a/{i}/{t.lower().replace(' ', '-')}") for i, t in site.get(other, [])])
+        page = lambda url, i, other, *a: SimpleNamespace(id=i, title=next(t for n, t in site[other] if n == i), synopsis="It happened on Friday.",
+                                                         paragraphs=["Officials met."], canonical=url, language="en", image="i")
+        with mock.patch.object(news, "edition_feed", side_effect=feed), mock.patch.object(news, "_download_story", side_effect=page), \
+                mock.patch.object(news, "substantial", return_value=True), mock.patch.object(news, "iter_stories", side_effect=lambda *a, **k: iter([])), \
+                mock.patch.object(news, "load_photo", return_value=object()), mock.patch.object(news, "english_story") as translate, \
+                mock.patch.object(news.quality, "story_faults", return_value=[]), mock.patch("builtins.print"):
+            found = [s.id for s, _ in news.pick_stories("DE", datetime(2026, 12, 25, tzinfo=news.TIMEZONE), 18, [])]
+        self.assertEqual({"a1", "b2"}, set(found[:2]))
+        self.assertEqual("b1", found[2])
+        translate.assert_not_called()
 
     def test_sentences_do_not_end_at_abbreviations(self):
         self.assertEqual(["A fire in St. Gallen injured nine people.", "The U.S. Senate votes at 5 p.m. on Friday.", "Dr. Smith agreed."],
@@ -140,7 +155,8 @@ class NewsTests(unittest.TestCase):
         bad[0].title = "Jerusalem won 75:82 and ⁇ ins a perfect balance"
         found = lambda *a, language=None, exclude=(), **k: iter([s for s, _ in (good, bad) if s.id not in exclude] if language else [])
         news.HELD.clear()
-        with mock.patch.object(news, "iter_stories", side_effect=found), mock.patch.object(news, "load_photo", return_value=object()), \
+        with mock.patch.object(news, "iter_stories", side_effect=found), mock.patch.object(news, "elsewhere", side_effect=lambda *a, **k: iter([])), \
+                mock.patch.object(news, "load_photo", return_value=object()), \
                 mock.patch("builtins.print") as log:
             self.assertEqual(["0"], [s.id for s, _ in news.pick_stories("ZA", None, 11, [])])
         self.assertIn("broken character U+2047", news.HELD[0]["reasons"][0])
@@ -184,19 +200,13 @@ class NewsTests(unittest.TestCase):
             if total >= news.MIN_STORIES:
                 self.assertGreaterEqual(len(today), news.MIN_STORIES)
 
-    def test_a_story_lost_to_the_translation_check_is_reported(self):
-        story = SimpleNamespace(id="1", canonical="https://globalnewsflix.com/a/1/s", title="Titre", image="x")
-        found = lambda *a, language=None, exclude=(), **k: iter([] if language or "1" in exclude else [story])
-        with mock.patch.object(news, "iter_stories", side_effect=found), \
-                mock.patch.object(news, "english_story", return_value=None), mock.patch("builtins.print") as log:
-            self.assertEqual(news.pick_stories("MC", None, 18, []), [])
-        self.assertIn("1 failed the translation check", log.call_args_list[-1].args[0])
 
-    def test_translated_stories_already_posted_are_counted(self):
-        story = SimpleNamespace(id="1", canonical="https://globalnewsflix.com/a/1/s", title="Titel", image="x")
-        found = lambda *a, language=None, exclude=(), **k: iter([] if language or "1" in exclude else [story])
+
+    def test_stories_already_posted_are_counted(self):
+        story = SimpleNamespace(id="1", canonical="https://globalnewsflix.com/a/1/s", title="Title", image="x")
         used = {"urls": [story.canonical], "titles": []}
-        with mock.patch.object(news, "iter_stories", side_effect=found), mock.patch("builtins.print") as log:
+        with mock.patch.object(news, "iter_stories", side_effect=lambda *a, exclude=(), **k: iter([] if "1" in exclude else [story])), \
+                mock.patch.object(news, "elsewhere", side_effect=lambda *a, **k: iter([])), mock.patch("builtins.print") as log:
             self.assertEqual(news.pick_stories("DK", None, 18, [], used), [])
         self.assertIn("1 already on the channel", log.call_args_list[-1].args[0])
 

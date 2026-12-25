@@ -19,7 +19,7 @@ its title. Each hold is a `V3_HOLD {...}` line in the log and an entry in `resul
 - **Translations.** Text from the small local model is always held. A non-English story is told only from an approved English script (the
   `english_script` input) or from a translator whose work a second reading has checked (`translate.llm_translation`; needs its keys).
 - **Openings.** The first frame is the story and the first word is its headline: no silent logo card and no greeting. The logo stays as a corner mark.
-- **News Shorts** tell one story in 15 to 35 seconds; the video tells the edition's other stories. Nothing is told in both.
+- **News Shorts** cover several stories, each in up to 35 seconds and ending on what happens next; the video tells other stories. Nothing is told in both, and nothing is translated: an edition short of English stories of its own takes English ones about its country from the other editions, then world news.
 - **Check by hand:** `python -m scripts.v3.quality "A title"`. **Results by age:** [`scripts/v3/report.py`](scripts/v3/report.py).
 - **Previews:** pushing to `editorial-safeguards` renders every channel without any sign-in and puts the review files on the `editorial-previews` branch.
 - **Undo:** revert the merge commit. No upload, schedule, secret or setting depends on it.

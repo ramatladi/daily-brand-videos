@@ -99,17 +99,16 @@ class RecoveryTests(unittest.TestCase):
             clients["rumble"].assert_not_called()
 
     @patch.object(news, "load_photo", return_value=object())
-    @patch.object(news, "english_story", side_effect=lambda story: story)
+    @patch.object(news, "elsewhere")
     @patch.object(news, "iter_stories")
-    def test_one_good_english_story_does_not_block_local_candidates(self, feed, english, photo):
+    def test_one_good_english_story_does_not_block_other_candidates(self, feed, others, photo):
         def story(i, title):
             return SimpleNamespace(id=i, canonical=f"https://example.org/{i}", title=title, image="image")
-        feed.side_effect = [[story(1, "Alpha wins the race"), story(2, "Already covered story")],
-                            [story(3, "Alpha wins the race"), story(4, "Bravo opens a school")]]
+        feed.side_effect = [[story(1, "Alpha wins the race"), story(2, "Already covered story")], []]
+        others.side_effect = [[story(3, "Alpha wins the race"), story(4, "Bravo opens a school")], []]
         result = news.pick_stories("HK", None, 2, [], {"titles": ["already covered story"], "urls": []})
         self.assertEqual([s.id for s, _ in result], [1, 4])
         self.assertEqual(2, photo.call_count)
-        self.assertEqual(2, english.call_count)
 
     @patch.object(news.time, "sleep")
     @patch.object(news, "fetch")
