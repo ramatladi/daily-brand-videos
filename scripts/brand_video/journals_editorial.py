@@ -4,7 +4,10 @@ import re
 from textwrap import shorten
 from urllib.parse import urlsplit
 
-from .editorial import BRAND_NAMES, editorial_cut
+from scripts.v3.quality import shorter, subject, title_faults
+
+from .demand import clauses
+from .editorial import BRAND_NAMES, branded_title, editorial_cut
 
 
 VALID_SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[A-Z“"0-9])')
@@ -95,13 +98,28 @@ def toronto_camera(source):
     )
 
 
+HOW_TO = re.compile(r"\b(?:the goal|goal|step by step|first round|how to|steps|getting started|controls)\b", re.I)
 CURATED = {
     ("mutualchapter", "when-to-say-i-love-you"): love_you,
     ("glaciermodels", "darkroom-nights-and-photo-walks-camera-practice-for-u-of-t-students"): toronto_camera,
 }
 
 
-def episode_cuts(brand, source, sections):
+def short_title(names, headings, publisher, taken):
+    """The first finished title that is not the video's: the subject, the subject with its takeaway, or the takeaway."""
+    choices = [name for name in names if name] + [f"{name}: {heading}" for name in names if name and ":" not in name for heading in headings] + list(headings)
+    for choice in choices:
+        choice = choice[:1].upper() + choice[1:].rstrip(".")
+        try:
+            title = branded_title(choice, publisher)
+        except ValueError:
+            continue
+        if title.lower() != taken.lower() and title.startswith(choice) and not title_faults(title):
+            return title
+    raise ValueError("No finished title for the Short")
+
+
+def episode_cuts(brand, source, sections, focus=""):
     slug = urlsplit(source["url"]).path.strip("/").rsplit("/", 1)[-1]
     adapter = CURATED.get((brand, slug))
     if adapter and source["published"] == "2026-12-10":
@@ -114,7 +132,7 @@ def episode_cuts(brand, source, sections):
         if HIGH_STAKES.search(heading) or heading.lower().startswith(("meet people", "more dating tips")):
             continue
         lines = [line for paragraph in paragraphs for line in VALID_SENTENCE.split(paragraph)
-                 if 8 <= len(line.split()) <= 32 and not HIGH_STAKES.search(line)]
+                 if 8 <= len(line.split()) <= 32 and line.rstrip("”’\"')")[-1:] in {".", "!", "?"} and not HIGH_STAKES.search(line)]
         if lines:
             clean_sections.append((heading, lines))
     if len(clean_sections) < 3:
@@ -124,20 +142,38 @@ def episode_cuts(brand, source, sections):
     synopsis = source["synopsis"]
     if HIGH_STAKES.search(synopsis):
         synopsis = f"The {publisher} {noun} looks at practical questions, including {takeaways[0][0].rstrip('.?!').lower()}."
-    video = [beat(f"What the {noun} covers", f"In this {publisher} {noun}, here’s what you can try. {synopsis}", evidence)]
+    video = [beat(f"What the {noun} covers", synopsis, evidence)]   # the subject first: no greeting
     for heading, lines in takeaways:
         video.append(beat(heading, f'{heading.rstrip(".?!")}. ' + " ".join(lines[:3]), evidence))
-    heading, lines = takeaways[0]
-    short = [
-        beat("One point to try", f"Here’s one idea from the {publisher} {noun}. {heading.rstrip('.?!')}.", evidence),
-        beat(heading, " ".join(lines[:2]), evidence),
-    ]
+    # The Short tells the section its title names. "Independence Day Timor Leste" once told a 1949 petition in Road Town.
+    wanted = subject(focus or source["title"])
+    covered = [len(wanted & subject(f"{heading} {' '.join(lines)}")) for heading, lines in clean_sections]
+    if focus and max(covered) < max(1, len(wanted) / 2):
+        raise ValueError(f"No section of the article covers {focus!r}")
+    heading, lines = clean_sections[covered.index(max(covered))]
+    if re.match(r"how to\b", focus, re.I):   # a how-to starts with doing it, not with whichever section repeats the words most
+        heading, lines = next(((name, told) for name, told in clean_sections if HOW_TO.search(name)), (heading, lines))
+    hook = heading.rstrip(".") + ("" if heading.endswith(("?", "!")) else ".")
+    if focus and not wanted & subject(heading):
+        topic = max(clauses(source["title"]), key=lambda part: len(subject(part) & wanted)).rstrip("?.!")   # the article's own spelling
+        topic = topic[:1].upper() + topic[1:]
+        hook = f"{topic}." if len(heading.split()) <= 3 else f"{topic}? {hook}"
+    told = lines[:2]
+    for line in lines[2:]:   # 15 seconds at least, and well under 35
+        if len(" ".join([hook, *told]).split()) >= 38 or len(" ".join([hook, *told, line]).split()) > 74:
+            break
+        told.append(line)
+    short = [beat("The point", hook, evidence), beat(heading, " ".join(told), evidence)]
+    whole = branded_title(source["title"], publisher)
+    parts = [part for part in clauses(source["title"]) if len(subject(part)) >= 2 or len(part.split()) >= 4]
+    title = short_title([shorter(source["title"], 60), *sorted(parts, key=lambda part: -len(subject(part) & wanted))], [heading], publisher, whole)
     tags = (publisher, topic, shorten(source["title"], width=70))
     sections = f"In the {noun}\n" + "\n".join(f"• {title}" for title, _ in takeaways)
     cta = f"Read the full article at {publisher} dot com and pick one idea you can put into practice."
     return (
         journal_cut(brand, source["title"], synopsis, tags, video, evidence, cta=cta, details=(sections,)),
-        journal_cut(brand, f"{shorten(source['title'], width=52, placeholder='')} – {"One Journal Tip" if noun == "journal" else "One Quick Tip"}",
-                    f"A focused {publisher} {noun} takeaway on {heading.rstrip('.?!').lower()}.",
-                    tags, short, evidence, cta=cta, details=(lines[0],)),
+        {**journal_cut(brand, title.removesuffix(f" | {publisher}"),
+                    f"{hook} From the {publisher} {noun}.",
+                    tags, short, evidence, cta=f"The full {noun if noun != 'journal' else 'article'} is at {publisher} dot com.",
+                      details=(lines[0],)), "auto_title": True},
     )

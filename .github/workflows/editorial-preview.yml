@@ -1,0 +1,132 @@
+name: Editorial preview (renders for review, publishes nothing)
+
+# Runs only for the review branch. It has no secrets, no YouTube sign-in, no environment and read-only access to the repository, so it cannot
+# upload, stage, syndicate, retire or change anything. Results are workflow artifacts that expire after 14 days.
+on:
+  push:
+    branches: [editorial-safeguards]
+    paths: ['scripts/v3/**', 'scripts/brand_video/**', 'scripts/edition_video/**', '.github/workflows/editorial-preview.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editorial-preview
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: |
+          bash scripts/syndication/ensure_media.sh
+          python -m pip install --quiet numpy pillow pyyaml "opencv-python-headless<5"
+          python -m unittest $(find scripts -name 'test_*.py' -o -name '*_test.py' | sed -e 's/\.py$//' -e 's|/|.|g')
+  news:
+    needs: tests
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        edition: [NZ, ZA, WW, US, GB, CA, AU, IE, IS, SG, DE, AT, CH, NL, LU, DK, NO, IL, AE, HK, MC]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      KEY: ${{ matrix.edition }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --quiet kokoro-onnx numpy soundfile pillow "opencv-python-headless<5"
+          bash scripts/syndication/ensure_media.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - name: What this channel told in the past days (from the public staging releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.v3.staged "$KEY" "$RUNNER_TEMP/history.json"
+      - name: Render
+        run: python -m scripts.v3.news "$KEY" "$RUNNER_TEMP/v3" --kinds short,video --used "$RUNNER_TEMP/history.json"
+      - name: Evidence
+        run: python -m scripts.v3.evidence "$RUNNER_TEMP/v3"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.edition }}
+          path: ${{ runner.temp }}/v3/review
+          retention-days: 14
+  brands:
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        brand: [contifield, tenthcommerce, mutualchapter, glaciermodels, nunagaming, frontier36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      KEY: ${{ matrix.brand }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --quiet playwright kokoro-onnx soundfile pillow numpy "opencv-python-headless<5"
+          if [ "$KEY" = frontier36 ]; then
+            python -m playwright install --with-deps firefox
+            python -m playwright install ffmpeg
+            printf 'FRONTIER_CAPTURE_BROWSER=firefox\n' >> "$GITHUB_ENV"
+          else
+            python -m playwright install ffmpeg
+            printf 'CHROME=/usr/bin/google-chrome\n' >> "$GITHUB_ENV"
+          fi
+          bash scripts/syndication/ensure_media.sh --fonts
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: voice-assets
+          key: edition-voice-v1.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.v3.staged "$KEY" "$RUNNER_TEMP/history.json"
+      - name: Render
+        run: python -m scripts.v3.brand "$KEY" "$RUNNER_TEMP/v3" --kinds short,video --used "$RUNNER_TEMP/history.json"
+      - name: Evidence
+        run: python -m scripts.v3.evidence "$RUNNER_TEMP/v3"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.brand }}
+          path: ${{ runner.temp }}/v3/review
+          retention-days: 14
+  collect:
+    # The review files on one branch of this repository, so they can be opened without downloading artifacts. Nothing else is written.
+    needs: [news, brands]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: previews
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd previews; git init -q -b editorial-previews
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .; git commit -q -m "Editorial previews from run $GITHUB_RUN_ID (never published)"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" editorial-previews

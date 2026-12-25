@@ -526,7 +526,7 @@ def unposted_cut(theme, source, kind, extras, posted):
         options = [{**extras, "first_term": n} for n in range(len(decodable(source["facts"])))]
     for option in options:
         cut = themed_cut(theme, source, kind, option)
-        title = cut["title"][:91].rstrip() + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
+        title = cut["title"] + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
         if normal_title(title) not in posted:
             return cut
     return None
@@ -589,11 +589,11 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                             source = cache.get(url) or product_detail_at(page, url)
                             cache[url] = source
                             extras = fits(theme, kind, source, page, cache)
+                            cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
                         except (BrowserTimeout, ValueError) as error:
                             cache.setdefault(url, None)
                             last_error = error
                             continue
-                        cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
                         if cut is not None and gated:
                             search = demand(cut["title"], f"{source['title']} {' '.join(cut['tags'])}")
                             if not search:

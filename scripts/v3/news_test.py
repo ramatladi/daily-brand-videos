@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -7,14 +8,20 @@ from unittest import mock
 import numpy
 from PIL import Image
 
-from scripts.v3 import news
+from scripts.edition_video.source import Story
+from scripts.v3 import news, quality
 
 
 def stories(count, words=30):
-    body = " ".join(["word"] * words) + "."
-    return [(SimpleNamespace(id=str(n), title=f"Story {n} happened", synopsis=f"{n} {body}", paragraphs=[f"More {n} {body}", f"Extra {n} {body}", f"Last {n} {body}"],
-                             canonical=f"https://globalnewsflix.com/a/{n}/s", credit="Agency"), Image.new("RGB", (640, 360)))
+    body = lambda n, part: " ".join(f"{part}{chr(97 + n)}{chr(97 + i // 26)}{chr(97 + i % 26)}o" for i in range(words)) + "."
+    return [(SimpleNamespace(id=str(n), title=f"Story {n} happened", synopsis=f"Story {n} {body(n, 'a')}", paragraphs=[f"More {n} {body(n, 'b')}", f"Extra {n} {body(n, 'c')}", f"Last {n} {body(n, 'd')}"],
+                             canonical=f"https://globalnewsflix.com/a/{n}/s", credit="Agency", image="i"), Image.new("RGB", (640, 360)))
             for n in range(count)]
+
+
+def article(title, synopsis, paragraphs):
+    return SimpleNamespace(id="x", title=title, synopsis=synopsis, paragraphs=paragraphs, canonical="https://globalnewsflix.com/a/x/s", credit="Agency"), \
+        Image.new("RGB", (640, 360))
 
 
 class Voice:
@@ -41,40 +48,121 @@ def narrate(kind, items):
 
 
 class NewsTests(unittest.TestCase):
-    def test_short_and_video_each_fill_their_time_with_several_stories(self):
-        for kind, least, most in (("short", 120, 179), ("video", 220, 300)):
-            seconds, used, thumb = narrate(kind, stories(news.STORIES[kind]))
-            self.assertGreaterEqual(len(used), 4, kind)
-            self.assertTrue(least <= seconds <= most, f"{kind} {seconds}")
-            self.assertEqual(thumb.call_count, 1)
+    def test_a_video_fills_its_time_with_several_stories(self):
+        seconds, used, thumb = narrate("video", stories(news.STORIES["video"]))
+        self.assertGreaterEqual(len(used), 4)
+        self.assertTrue(220 <= seconds <= 300, seconds)
+        self.assertEqual(thumb.call_count, 1)
+
+    def test_a_short_is_one_story_of_15_to_35_seconds(self):
+        story = article("Ferry service to Waiheke Island resumes on Monday", "Sailings stopped after a storm damaged the main wharf last week.", [
+            "Engineers replaced eleven timber piles and tested the ramp on Friday. Commuters used a barge from Half Moon Bay in the meantime. "
+            "He said the work was finished early. Auckland Transport will add two evening sailings until the end of January."])
+        seconds, used, _ = narrate("short", [story, *stories(3)])
+        self.assertEqual(1, len(used))
+        self.assertTrue(15 <= seconds <= 35, seconds)
+        script = used[0]["script"]
+        self.assertTrue(script.startswith("Ferry service to Waiheke Island resumes on Monday."), script)
+        self.assertNotIn("He said", script)   # its "he" was never introduced
+        self.assertTrue(script.endswith("Auckland Transport will add two evening sailings until the end of January."), script)   # the pay-off
+
+    def test_nobody_speaks_before_being_introduced(self):
+        """A preview ended on "Bailey said he hoped Fisher could stay on the park"; the Short had never said who Bailey is."""
+        story, _ = article("Fisher's Test-winning spell delights former coach", "Matt Fisher took 4-48 on the final day in Adelaide.", [
+            "Former high school coach Stu Lamont spoke to Bailey after stumps and praised the bowler's patience through many injuries. "
+            "Bailey said he hoped Fisher could play in the Melbourne and Sydney Tests. The series resumes on Boxing Day and will finish in January."])
+        self.assertNotIn("Bailey said", news.short_script(story).split("spoke to Bailey")[0])
+        story.paragraphs = ["A crowd of thousands saw the last wickets fall before tea on a cracked and turning surface at the famous old ground. " * 1
+                            + "Selectors, officials and former captains from several countries watched from the members' stand throughout that long afternoon session. "
+                            + "Reporters asked Bailey about the bowler's fitness, contract, family, coaching staff, travel plans and winter county offers. "
+                            + "Bailey said he hoped Fisher could play in the Melbourne and Sydney Tests until the tour ends."]
+        self.assertNotIn("Bailey said", news.short_script(story))   # the sentence that introduces him does not fit, so neither does his
+        story.paragraphs = [story.paragraphs[0].partition("county offers. ")[2]]
+        self.assertNotIn("Bailey", news.short_script(story))
+
+    def test_nothing_plays_before_the_story(self):
+        """The first sound and picture used to be a logo card and "This is Global Newsflix ..."."""
+        for kind in ("short", "video"):
+            with mock.patch.object(Voice, "create", autospec=True, side_effect=Voice.create) as voice:
+                _, used, _ = narrate(kind, stories(3))
+            self.assertEqual("Story 0 happened.", voice.call_args_list[0].args[1])
 
     def test_few_stories_are_told_in_more_detail_and_none_is_lost(self):
-        for kind in ("short", "video"):
-            few = stories(3, words=20)
-            self.assertGreater(news.sentence_count(kind, few), news.SENTENCES[kind])
-            seconds, used, _ = narrate(kind, few)
-            self.assertEqual(len(used), 3)
-            self.assertLessEqual(seconds, 179 if kind == "short" else 300)
-        self.assertEqual(news.sentence_count("short", stories(8)), news.SENTENCES["short"])
+        few = stories(3, words=20)
+        self.assertGreater(news.sentence_count("video", few), news.SENTENCES["video"])
+        seconds, used, _ = narrate("video", few)
+        self.assertEqual(len(used), 3)
+        self.assertLessEqual(seconds, 300)
 
     def test_a_long_story_does_not_end_the_round_up(self):
         items = stories(3, words=8)
         items[1][0].synopsis = "long " * 44
-        items[1][0].paragraphs = []
-        with mock.patch.dict(news.LIMIT, short=34.0):
-            _, used, _ = narrate("short", [items[0], items[1], items[2]])
+        items[1][0].paragraphs = ["longer " * 44 + "."]
+        with mock.patch.dict(news.LIMIT, video=50.0):
+            _, used, _ = narrate("video", [items[0], items[1], items[2]])
         self.assertEqual([u["id"] for u in used], ["0", "2"])
 
-    def test_video_runs_every_unused_story_before_repeating(self):
+    def test_no_story_is_in_both_uploads_and_the_short_is_local(self):
         items = stories(7)
-        url = lambda n: items[n][0].canonical
-        order = news.running_order(items, {url(0), url(1), url(3)}, {url(0)})
-        self.assertEqual([i[0].id for i in order], ["2", "4", "5", "6", "1", "3", "0"])
+        items[4][0].title = "Beitbridge border post clears its Christmas queue"
+        plan = news.allocate("ZA", items, ["short", "video"])
+        self.assertEqual(["4"], [s.id for s, _ in plan["short"]])
+        self.assertEqual(["0", "1", "2", "3", "5", "6"], [s.id for s, _ in plan["video"]])
+        self.assertEqual(7, len(news.allocate("ZA", items, ["video"])["video"]))
 
-    def test_small_edition_still_gets_a_different_lead(self):
-        items = stories(2)
-        both = {i[0].canonical for i in items}
-        self.assertEqual([i[0].id for i in news.running_order(items, both, {items[0][0].canonical})], ["1", "0"])
+    def test_a_story_too_thin_for_a_short_goes_to_the_video(self):
+        thin = stories(1, words=2)
+        self.assertEqual({"short": [], "video": thin}, news.allocate("ZA", thin, ["short", "video"]))
+
+    def test_sentences_do_not_end_at_abbreviations(self):
+        self.assertEqual(["A fire in St. Gallen injured nine people.", "The U.S. Senate votes at 5 p.m. on Friday.", "Dr. Smith agreed."],
+                         news.sentences("A fire in St. Gallen injured nine people. The U.S. Senate votes at 5 p.m. on Friday. Dr. Smith agreed."))
+        self.assertEqual(["It closed at 5 p.m.", "Police left."], news.sentences("It closed at 5 p.m. Police left."))
+
+    def test_titles_are_whole_and_name_one_story(self):
+        used = [{"id": "1", "title": "Mashatile wishes South Africans a peaceful Christmas, cites 33.7% unemployment", "url": "https://globalnewsflix.com/a/1/s",
+                 "credit": "Photo: A", "script": "x"}] * 3
+        for edition in ("ZA", "AE", "WW"):
+            title = news.metadata(edition, datetime(2026, 12, 25), "video", used)["title"]
+            self.assertLessEqual(len(title), 100)
+            self.assertEqual([], quality.title_faults(title))
+            self.assertTrue(title.startswith(used[0]["title"]))
+
+    def test_an_uncertain_story_is_held_with_its_reason(self):
+        good, bad = stories(2)
+        bad[0].title = "Jerusalem won 75:82 and ⁇ ins a perfect balance"
+        found = lambda *a, language=None, exclude=(), **k: iter([s for s, _ in (good, bad) if s.id not in exclude] if language else [])
+        news.HELD.clear()
+        with mock.patch.object(news, "iter_stories", side_effect=found), mock.patch.object(news, "load_photo", return_value=object()), \
+                mock.patch("builtins.print") as log:
+            self.assertEqual(["0"], [s.id for s, _ in news.pick_stories("ZA", None, 11, [])])
+        self.assertIn("broken character U+2047", news.HELD[0]["reasons"][0])
+        self.assertIn("V3_HOLD", " ".join(str(c.args[0]) for c in log.call_args_list))
+
+    def test_a_local_machine_translation_is_never_narrated(self):
+        story = SimpleNamespace(id="9", title="La BCE retient des oiseaux", canonical="u", language="fr")
+        news.HELD.clear()
+        with mock.patch("scripts.edition_video.translate.llm_translation", return_value=None), mock.patch.object(news, "_TRANSLATOR", None), \
+                mock.patch("builtins.print"):
+            self.assertIsNone(news.english_story(story))
+        self.assertIn("approved English script", news.HELD[0]["reasons"][0])
+
+    def test_a_translation_needs_a_clean_second_reading(self):
+        story = Story("9", "DE", "de", "Urteil im Mautprozess gegen Max Muster erwartet", "Das Gericht entscheidet am Freitag.", ["Der Prozess dauerte ein Jahr."],
+                      "i", "c", "u", [])
+        for title, reading, passes in (("Verdict due in Max Muster toll trial", [], True), ("Judgment in the murder trial against Max Muster", [], False),
+                                       ("Verdict due in Max Muster toll trial", ["second reading: wrong day"], False)):
+            translator = lambda language, texts, title=title: [title, "The court rules on Friday.", "The trial lasted one year."]
+            translator.second_reading = lambda *a, reading=reading: reading
+            news.HELD.clear()
+            with mock.patch.object(news, "_TRANSLATOR", translator), mock.patch("builtins.print"):
+                self.assertEqual(passes, news.english_story(story) is not None, title)
+            self.assertEqual(passes, not news.HELD)
+
+    def test_captions_are_timed_from_the_voice(self):
+        text = news.vtt([(0.0, 1.5, "One."), (61.62, 63.0, "Two.")])
+        self.assertIn("00:00:00.000 --> 00:00:01.500\nOne.", text)
+        self.assertIn("00:01:01.620 --> 00:01:03.000\nTwo.", text)
 
     def test_a_small_edition_keeps_two_stories_for_tomorrow(self):
         """South Africa told all its stories on 20 Dec 2026 and had one left on the 21st, so nothing went up."""
