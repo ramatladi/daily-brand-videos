@@ -275,7 +275,7 @@ def main():
         if kind == "video":
             description += "\n\nChapters\n" + "\n".join(chapters(cut["beats"], lengths))
         description = with_script(description, [beat["narration"] for beat in cut["beats"]])
-        title = cut["title"] if kind == "video" else cut["title"][:91].rstrip() + " #shorts"
+        title = cut["title"] + (" #shorts" if kind == "short" and len(cut["title"]) <= 91 else "")
         result[kind] = {"file": f"{kind}.mp4", "seconds": round(seconds, 1), "title": title, "description": description,
                         "thumbnail": f"{kind}-thumb.jpg", "theme": "store-tour", "angle": cut["angle"],
                         "narration": [beat["narration"] for beat in cut["beats"]],

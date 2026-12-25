@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
+from scripts.v3.quality import past_date
 from scripts.v3.script_text import clean_credit
 from scripts.v3.shortlinks import posted as already_posted
 
@@ -172,6 +173,8 @@ class JournalPage(HTMLParser):
     def handle_starttag(self, tag, attrs):
         props = dict(attrs)
         classes = set((props.get("class") or "").split())
+        if self.capture == "li" and tag in {"a", "br", "span", "small"} and self.buffer and self.buffer[-1][-1:].isalnum():
+            self.buffer.append(" ")   # "State Flag Day" and the link after it were read as "State Flag DayAzerbaijan"
         if tag not in VOID:
             attribution = cover_attribution(props) if tag == "figure" and classes & COVER_CLASSES else None
             self.stack.append((tag, classes, attribution))
@@ -239,6 +242,8 @@ def article_source(site, url, page, day):
     published = date.fromisoformat(stamp) if stamp or site.dated else day
     if published > day:
         raise ValueError("Journal page is dated after the edition date")
+    if over := past_date(page.title, day):
+        raise ValueError(f"Journal page is about dates that ended on {over}")
     synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
     if not synopsis:
         raise ValueError("Journal page has no published article synopsis")
@@ -340,10 +345,10 @@ def discover(site, reader):
     return list(dict.fromkeys(url for link in feed_links + listing.links if (url := site.article_url(link))))
 
 
-def episode_plan(brand, source, page):
+def episode_plan(brand, source, page, focus=""):
     from .journals_editorial import episode_cuts
 
-    video, short = episode_cuts(brand, source, page.sections)
+    video, short = episode_cuts(brand, source, page.sections, focus)
     attribution = source["image_attribution"]
     if attribution:
         for cut in (video, short):
@@ -381,7 +386,7 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=()
                 continue
             source = read_journal(site, url, page, day)
             _, source["image_details"] = verified_image(source["image"], reader)
-            plan = episode_plan(brand, source, page)
+            plan = episode_plan(brand, source, page, search or "")
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])
                 if any(normal_title(plan[kind]["title"]) in used_titles for kind in ("video", "short")):

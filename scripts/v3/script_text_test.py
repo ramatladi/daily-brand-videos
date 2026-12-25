@@ -35,8 +35,10 @@ class ScriptTests(unittest.TestCase):
         used = [{"id": str(n), "title": f"Story {n}", "url": f"https://globalnewsflix.com/a/{n}/s", "credit": "Photo: A",
                  "script": f"Story {n}. It happened."} for n in range(3)]
         text = news.metadata("ZA", datetime(2026, 12, 24), "short", used)["description"]
-        for said in (news.opening("ZA"), news.closing("ZA"), *(u["script"] for u in used)):
+        for said in (u["script"] for u in used):
             self.assertIn(said, text)
+        self.assertNotIn("This is Global Newsflix", text)   # nothing in the script that is not spoken
+        self.assertIn(news.closing("ZA"), news.metadata("ZA", datetime(2026, 12, 24), "video", used)["description"])
         self.assertEqual(story_links(text), [u["url"] for u in used])
 
     def test_backfill_uses_only_an_exact_match(self):

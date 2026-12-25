@@ -2,7 +2,8 @@
 
 Reuses the brand pipeline's topic selection, live-site capture and editorial check (scripts.brand_video),
 then renders to Sello's standard (11-12 Dec 2026): Shorts 2160x3840 <= 2:59, videos 3840x2160 <= 5:00;
-the official logo (the channel's own YouTube avatar) opens and closes each item with a small corner mark;
+the first frame is the subject itself, with the narrator already speaking (YouTube audit, 25 Dec 2026: no silent logo card first);
+the official logo (the channel's own YouTube avatar) is a small corner mark throughout and closes each video;
 the site footage fills the frame; narration only, with no captions, title cards or link cards on screen.
 Titles, links and details go in the description.
 """
@@ -24,6 +25,7 @@ from scripts.brand_video.fresh import NothingNew
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
+from scripts.v3.quality import item_faults
 from scripts.v3.script_text import with_script
 from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
 
@@ -110,8 +112,7 @@ def render(kind, cut, capture, folder, voice):
 
     recording, intervals, hero = capture
     width, height = SIZE[kind]
-    parts = [silent_card(kind, folder, "intro")]
-    total = 2.4
+    parts, total = [], 0.0
     for index, (beat, interval) in enumerate(zip(cut["beats"], intervals, strict=True)):
         line = beat["narration"].strip()
         audio, rate = voice.create(line, voice=VOICE, speed=1.0, lang="en-us")
@@ -166,7 +167,8 @@ def render(kind, cut, capture, folder, voice):
             "-map", "[v]", "-map", "[a]", "-t", duration, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast",
             "-crf", 19, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", 48000, "-ac", 2, out)
         parts.append(out)
-    parts.append(silent_card(kind, folder, "outro"))
+    if kind == "video":
+        parts.append(silent_card(kind, folder, "outro"))
     listing = folder / f"{kind}.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
     output = folder / f"{kind}.mp4"
@@ -247,15 +249,25 @@ def main():
         return
     if demand:
         print("V3_SEARCHES " + json.dumps(demand.passed, ensure_ascii=False) + " refused " + str(len(demand.refused)))
+    result = {"brand": args.brand, "date": now.date().isoformat()}
+    for kind in list(kinds):   # the last look before a long render: an uncertain item is held, with its reason
+        if faults := item_faults(plan[kind], [beat["narration"] for beat in plan[kind]["beats"]]):
+            result.setdefault("held", []).append({"kind": kind, "title": plan[kind]["title"], "url": plan[kind].get("url"), "reasons": faults})
+            print("V3_HOLD " + json.dumps(result["held"][-1], ensure_ascii=False))
+            kinds.remove(kind)
+    if not kinds:
+        result["skipped"] = "held by the editorial check: " + "; ".join(r for item in result["held"] for r in item["reasons"])
+        (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"V3_BRAND_SKIPPED {result['skipped']}")
+        return
     voice = Kokoro(*speech_assets(Path("voice-assets")))
     logo = official_logo(args.brand, folder)
-    result = {"brand": args.brand, "date": now.date().isoformat()}
     for kind in kinds:
         cards(kind, logo, folder)
         path, seconds = render(kind, plan[kind], captures[kind], folder, voice)
         thumbnail(kind, captures[kind][2], logo, folder / f"{kind}-thumb.jpg")
         cut = plan[kind]
-        title = cut["title"] if kind == "video" else (cut["title"][:91].rstrip() + " #shorts")
+        title = cut["title"] + (" #shorts" if kind == "short" and len(cut["title"]) <= 91 else "")   # never cut to fit the hashtag
         result[kind] = {"file": path.name, "seconds": round(seconds, 1), "title": title[:100],
                         "thumbnail": f"{kind}-thumb.jpg",
                         "description": with_script(cut["description"], [beat["narration"] for beat in cut["beats"]]),

@@ -17,6 +17,7 @@ from pathlib import Path
 from scripts.v3.shortlinks import shorten
 from scripts.edition_video.publish import load_api
 from scripts.v3.history import normal_title
+from scripts.v3.quality import item_faults, same_story
 
 CHANNELS = json.loads((Path(__file__).resolve().parent.parent / "channels.json").read_text())
 
@@ -71,17 +72,33 @@ def record_new(folder, key, channel, kind, meta, response):
         print(f"::warning::Could not confirm a new public {kind} for syndication. YouTube is unchanged.")
 
 
-def shortfall(result, links, duplicates):
+def narration(description):
+    """The script printed in a description (scripts.v3.news and script_text.with_script)."""
+    for start, end in ((": full script\n", "\n\nRead more "), ("\nFull script\n", "\n\nPhoto:")):
+        if start in description:
+            text = description.partition(start)[2].partition(end)[0]
+            return [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("http")]
+    return []
+
+
+def held_faults(meta):
+    """The editorial check again, on exactly what would go up. A replacement the owner asked for is checked too."""
+    lines = narration(meta["description"])
+    return item_faults(meta, [line.split(". ", 1)[-1] if line[:1].isdigit() else line for line in lines])
+
+
+def shortfall(result, links, duplicates, held=None):
     """(level, message) when this run published less than it rendered or nothing at all, else None. An empty run used to
     end green ("V3_PUBLISHED {}"), so channels stayed empty for a week without anyone seeing it (22 Dec 2026)."""
+    held = held or {}
     rendered = [kind for kind in ("short", "video") if kind in result]
     if not rendered:
         return "warning", "Nothing uploaded: " + str(result.get("skipped") or "nothing was rendered")
     missing = [kind for kind in rendered if kind not in links]
     if not missing:
         return None
-    return ("warning" if links else "error"), "Not uploaded: " + "; ".join(
-        f"{kind} ({duplicates.get(kind, 'no video id')})" for kind in missing)
+    return ("warning" if links or all(kind in held for kind in missing) else "error"), "Not uploaded: " + "; ".join(
+        f"{kind} ({'held: ' + held[kind] if kind in held else duplicates.get(kind, 'no video id')})" for kind in missing)
 
 
 def main():
@@ -102,7 +119,7 @@ def main():
     uploads = mine[0]["contentDetails"]["relatedPlaylists"]["uploads"]
     recent = latest(api, uploads)
     titles = {normal_title(video["snippet"]["title"]): video["id"] for video in recent}
-    links, duplicates = {}, {}
+    links, duplicates, held = {}, {}, {}
     for kind in ("short", "video"):
         if kind not in result:
             continue
@@ -115,6 +132,16 @@ def main():
             if key in titles and titles[key] != meta.get("replaces"):
                 print(f"V3_DUPLICATE_SKIPPED {kind}: '{meta['title']}' is already on the channel as {titles[key]}")
                 duplicates[kind] = f"'{meta['title']}' repeats {titles[key]}"
+                continue
+            if faults := held_faults(meta):
+                held[kind] = "; ".join(faults)
+                print("V3_HOLD " + json.dumps({"kind": kind, "title": meta["title"], "reasons": faults}, ensure_ascii=False))
+                continue
+            retold = next((video_id for title, video_id in titles.items() if same_story(title, key) and video_id != meta.get("replaces")),
+                          None) if args.channel_key in CHANNELS["editions"] else None
+            if retold:   # one event under another headline; brands may compare the same product twice
+                print(f"V3_DUPLICATE_SKIPPED {kind}: '{meta['title']}' tells the story of {retold} again")
+                duplicates[kind] = f"'{meta['title']}' retells {retold}"
                 continue
             body = {"snippet": {"title": meta["title"], "description": shorten(meta["description"]), "tags": meta["tags"],
                                 "categoryId": args.category, "defaultLanguage": "en", "defaultAudioLanguage": "en"},
@@ -140,7 +167,7 @@ def main():
                        else f"https://www.youtube.com/watch?v={video_id}")
         time.sleep(2)
     print("V3_PUBLISHED " + json.dumps(links))
-    if short := shortfall(result, links, duplicates):
+    if short := shortfall(result, links, duplicates, held):
         level, message = short
         print(f"::{level} title={args.channel_key} upload missing::{message}")
         if level == "error":   # the topic picker offered only repeats: a fault to fix, not a quiet day

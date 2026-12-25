@@ -94,7 +94,7 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
                 if not pages:
                     raise JournalImageUnavailable("no page of the site to show")
                 source["pages"] = pages
-            plan = episode_plan(brand, source, page)
+            plan = episode_plan(brand, source, page, search or "")
             plan["qa"] = {"public_article_only": True, "canonical_verified": True}
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])

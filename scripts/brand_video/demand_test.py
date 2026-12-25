@@ -47,6 +47,14 @@ class DemandTests(unittest.TestCase):
         self.assertIsNone(Demand(lambda q: ["how to play ball"] * 3, brand="Nuna Gaming")("How to play Ball Balance: rules, controls and tips"))
         self.assertEqual("harbor city game", Demand(lambda q: ["harbor city game"] * 3, brand="Nuna Gaming")(title))
 
+    def test_a_list_is_not_a_phrase(self):
+        echo = lambda q: ["chair rail", "chair rail molding", "chair rail ideas"]
+        self.assertIsNone(Demand(echo)("Chair, rail and mirror: getting on with stylists"))
+
+    def test_one_week_does_not_answer_the_whole_year(self):
+        echo = lambda q: ["public holidays in 2026", "public holidays 2026 south africa", "public holidays this week"]
+        self.assertEqual("public holidays this week", Demand(echo)("Public holidays this week: 9–15 November 2026"))
+
     def test_the_brand_is_not_a_search(self):
         echo = lambda q: ["nuna gaming orbit snap", "nuna gaming", "nuna gaming games"]
         self.assertIsNone(Demand(echo, brand="Nuna Gaming")("Play Orbit Snap on Nuna Gaming"))
@@ -59,14 +67,14 @@ class DemandTests(unittest.TestCase):
     def test_the_short_is_named_after_the_search(self):
         def cut(title):
             return editorial_cut("mutualchapter", title, "s", "https://mutualchapter.com/dating-tips/x/", "a", "b",
-                                 [{"narration": "x"}, {"narration": "y"}], ["t"], details=("d",))
+                                 [{"narration": "x"}, {"narration": "y", "heading": "Look after your hair"}], ["t"], details=("d",))
         plan = {"source": {"title": "When to say I love you: timing and nerves"}, "video": cut("When to say I love you: timing and nerves"),
-                "short": cut("When to say I love you: – One Journal Tip")}
+                "short": {**cut("When to say I love you"), "auto_title": True}}
         lead_with(plan, "when to say i love you", "MutualChapter")
         self.assertEqual("When to Say I Love You | MutualChapter", plan["short"]["title"])
         self.assertEqual("when to say i love you", plan["video"]["tags"][0])
         plan["source"]["title"] = "Irons, lacquer and long show days: skin and hair care for Poland's working models"
-        plan["short"]["title"] = "x – One Journal Tip | MutualChapter"
+        plan["short"]["auto_title"] = True
         lead_with(plan, "skin and hair care in winter", "MutualChapter")
         self.assertEqual("Skin and hair care for Poland's working models | MutualChapter", plan["short"]["title"])
         self.assertEqual("Convert SRT to VTT", headline("convert srt to vtt", "How to convert SRT files to VTT"))

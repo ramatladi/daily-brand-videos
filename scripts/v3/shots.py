@@ -199,6 +199,16 @@ def whole_on_backdrop(photo, size, tint=(17, 21, 33)):
     return back
 
 
+def close_on_backdrop(photo, size, box, tint=(17, 21, 33)):
+    """A square part of the photo across the whole width of a portrait frame, over the soft backdrop. For photos too small to fill the
+    frame: the preview of 25 Dec 2026 held one little landscape picture for 28 seconds."""
+    width, height = size
+    back = ImageOps.fit(photo, (max(1, width // 8), max(1, height // 8)), Image.LANCZOS).filter(ImageFilter.GaussianBlur(6))
+    back = Image.blend(back.resize((width, height), Image.LANCZOS), Image.new("RGB", (width, height), tint), 0.35)
+    back.paste(_render(photo.crop(box), (width, width)), (0, (height - width) // 2))
+    return back
+
+
 def plan_shots(photo, frame, count, tint=(17, 21, 33)):
     """`count` distinct still images (PAN-enlarged frame size) cut from one photo, in viewing order.
 
@@ -236,24 +246,48 @@ def plan_shots(photo, frame, count, tint=(17, 21, 33)):
         taken.append(box)
         return _render(photo.crop(box), size)
 
+    def close(lean):
+        """A square on the people or the busiest part; None when the photo is too small or cannot hold a face whole."""
+        side = min(photo.width, photo.height)
+        if side < MIN_CROP or photo.width <= photo.height:
+            return None
+        if subject:
+            box = next((found for one in (subject, *subject["people"], subject["tight"])
+                        if (found := _place(photo, side, side, one, lean)) is not None and found not in taken), None)
+        else:
+            boxes = _best_windows(photo, side, side, 1, taken)
+            box = boxes[0] if boxes else None
+        if box is None:
+            return None
+        taken.append(box)
+        return close_on_backdrop(photo, size, box, tint)
+
     if similar:
         plan = [(1.0, 0.5), (0.8, 0.5), (0.9, 0.2), (0.72, 0.75), (0.86, 0.6), (0.95, 0.4)]
     elif subject:
         plan = [(1.0, 0.5), "whole", (0.9, 0.2), (1.0, 0.8), (0.9, 0.8), (1.0, 0.3), "whole"]
+    elif ratio < 1:   # a Short's first frame fills the screen; the whole picture follows
+        plan = [(1.0, 0.5), "whole", (1.0, 0.2), "whole"]
     else:
         plan = ["whole", (1.0, 0.5), "whole"]
-    have_whole = False
+    have_whole = last_whole = False
     for step in plan:
         if len(shots) >= count:
             break
         if step == "whole":
+            if last_whole:   # never the same view twice in a row
+                continue
             shot, have_whole = whole(), True
         else:
             shot = crop(*step)
+            if shot is None and ratio < 1:
+                shot = close(step[1])
             if shot is None and not similar and not have_whole:
+                step = "whole"
                 shot, have_whole = whole(), True   # the whole picture once, when a crop cannot hold the people
         if shot is not None:
             shots.append(shot)
+            last_whole = step == "whole"
     if not shots:
         shots.append(whole())
     unique = len(shots)

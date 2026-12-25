@@ -26,6 +26,7 @@ idea ideas thing things way ways know need needs best free online try live see r
 journal article read watch today day days""".split())
 
 
+LIMITS = {"week", "weekend", "month", "today", "tomorrow", "tonight"}
 # "How to do the Asr prayer" is not answered by "where the Asr prayer begins": the kind of question must be the title's own.
 QUESTIONS = set("how what when where which who why can does is are should vs".split())
 # A game's own name ("Harbor City") is often a place or another product, and part of one ("play ball") is
@@ -58,9 +59,10 @@ def subject(text, skip=()):
 
 
 def clauses(title):
-    """The parts of a title a person could type: before and after a colon, dash or question mark."""
+    """The parts of a title a person could type: before and after a colon, comma, dash or question mark. A list is not a phrase:
+    "Chair, rail and mirror", on working with stylists, passed as "chair rail", a strip of wood on a wall (preview, 25 Dec 2026)."""
     title = re.sub(r"#shorts", "", title.split(" | ")[0], flags=re.I)
-    return [part.strip(" .,!") for part in re.split(r"\s[–—-]\s|[:?!;|]\s*|\.\s+", title) if part.strip(" .,!")]
+    return [part.strip(" .,!") for part in re.split(r"\s[–—-]\s|[:?!;|]\s*|[.,]\s+", title) if part.strip(" .,!")]
 
 
 def queries(clause):
@@ -100,6 +102,7 @@ class Demand:
     def __call__(self, title, about=""):
         covered = subject(f"{title} {about}", self.brand)
         asked = set(tokens(title))
+        limits = {word for word in asked if word in LIMITS}   # "Public holidays this week" does not answer "public holidays in 2026"
         games = "gaming" in self.brand
         if games:
             covered |= {stem(word) for word in GAMES}
@@ -113,7 +116,7 @@ class Demand:
                     continue
                 for real in offered:
                     words, said = subject(real, self.brand), set(tokens(real))
-                    if (said & QUESTIONS) - asked or (games and (not said & GAMES or not wanted - {stem(w) for w in GAMES} <= words)):
+                    if (said & QUESTIONS) - asked or (limits and not limits & said) or (games and (not said & GAMES or not wanted - {stem(w) for w in GAMES} <= words)):
                         continue
                     if (len(words & wanted) >= max(2, COVER * len(wanted)) and words <= covered
                             and not self.brand & said):
@@ -144,18 +147,17 @@ def headline(search, title):
 
 
 def lead_with(plan, search, publisher):
-    """Name an article's Short after the search it answers (it used to end in "One Journal Tip") and tag both with it."""
-    from .editorial import branded_title
+    """Name an article's Short after the search it answers and tag both with it."""
+    from .journals_editorial import short_title
 
     short, video = plan["short"], plan["video"]
-    if re.search(r" – One (?:Journal|Quick) Tip", short["title"]):
+    if short.pop("auto_title", None):
         article = plan["source"]["title"]
         name = headline(search, article)
         if subject(search) - subject(article):   # the search says more than the article's title does: keep the article's own words
             name = max(clauses(article), key=lambda part: len(subject(part) & subject(search)))
             name = name[:1].upper() + name[1:]
-        title = branded_title(name, publisher)
-        short["title"] = title if title.lower() != video["title"].lower() else branded_title(name + ": One Tip", publisher)
+        short["title"] = short_title([name], [short["beats"][1]["heading"]], publisher, video["title"])
     for cut in (short, video):
         cut["tags"] = [search, *cut["tags"]]
     return plan

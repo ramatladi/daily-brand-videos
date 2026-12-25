@@ -124,6 +124,26 @@ def llm_translation():
                 last = error
         raise ValueError(f"No provider could translate the story: {last}")
 
+    def second_reading(language, originals, english):
+        """Faults a separate reading finds when it compares the English with the original; [] when it finds none.
+        The other provider reads when both are set, so a translator does not mark its own work."""
+        prompt = (f"You check a news translation from {language} into English before broadcast. For each pair, look for a changed or missing fact: "
+                  "who did what to whom, names, places, dates, amounts, currencies, units, negation, guilt or accusation, and words that make no "
+                  "sense in the story. Ignore style. Answer with only a JSON array of short strings, one per fault, or [] if every pair is "
+                  "right.\n\n" + json.dumps([{"original": a, "english": b} for a, b in zip(originals, english)], ensure_ascii=False))
+        last = None
+        for provider, key in reversed(list(keys.items())):
+            try:
+                text = ask(provider, key, prompt).strip()
+                out = json.loads(text[text.index("["): text.rindex("]") + 1])
+                if isinstance(out, list) and all(isinstance(x, str) for x in out):
+                    return [f"second reading: {x.strip()}" for x in out if x.strip()]
+                last = ValueError(f"{provider} did not answer with a list")
+            except Exception as error:   # next provider
+                last = error
+        raise ValueError(f"no provider could check it: {last}")
+
+    translate.second_reading = second_reading
     return translate
 
 

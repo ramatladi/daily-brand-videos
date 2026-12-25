@@ -8,7 +8,10 @@ from pathlib import Path
 from PIL import Image
 
 from .editorial import verify_brand_editorial
-from .journals import JournalImageUnavailable, SITES, capture_journal, select_journal
+from scripts.v3.quality import item_faults
+
+from .journals_editorial import episode_cuts
+from .journals import JournalImageUnavailable, SITES, capture_journal, parse_page, select_journal
 
 
 DAY = date(2026, 12, 10)
@@ -106,6 +109,35 @@ class JournalsTests(unittest.TestCase):
         updated = page().replace(b"honest conversation", b"open conversation")
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
             capture_journal(plan, directory, reader=lambda url, media=False: image_bytes() if media else updated)
+
+class ShortTests(unittest.TestCase):
+    SOURCE = {"title": "How to play Codebreaker: rules, controls and tips", "url": "https://nunagaming.com/articles/codebreaker", "published": "2026-12-20",
+              "synopsis": "Learn Codebreaker: crack a hidden four-digit code before your guesses run out."}
+    SECTIONS = {"The goal": ["Find the four-digit code before you run out of guesses. Each digit is between 0 and 5, and digits can repeat freely."],
+                "Reading the clues": ["Exact counts digits that are correct and in the correct position. Misplaced counts the other digits that appear."],
+                "Play it offline with Flight mode": ["Play Codebreaker on a plane once you have saved it. The game is then stored on your device for offline use."]}
+
+    def cuts(self, focus):
+        return episode_cuts("nunagaming", self.SOURCE, self.SECTIONS, focus)
+
+    def test_the_subject_comes_first_and_no_greeting(self):
+        video, short = self.cuts("how to play codebreaker")
+        self.assertTrue(video["beats"][0]["narration"].startswith("Learn Codebreaker"))
+        self.assertEqual("How to play Codebreaker.", short["beats"][0]["narration"])
+        self.assertIn("Find the four-digit code", short["beats"][1]["narration"])   # the preview told "Flight mode" instead
+        for cut in (video, short):
+            self.assertEqual([], item_faults(cut, [beat["narration"] for beat in cut["beats"]]))
+
+    def test_an_article_that_does_not_answer_the_search_is_passed_over(self):
+        with self.assertRaises(ValueError):
+            self.cuts("independence day timor leste")
+
+    def test_fragments_of_a_list_are_not_narrated(self):
+        page = parse_page(b"<article><h2>Monday</h2><ul><li>Azerbaijan: State Flag Day<a href='/x'>Azerbaijan 5-day workweek holiday dates 2026</a></li></ul></article>")
+        self.assertEqual(["Azerbaijan: State Flag Day Azerbaijan 5-day workweek holiday dates 2026"], page.sections["Monday"])
+        with self.assertRaises(ValueError):
+            episode_cuts("nunagaming", self.SOURCE, {name: page.sections["Monday"] for name in "abc"})
+
 
 class VideoOnlyPoolTests(unittest.TestCase):
     def test_imageless_mutualchapter_article_uses_a_credited_pool_photo(self):

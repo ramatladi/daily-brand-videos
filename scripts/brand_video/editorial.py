@@ -3,6 +3,8 @@
 import re
 from urllib.parse import urlsplit
 
+from scripts.v3.quality import GREETING, shorter
+
 
 BRAND_NAMES = {
     "contifield": "Contifield",
@@ -19,9 +21,10 @@ def branded_title(topic, publisher):
     suffix = f" | {publisher}"
     limit = 100 - len(suffix)
     topic = " ".join(topic.replace("<", "").replace(">", "").split())
-    if len(topic) > limit:
-        topic = topic[:limit + 1].rsplit(" ", 1)[0][:limit].rstrip(" ,:;|–-")
-    return topic + suffix
+    whole = shorter(topic, limit)   # a long title ends at a complete clause, never in the middle of one
+    if not whole:
+        raise ValueError(f"The title cannot be shortened to a complete headline: {topic}")
+    return whole + suffix
 
 
 def editorial_cut(brand, topic, summary, url, action, spoken_action, beats, tags, *, details, links=()):
@@ -55,8 +58,8 @@ def verify_brand_editorial(plan):
                 or f"\n\n{action}\n{url}\n\n" not in description
                 or any("..." in link or "…" in link for link in PUBLIC_URL.findall(description))
                 or framing.get("brand") != publisher or not action.strip()
-                or len(beats) < 2 or publisher not in beats[0].get("narration", "")
+                or len(beats) < 2 or not beats[0].get("narration", "").strip() or GREETING.match(beats[0]["narration"])
                 or publisher not in beats[-1].get("narration", "")):
-            raise ValueError(f"The {kind} needs a branded hook, a complete offering link, and a spoken call to action")
+            raise ValueError(f"The {kind} needs an immediate hook on its subject, a complete offering link, and a spoken call to action")
     if any(plan["video"][field] == plan["short"][field] for field in ("title", "description", "beats")):
         raise ValueError("The video and Short need distinct editorial angles")

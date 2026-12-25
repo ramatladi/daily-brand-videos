@@ -327,9 +327,61 @@ def number(beats):
     return beats
 
 
+def last_sentences(text, count):
+    """The end of an explanation, where the advice is; a Short has no room for the whole of it."""
+    return " ".join(re.split(r"(?<=[.!?])\s+", text)[-count:])
+
+
+def first_sentence(text):
+    return re.split(r"(?<=[.!?])\s+", text)[0]
+
+
+def short_review(source):
+    """One Short, one spec: what it is, and what to do about it."""
+    name, url, fact = short_name(source["title"]), source["url"], source["facts"][0]
+    label = fact["label"].lower()
+    beats = [beat("top", url, "top", f"Before you buy the {name}, check one line: the {label}."),
+             beat("spec", url, "specs", f"This one lists {fact['value']}. {USE_CASE[fact['label']]}", fact=fact),
+             beat("close", url, "top", "If it doesn't match how you work, keep looking.")]
+    return (f"{name}: Check the {fact['label']} First", f"One spec to check before you buy the {name}, read from its live TenthCommerce listing.",
+            beats, (f"Spec covered\n• {fact['label']}: {fact['value']}",), [name, "review", "laptop review"])
+
+
+def short_compare(source, rival, shared):
+    """One Short, one difference. The names are long, so they are said once."""
+    a, b = short_name(source["title"]), short_name(rival["title"], 50)
+    fa, fb = next(((x, y) for x, y in shared if one_line(x["value"]).casefold() != one_line(y["value"]).casefold()), shared[0])
+    label = fa["label"].lower()
+    if one_line(fa["value"]).casefold() == one_line(fb["value"]).casefold():
+        found, verdict = f"Both list {fa['value']}.", "On this spec they match, so compare price, stock and the rest of the listing."
+    else:
+        found = f"The first lists {fa['value']}. The second lists {fb['value']}. {first_sentence(USE_CASE[fa['label']])}"
+        verdict = {"spend less": "The store lists the second as the one that costs less. If the first one's " + label + " won't change your day, keep the money.",
+                   "step up": "The store lists the second as the step up. Pay for it only if its " + label + " helps the work you do."}.get(
+                       rival.get("label"), f"Pick the {label} that fits the work you do.")
+    beats = [beat("top", source["url"], "top", f"{a}, or {b}? Look at the {label} first."),
+             beat("versus", source["url"], "specs", found, a=fa, b=fb),
+             beat("verdict", rival["url"], "top", verdict)]
+    return (f"{a} vs {b}", f"{a} and {b}: one spec compared, using both live TenthCommerce listings.", beats,
+            (f"Head to head\n• {fa['label']}: {fa['value']} vs {fb['value']}", f"Compared with: {rival['title']}\n{rival['url']}"),
+            [a, b, "comparison", "vs"])
+
+
+def short_pairing(source, pair):
+    name, url = short_name(source["title"]), source["url"]
+    role, reason = role_of(pair["title"])
+    beats = [beat("top", url, "top", f"Got the {name}? The store pairs it with {role}."),
+             beat("pairing", pair["url"], "top", f"It's the {short_name(pair['title'], 50)}. {reason}", item=pair["url"]),
+             beat("close", url, "top", "You don't need it on day one. Add it when you feel the gap.")]
+    return (f"{name}: One Thing to Pair It With", f"One accessory TenthCommerce pairs with the {name}, and what it adds.", beats,
+            (f"Paired on the listing\n• {pair['title']}\n  {pair['url']}",), [name, "accessories", "desk setup", "what to buy with"])
+
+
 def review_cut(source, kind, extras):
+    if kind == "short":
+        return short_review(source)
     name, url, facts = short_name(source["title"]), source["url"], source["facts"]
-    count = 5 if kind == "video" else 3
+    count = 5
     beats = [beat("top", url, "top", f"Here's a TenthCommerce review of the {name}: what's actually in this configuration, and what it means for you.")]
     for fact in facts[:count]:
         beats.append(beat("spec", url, "specs", f"{fact['label']}: {fact['value']}. {USE_CASE[fact['label']]}", fact=fact))
@@ -337,7 +389,7 @@ def review_cut(source, kind, extras):
     if pair:
         role, reason = role_of(pair[0]["title"])
         beats.append(beat("pair", url, "pairs", f"If it's on your list, the store pairs it with {role}, the {short_name(pair[0]['title'], 50)}. {reason}"))
-    if kind == "video":
+    if kind == "video":   # Shorts have returned already
         identity = f" Use part number {source['mpn']} when you compare listings." if source.get("mpn") else ""
         beats.append(beat("close", url, "top", "Bottom line: check each of these against how you'll actually use it, and don't pay for specs you won't need." + identity))
     title = f"{name} Review: The Specs That Matter" if kind == "video" else f"{name}: Quick Review"
@@ -354,7 +406,9 @@ def compare_cut(source, kind, extras):
     framing = {"spend less": "the option that costs less", "step up": "the step-up option"}.get(label, "an alternative")
     shared = [(fa, next(fb for fb in rival["facts"] if fb["label"] == fa["label"]))
               for fa in source["facts"] if any(fb["label"] == fa["label"] for fb in rival["facts"])]
-    shared = [(fa, fb) for fa, fb in shared][: 4 if kind == "video" else 2]
+    if kind == "short":
+        return short_compare(source, rival, shared)
+    shared = shared[:4]
     beats = [beat("top", source["url"], "top", f"The {a} or the {b}? On TenthCommerce, the store lists the {b} as {framing}. Here's how the two line up."),
              beat("compares", source["url"], "compares", f"You'll find it under How it compares on the {a} listing.")]
     for index, (fa, fb) in enumerate(shared):
@@ -376,8 +430,10 @@ def compare_cut(source, kind, extras):
 
 
 def pairings_cut(source, kind, extras):
+    if kind == "short":
+        return short_pairing(source, extras["pairings"][0])
     name, url = short_name(source["title"]), source["url"]
-    pairs = extras["pairings"][: 4 if kind == "video" else 2]
+    pairs = extras["pairings"][:4]
     roles = [role_of(p["title"]) for p in pairs]
     listed = ", ".join(role for role, _ in roles[:-1]) + (f" and {roles[-1][0]}" if len(roles) > 1 else roles[0][0])
     beats = [beat("top", url, "top", f"Just got the {name}? Here's what TenthCommerce pairs it with, and what each one adds."),
@@ -397,10 +453,12 @@ def decoder_cut(source, kind, extras):
     terms = decodable(source["facts"])[extras.get("first_term", 0):][: 3 if kind == "video" else 1]
     names = [t["term"] for t in terms]
     joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    beats = [beat("top", url, "top", f"Spec Decoder, on TenthCommerce. What {'does' if len(names) == 1 else 'do'} {joined} on the {name} actually mean for you?")]
+    opening = "" if kind == "short" else "Spec Decoder, on TenthCommerce. "
+    beats = [beat("top", url, "top", f"{opening}What {'does' if len(names) == 1 else 'do'} {joined} on the {name} actually mean for you?")]
     for term in terms:
-        beats.append(beat("decode", url, "specs", f"The listing shows {term['value']}. {term['explain']}", fact=term))
-    beats.append(beat("close", url, "top", "Now you can read the spec sheet, not just the headline."))
+        beats.append(beat("decode", url, "specs", f"The listing shows {term['value']}. {term['explain'] if kind == 'video' else last_sentences(term['explain'], 2)}", fact=term))
+    beats.append(beat("close", url, "top", "Now you can read the spec sheet, not just the headline." if kind == "video"
+                      else "Check that line on your listing."))
     lead = terms[0]["term"].removeprefix("the ")
     title = (f"Spec Decoder: What the {name} Specs Really Mean" if kind == "video"
              else f"{lead[0].upper() + lead[1:]}, Explained in a Minute")
@@ -520,14 +578,15 @@ def unposted_cut(theme, source, kind, extras, posted):
     the spec it explains ("Core Ultra processor, Explained in a Minute"), so different products can share a title:
     it then explains the listing's next spec instead."""
     from scripts.v3.history import normal_title
+    from scripts.v3.quality import title_faults
 
     options = [extras]
     if theme == "decoder" and kind == "short":
         options = [{**extras, "first_term": n} for n in range(len(decodable(source["facts"])))]
     for option in options:
         cut = themed_cut(theme, source, kind, option)
-        title = cut["title"][:91].rstrip() + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
-        if normal_title(title) not in posted:
+        title = cut["title"] + " #shorts" if kind == "short" else cut["title"]   # as scripts.v3.brand names it
+        if normal_title(title) not in posted and not title_faults(cut["title"]):
             return cut
     return None
 
@@ -558,6 +617,7 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
     from scripts.v3.history import normal_title
+    from scripts.v3.quality import title_faults
 
     posted = {normal_title(title) for title in used_titles}
     day = date.fromisoformat(day) if isinstance(day, str) else day
@@ -589,11 +649,11 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                             source = cache.get(url) or product_detail_at(page, url)
                             cache[url] = source
                             extras = fits(theme, kind, source, page, cache)
+                            cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
                         except (BrowserTimeout, ValueError) as error:
                             cache.setdefault(url, None)
                             last_error = error
                             continue
-                        cut = unposted_cut(theme, source, kind, extras, posted) if extras is not None else None
                         if cut is not None and gated:
                             search = demand(cut["title"], f"{source['title']} {' '.join(cut['tags'])}")
                             if not search:
