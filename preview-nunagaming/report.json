@@ -1,0 +1,20 @@
+{
+ "brand": "nunagaming",
+ "date": "2026-12-25",
+ "short": {
+  "title": "How to Play Codebreaker | Nuna Gaming #shorts",
+  "seconds": 15.9,
+  "voice_starts": 0.0,
+  "picture_changes": 0,
+  "gate": [],
+  "description": "How to play Codebreaker. From the Nuna Gaming guide.\n\nRead the Full Nuna Gaming Guide\nhttps://nunagaming.com/articles/how-to-play-codebreaker/\n\nFind the four-digit code before you run out of guesses.\n\nMore Nuna Gaming guides\nhttps://nunagaming.com/articles/\n\nFull script\nHow to play Codebreaker.\n\nFind the four-digit code before you run out of guesses. Each digit is between 0 and 5, and digits can repeat, so a code like 3 3 0 5 is possible. The full guide is at Nuna Gaming dot com."
+ },
+ "video": {
+  "title": "How to play Codebreaker: rules, controls and tips | Nuna Gaming",
+  "seconds": 93.6,
+  "voice_starts": 0.0,
+  "picture_changes": 1,
+  "gate": [],
+  "description": "Learn Codebreaker: crack a hidden four-digit code made of digits 0 to 5 using exact and misplaced clues, before your allowed guesses run out.\n\nRead the Full Nuna Gaming Guide\nhttps://nunagaming.com/articles/how-to-play-codebreaker/\n\nIn the guide\n• The goal\n• Controls\n• Reading the clues\n• Your first round, step by step\n• Scoring\n\nMore Nuna Gaming guides\nhttps://nunagaming.com/articles/\n\nFull script\nLearn Codebreaker: crack a hidden four-digit code made of digits 0 to 5 using exact and misplaced clues, before your allowed guesses run out.\n\nThe goal. Find the four-digit code before you run out of guesses. Each digit is between 0 and 5, and digits can repeat, so a code like 3 3 0 5 is possible.\n\nControls. Keyboard: Left / Right (or A / D) choose a position. Up / Down (or W / S) or Space change its digit. Touch: use the arrow buttons, Cycle digit and Submit code below the board.\n\nReading the clues. After each guess, a line is added to the history, for example \"1 0 2 2 exact 1 misplaced 2\". Exact counts digits that are correct and in the correct position. Misplaced counts other digits that appear in the code but in a different position.\n\nYour first round, step by step. Make a first guess that tests a couple of digits, such as 0 0 1 1, and submit it. Exact plus misplaced tells you how many of those digits are in the code. Try the remaining digits, for example 2 2 3 3 and then 4 4 5 5, to find which digits are in the code.\n\nScoring. Cracking the code scores 2,000 points minus 10 for each guess you submitted, with a minimum of 100. Using up all your guesses without the right code ends the run. Read the full article at Nuna Gaming dot com and pick one idea you can put into practice."
+ }
+}

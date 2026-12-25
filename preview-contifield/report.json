@@ -1,0 +1,12 @@
+{
+ "brand": "contifield",
+ "date": "2026-12-25",
+ "video": {
+  "title": "How to fix subtitles that are out of sync | Contifield",
+  "seconds": 42.8,
+  "voice_starts": 0.0,
+  "picture_changes": 4,
+  "gate": [],
+  "description": "Shift every subtitle later by a fixed number of seconds and check the new times before you download.\n\nShift Subtitles with Contifield\nhttps://contifield.com/tools/subtitle-time-shift\n\nThe demo moves three subtitle cues two and a half seconds later. A timing multiplier of one keeps the gaps between lines unchanged.\n\nUse a negative offset when subtitles appear too late, then play the result against your video to check it.\n\nFull script\nIf your subtitles appear too early, every line needs the same delay. Here is how Contifield shifts a whole subtitle file at once.\n\nPaste the subtitles and set the offset to two point five seconds. Keep the timing multiplier at one, so the gaps between lines stay the same.\n\nRun the tool. Every start and end time is now exactly two and a half seconds later, and the subtitle text is unchanged.\n\nUse a negative offset instead when subtitles appear too late. Download the shifted file and test it against your video. Fix out-of-sync subtitles. Try the subtitle time shift at Contifield dot com with your own file."
+ }
+}
