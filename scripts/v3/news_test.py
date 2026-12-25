@@ -35,7 +35,7 @@ def narrate(kind, items):
     length = {}
     with tempfile.TemporaryDirectory() as folder, \
             mock.patch.object(news, "encode", side_effect=lambda k, b, wav, *a: length[wav.name] + 0.5), \
-            mock.patch.object(news, "encode_sequence", side_effect=lambda i, s, w, seconds, *a: seconds), \
+            mock.patch.object(news, "encode_sequence", side_effect=lambda i, s, w, seconds, *a, **k: seconds), \
             mock.patch.object(news, "plan_shots", return_value=[]), mock.patch.object(news, "thumbnail") as thumb, \
             mock.patch.object(news, "bug_overlay", return_value=Image.new("RGBA", (2, 2))), \
             mock.patch.object(news, "ident_card", return_value=Image.new("RGB", (2, 2))), \

@@ -1,8 +1,8 @@
 """Global Newsflix v3: 4K, narrator-only news Shorts and videos.
 
-The screen shows only the official Global Newsflix logo and the story photographs.
-No narration, captions, headlines, tags or credits are written on screen; titles,
-sources and image credits go in the YouTube description instead.
+The screen shows the official Global Newsflix logo, the story photographs and the narrator's words as captions
+(scripts.v3.captions; Sello, 25 Dec 2026). No headlines, tags or credits are written on screen; titles, sources and
+image credits go in the YouTube description instead.
 
 Shorts are 2160x3840 and at most 2 min 59 s; videos are 3840x2160 and at most 5 min.
 One Short and one video a day per edition (Sello, 16 Dec 2026). Since the YouTube audit (25 Dec 2026):
@@ -35,7 +35,7 @@ from urllib.parse import urlsplit
 
 from scripts.edition_video.source import (ARTICLE, EDITION_NAMES, STALE_FALLBACK_MS, _download_story, base_language,
                                           edition_feed, edition_url, fetch, iter_stories, substantial)
-from scripts.v3 import quality
+from scripts.v3 import captions as on_screen, quality
 from scripts.v3.script_text import MAX_BYTES, clean_credit, public, size
 from scripts.v3.shortlinks import posted
 from scripts.v3.shots import encode_sequence, plan_shots, shot_count
@@ -501,7 +501,7 @@ def render(kind, edition, stories, folder, model):
         """Several moving, full-frame shots cut from the story's own photo (Sello, 15 Dec 2026), not one still.
         Spoken sentence by sentence, so each caption's time is measured and not estimated."""
         nonlocal total
-        pieces, rate, clock = [], None, total
+        pieces, rate, clock, begin = [], None, total, total
         for line in sentences(text):
             audio, rate = model.create(line, voice=VOICE, speed=1.0, lang="en-us")
             pieces += [audio, numpy.zeros(int(rate * GAP), dtype=audio.dtype)]
@@ -511,13 +511,15 @@ def render(kind, edition, stories, folder, model):
         wav = folder / f"{kind}-{label}.wav"
         soundfile.write(wav, audio, rate)
         seconds = len(audio) / rate + 0.5 - GAP
+        words = folder / f"{kind}-{label}.ass"
+        words.write_text(on_screen.ass(kind, [(a - begin, b - begin, line) for a, b, line in captions if a >= begin]), encoding="utf-8")
         images = []
         for index, still in enumerate(plan_shots(photo, (width, height), shot_count(seconds), NAVY)):
             path = folder / f"{kind}-{label}-shot{index}.jpg"
             still.save(path, quality=93)
             images.append(path)
         out = folder / f"{kind}-{label}.mp4"
-        total += encode_sequence(images, (width, height), wav, seconds, out, FPS, overlay)
+        total += encode_sequence(images, (width, height), wav, seconds, out, FPS, overlay, words=words)
         parts.append(out)
 
     stories = stories[:STORIES[kind]]
@@ -539,7 +541,7 @@ def render(kind, edition, stories, folder, model):
     if kind == "video":   # a Short ends on its pay-off; the invitation is in the description
         captions.append((total, total + narration_seconds(closing(edition)), closing(edition)))
         add("outro", closing(edition), ident, 0, True)
-    (folder / f"{kind}.vtt").write_text(vtt(captions), encoding="utf-8")   # a caption track viewers can switch on; nothing is drawn on the picture
+    (folder / f"{kind}.vtt").write_text(vtt(captions), encoding="utf-8")   # the same captions as a file, for review
     listing = folder / f"{kind}.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
     output = folder / f"{kind}.mp4"

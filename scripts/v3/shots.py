@@ -311,8 +311,8 @@ def drift(index, seconds):
     ][index % 4]
 
 
-def encode_sequence(images, frame, wav, seconds, out, fps=25, overlay=None, crf=19):
-    """Encode stills as a cross-faded sequence of drifting shots under one narration track."""
+def encode_sequence(images, frame, wav, seconds, out, fps=25, overlay=None, crf=19, words=None):
+    """Encode stills as a cross-faded sequence of drifting shots under one narration track. `words`: an ASS caption file."""
     width, height = frame
     count = len(images)
     each = seconds / count
@@ -328,16 +328,17 @@ def encode_sequence(images, frame, wav, seconds, out, fps=25, overlay=None, crf=
         graph += f";[{last}][s{index}]xfade=transition=fade:duration={FADE}:offset={each * index:.3f}[x{index}]"
         last = f"x{index}"
     audio_index = count
+    shown = f",ass={words.name}" if words else ""   # run beside the file, so its path needs no escaping
     if overlay:
         inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{seconds:.3f}", "-i", str(overlay)]
-        graph += f";[{count}:v]format=rgba[ov];[{last}][ov]overlay=0:0,format=yuv420p[v]"
+        graph += f";[{count}:v]format=rgba[ov];[{last}][ov]overlay=0:0{shown},format=yuv420p[v]"
         audio_index = count + 1
     else:
-        graph += f";[{last}]format=yuv420p[v]"
+        graph += f";[{last}]null{shown},format=yuv420p[v]"
     graph += f";[{audio_index}:a]apad[a]"
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-i", str(wav),
                     "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{seconds:.3f}", "-r", str(fps),
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-profile:v", "high", "-level", "5.1",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(out)],
-                   check=True)
+                   check=True, cwd=words.parent if words else None)
     return seconds
