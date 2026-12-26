@@ -66,3 +66,16 @@ class PublicReach(unittest.TestCase):
             result = json.loads((folder / "comparison.json").read_text())["ZA"]["short"]
             self.assertEqual([5, 10], [result[key]["views"]["median"] for key in ("24h", "72h")])
             self.assertEqual(2, len((folder / "counts.jsonl").read_text().splitlines()))
+
+    def test_public_handles(self):
+        def get(resource, **params):
+            if resource == "channels":
+                self.assertEqual(params["forHandle"], "@Example")
+                return {"items": [{"id": "A", "snippet": {"customUrl": "@example"},
+                                   "contentDetails": {"relatedPlaylists": {"uploads": "uploads"}}}]}
+            return self.get(resource, **params)
+        self.assertEqual(2, len(list(reach.collect(get, "Example", "@Example", NOW))))
+        with self.assertRaises(ValueError):
+            list(reach.collect(lambda *a, **kw: {"items": [{"snippet": {"customUrl": "@wrong"}}]},
+                               "Example", "@Example", NOW))
+        self.assertEqual(17, len(reach.registry({"brands": {}, "editions": {}})))

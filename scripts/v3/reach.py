@@ -9,6 +9,20 @@ from urllib.request import Request, urlopen
 from scripts.v3.report import SECONDS, kind_of, when
 
 
+# Public comparison channels only. This list is never used for upload routing.
+PUBLIC_HANDLES = (
+    "EverythingYouWantGlobal", "AmericanHipHopAndRandB", "MirageTropicalRecords",
+    "BestUnitedStatesCartoons", "BestEarthlyMemes", "MrWiseWords", "BeautifulLadiesOnly",
+    "OnlyNerdsHQ", "VeritasRecruitmentAgency", "FriendlyCollege", "AcneMedicineJohannesburg",
+    "DermatologistJoburgMidrand", "DermatologyJoburgBedfordview", "DermatologyCapeTown",
+    "DermatologyDurbanUmhlanga", "SkincareJoburgRosebank", "SkincareDurbanWestville",
+)
+
+
+def registry(config):
+    return config["editions"] | config["brands"] | {name: "@" + name for name in PUBLIC_HANDLES}
+
+
 def client():
     form = {"client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
             "refresh_token": os.environ["YT_REFRESH_TOKEN"], "grant_type": "refresh_token"}
@@ -26,7 +40,13 @@ def client():
 
 
 def collect(get, channel, channel_id, now):
-    listing = get("channels", part="contentDetails", id=channel_id)["items"]
+    if channel_id.startswith("@"):
+        listing = get("channels", part="snippet,contentDetails", forHandle=channel_id)["items"]
+        if len(listing) != 1 or listing[0]["snippet"].get("customUrl", "").casefold() != channel_id.casefold():
+            raise ValueError("Handle unavailable")
+        channel_id = listing[0]["id"]
+    else:
+        listing = get("channels", part="contentDetails", id=channel_id)["items"]
     if len(listing) != 1 or listing[0]["id"] != channel_id:
         raise ValueError("Channel mismatch")
     uploads = listing[0]["contentDetails"]["relatedPlaylists"]["uploads"]
@@ -63,10 +83,12 @@ def collect(get, channel, channel_id, now):
 
 
 def run(get, channels, now, folder):
-    rows, failed = [], []
+    rows, failed, counts = [], [], {}
     for name, channel_id in channels.items():
         try:
-            rows.extend(list(collect(get, name, channel_id, now)))
+            batch = list(collect(get, name, channel_id, now))
+            counts[name] = len(batch)
+            rows.extend(batch)
         except Exception as error:
             failed.append(name)
             print(f"::warning::{name} unavailable ({type(error).__name__})")
@@ -75,7 +97,8 @@ def run(get, channels, now, folder):
         for row in rows:
             print(json.dumps(row), file=out)
     (folder / "coverage.json").write_text(json.dumps(dict(as_of=now.isoformat(), attempted=len(channels),
-                                                          failed=failed, public_uploads=len(rows))))
+                                                          failed=failed, counts=counts, public_uploads=len(rows))))
+    print(f"Channels checked: {len(counts)}. With recent uploads: {sum(n > 0 for n in counts.values())}")
     print(f"Read {len(rows)} public uploads. Unavailable channels: {len(failed)}")
     return len(failed)
 
@@ -96,7 +119,7 @@ def compare(history, folder, now):
 
 if __name__ == "__main__":
     config = json.loads(Path("scripts/channels.json").read_text())
-    channels = config["editions"] | config["brands"]
+    channels = registry(config)
     now = datetime.now(timezone.utc)
     failures = run(client(), channels, now, Path("reach"))
     compare(Path("previous"), Path("reach"), now)
