@@ -31,6 +31,7 @@ class JournalSite:
     listing: str
     topic: str
     feed: str | None = None
+    sitemap: str | None = None   # for a listing that shows only its newest page: older articles come from here, after the listed ones
     slug: str = r"[a-z\d]+(?:-[a-z\d]+)*"
     pictures: bool = True
     section_pages: bool = False   # True: every section shows the page that section links to; False: the guide's first link
@@ -50,7 +51,7 @@ class JournalSite:
 
 SITES = {
     "mutualchapter": JournalSite("MutualChapter", "https://mutualchapter.com", "/dating-tips/", "dating advice", "/dating-tips/feed.xml"),
-    "glaciermodels": JournalSite("Glacier Models", "https://glaciermodels.com", "/journal", "modeling advice"),
+    "glaciermodels": JournalSite("Glacier Models", "https://glaciermodels.com", "/journal", "modeling advice", sitemap="/sitemap.xml"),
 }
 
 # The demo brands' own guides (scripts.brand_video.guides), used once every tool demo is on the channel.
@@ -345,7 +346,14 @@ def discover(site, reader):
             feed_links = [entry.text or "" for entry in feed.findall(".//item/link")]
         except (OSError, ElementTree.ParseError):
             pass
-    return list(dict.fromkeys(url for link in feed_links + links if (url := site.article_url(link))))
+    older = []
+    if site.sitemap:   # Glacier Models lists 24 articles a page; 40 more were never looked at (25 Dec 2026)
+        try:
+            tree = ElementTree.fromstring(reader(site.origin + site.sitemap))
+            older = [entry.text.strip() for entry in tree.findall(".//{*}loc") if entry.text]
+        except (OSError, ElementTree.ParseError) as error:
+            print(f"::warning::The {site.title} sitemap could not be read, so only its newest articles were looked at: {error}")
+    return list(dict.fromkeys(url for link in feed_links + links + older if (url := site.article_url(link))))
 
 
 def episode_plan(brand, source, page, focus="", whole=False):

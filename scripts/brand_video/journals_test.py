@@ -115,11 +115,16 @@ class NothingLeftTests(unittest.TestCase):
 
     BASE = SITES["glaciermodels"].origin + "/journal/"
 
-    def choose(self, **pages):
+    def choose(self, *, older=(), **pages):
         def reader(url, *, media=False):
             if media:
                 return image_bytes()
             slug = url.removeprefix(self.BASE)
+            if url.endswith("/sitemap.xml"):
+                if older is None:
+                    raise OSError("unavailable")
+                rows = "".join(f"<url><loc>{link}</loc></url>" for link in older)
+                return f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{rows}</urlset>'.encode()
             if slug == url:
                 return "".join(f'<a href="/journal/{name}">x</a>' for name in ("posted", "no-photo", "no-search", *pages)).encode()
             return pages.get(slug) or self.article(slug, "" if slug == "no-photo" else "photo")
@@ -142,6 +147,18 @@ class NothingLeftTests(unittest.TestCase):
                 mock.patch("scripts.brand_video.demand.lead_with"):
             self.choose(ready=self.article("ready", "photo"))
         self.assertEqual(self.BASE + "ready", planned.call_args.args[1]["url"])
+
+    def test_an_older_article_is_found_through_the_sitemap(self):
+        site = SITES["glaciermodels"]
+        with mock.patch("scripts.brand_video.journals.episode_plan", return_value={"video": {"title": "a", "framing": {"brand": "b"}}, "short": {"title": "c"}}) as planned, \
+                mock.patch("scripts.brand_video.demand.lead_with"):
+            self.choose(older=(site.origin + "/about", self.BASE + "posted", self.BASE + "old"))
+        self.assertEqual(self.BASE + "old", planned.call_args.args[1]["url"])
+
+    def test_an_unreadable_sitemap_leaves_the_listed_articles(self):
+        with self.assertRaises(JournalImageUnavailable) as caught:
+            self.choose(older=None)
+        self.assertIn("3 listed", str(caught.exception))
 
 
 class ShortTests(unittest.TestCase):
