@@ -29,27 +29,31 @@ class ThumbnailTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             return publish.thumbnails(*args), out.getvalue()
 
-    def test_only_a_channel_youtube_calls_unverified_is_skipped(self):
-        for state, takes in (("allowed", True), ("longUploadsUnspecified", True), ("eligible", False), ("disallowed", False)):
-            self.assertEqual(takes, publish.takes_thumbnails({"status": {"longUploadsStatus": state}}), state)
-        self.assertTrue(publish.takes_thumbnails({"id": "x"}))   # nothing said: try, as before
+    def test_the_long_upload_status_is_only_a_hint(self):
+        hint = lambda state: publish.feature_hint({"status": {"longUploadsStatus": state}})
+        self.assertIn("phone verification", hint("eligible"))
+        self.assertIn("feature restriction", hint("disallowed"))
+        self.assertNotIn("phone", hint("disallowed"))
+        self.assertIn("no signal", hint("allowed"))
+        self.assertIn("no signal", publish.feature_hint({"id": "x"}))
 
-    def test_an_unverified_channel_spends_no_quota_and_says_so(self):
-        api = mock.Mock()
-        states, log = self.run_quietly(api, "ZA", [("short", "a", Path("a.jpg")), ("video", "b", Path("b.jpg"))], False)
-        self.assertEqual({"short": "needs phone verification", "video": "needs phone verification"}, states)
-        self.assertEqual([], api.mock_calls)
-        self.assertIn('V3_THUMBNAILS {"channel": "ZA"', log)
+    def test_a_real_refusal_is_recorded_and_the_second_try_saved(self):
+        with mock.patch.object(publish, "set_thumbnail", return_value="refused") as tried, mock.patch.object(publish, "processed") as waited:
+            states, log = self.run_quietly(None, "ZA", [("short", "a", None), ("video", "b", None)], "a hint")
+        self.assertEqual({"video": "refused", "short": "skipped after refusal"}, states)
+        self.assertEqual(1, tried.call_count)
+        waited.assert_not_called()
+        self.assertIn('"hint": "a hint"', log)
 
     def test_a_short_waits_for_processing_and_a_video_does_not(self):
         order = []
         with mock.patch.object(publish, "processed", side_effect=lambda api, video: order.append("wait " + video) or video == "a"), \
                 mock.patch.object(publish, "set_thumbnail", side_effect=lambda api, video, path: order.append("set " + video) or "set"):
-            states, _ = self.run_quietly(None, "GB", [("short", "a", None), ("video", "b", None)], True)
-            late, _ = self.run_quietly(None, "GB", [("short", "c", None)], True)
+            states, _ = self.run_quietly(None, "GB", [("short", "a", None), ("video", "b", None)])
+            late, _ = self.run_quietly(None, "GB", [("short", "c", None)])
         self.assertEqual({"short": "set", "video": "set"}, states)
         self.assertEqual({"short": "not processed in time"}, late)
-        self.assertEqual(["wait a", "set a", "set b", "wait c"], order)
+        self.assertEqual(["set b", "wait a", "set a", "wait c"], order)
 
     def test_a_refusal_is_told_apart_from_a_fault_and_never_raises(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -60,7 +64,7 @@ class ThumbnailTests(unittest.TestCase):
                 api = mock.Mock()
                 api.thumbnails().set().execute.side_effect = RuntimeError(error)
                 with mock.patch.dict("sys.modules", {"googleapiclient": mock.Mock(), "googleapiclient.http": mock.Mock()}):
-                    states, _ = self.run_quietly(api, "GB", [("video", "b", photo)], True)
+                    states, _ = self.run_quietly(api, "GB", [("video", "b", photo)])
                 self.assertEqual({"video": state}, states)
 
 

@@ -30,10 +30,14 @@ def latest(api, uploads):
     return api.videos().list(part="snippet", id=",".join(ids)).execute(num_retries=3).get("items", [])
 
 
-def takes_thumbnails(channel):
-    """False when YouTube says this channel's phone number is not verified yet. The same check unlocks long uploads and custom
-    thumbnails, and `longUploadsStatus` reports it. Anything unclear counts as yes, so a verified channel is never skipped."""
-    return channel.get("status", {}).get("longUploadsStatus") not in ("eligible", "disallowed")
+HINTS = {"eligible": "YouTube reports phone verification as available but not done",
+         "disallowed": "YouTube reports a feature restriction on this channel"}
+
+
+def feature_hint(channel):
+    """What `longUploadsStatus` suggests about a refused thumbnail. Google documents it only for uploads over 15 minutes, so it is a
+    hint beside YouTube's real answer and never decides whether a thumbnail is tried."""
+    return HINTS.get(channel.get("status", {}).get("longUploadsStatus"), "no signal from longUploadsStatus")
 
 
 def processed(api, video_id, tries=20, pause=15):
@@ -67,24 +71,28 @@ def set_thumbnail(api, video_id, path):
     return "set" if ok else "failed"
 
 
-def thumbnails(api, channel_key, waiting, allowed):
+def thumbnails(api, channel_key, waiting, hint=""):
     """Set the thumbnails of this run's new uploads and print one line a monitor can read. `waiting`: [(kind, video id, file)].
-    A channel without the right costs nothing: each refused try used to spend 50 of the shared daily quota units."""
+    Every channel gets a real try. Once YouTube refuses the right itself, the rest of the run is skipped: a refusal costs 50 units."""
     if not waiting:
         return {}
-    if not allowed:
-        states = {kind: "needs phone verification" for kind, _, _ in waiting}
-        print(f"::notice title={channel_key} thumbnails::YouTube picks a frame itself until this channel's phone number is verified")
-    else:
-        states = {}
-        for kind, video_id, path in waiting:
-            try:
-                ready = kind != "short" or processed(api, video_id)
-            except Exception as error:
-                print(f"::warning::Could not read the processing state of {video_id}: {error}", file=sys.stderr)
-                ready = False
-            states[kind] = set_thumbnail(api, video_id, path) if ready else "not processed in time"
-    print("V3_THUMBNAILS " + json.dumps({"channel": channel_key, "states": states}))
+    states, refused = {}, False
+    for kind, video_id, path in sorted(waiting, key=lambda item: item[0] == "short"):   # the video needs no wait
+        if refused:
+            states[kind] = "skipped after refusal"
+            continue
+        try:
+            ready = kind != "short" or processed(api, video_id)
+        except Exception as error:
+            print(f"::warning::Could not read the processing state of {video_id}: {error}", file=sys.stderr)
+            ready = False
+        states[kind] = set_thumbnail(api, video_id, path) if ready else "not processed in time"
+        refused = states[kind] == "refused"
+    record = {"channel": channel_key, "states": states}
+    if refused:
+        record["hint"] = hint
+        print(f"::notice title={channel_key} thumbnails::YouTube refused custom thumbnails (403); {hint}")
+    print("V3_THUMBNAILS " + json.dumps(record))
     return states
 
 
@@ -208,7 +216,7 @@ def main():
                        else f"https://www.youtube.com/watch?v={video_id}")
         time.sleep(2)
     print("V3_PUBLISHED " + json.dumps(links))
-    thumbnails(api, args.channel_key, waiting, takes_thumbnails(mine[0]))
+    thumbnails(api, args.channel_key, waiting, feature_hint(mine[0]))
     if short := shortfall(result, links, duplicates, held):
         level, message = short
         print(f"::{level} title={args.channel_key} upload missing::{message}")
