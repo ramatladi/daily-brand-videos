@@ -17,6 +17,7 @@ import re
 import statistics
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 WINDOWS = {"24h": (24, 3), "72h": (72, 6), "7d": (168, 12), "28d": (672, 24)}   # hours after publishing, and the tolerance
 SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
@@ -50,11 +51,11 @@ def retention_at(curve, seconds, at=30):
     return round(min(curve, key=lambda point: abs(point[0] - at / seconds))[1], 3)
 
 
-def reading(row, window):
+def reading(row, window, metric=None):
     """The reading taken nearest to the window's age, or None when none was taken in time."""
     age, tolerance = WINDOWS[window]
     near = [(abs((when(r["read_at"]) - when(row["published"])).total_seconds() / 3600 - age), r) for r in row["readings"]]
-    near = [item for item in near if item[0] <= tolerance]
+    near = [item for item in near if item[0] <= tolerance and (metric is None or item[1].get(metric) is not None)]
     return min(near, key=lambda item: item[0])[1] if near else None
 
 
@@ -62,7 +63,11 @@ def gather(lines):
     rows = {}
     for line in lines:
         item = json.loads(line) if isinstance(line, str) else line
+        if item.get("privacy", "public") != "public":
+            continue
         row = rows.setdefault((item["channel"], item["id"]), {k: item[k] for k in ("channel", "id", "title", "kind", "published")} | {"readings": []})
+        if row["kind"] == "unknown" and item["kind"] in ("short", "video"):
+            row["kind"] = item["kind"]
         row["readings"].append(item)
     return list(rows.values())
 
@@ -77,7 +82,10 @@ def table(rows, now):
             if found is None and (now - when(row["published"])).total_seconds() / 3600 < age + tolerance:
                 cell["waiting"] += 1
                 continue
-            for metric in SHORT if row["kind"] == "short" else VIDEO:
+            metrics = {"short": SHORT, "video": VIDEO}.get(row["kind"], ("views",))
+            for metric in metrics:
+                # A public count must not hide a nearby private analytics reading.
+                found = reading(row, window, metric)
                 cell["values"].setdefault(metric, []).append(found.get(metric) if found else None)
     for kinds in out.values():
         for windows in kinds.values():
@@ -97,9 +105,11 @@ def metricool(export, channel, now):
         row = dict(zip(columns, values))
         published = datetime.strptime(row["YTVP02"], "%Y%m%d%H%M%S").replace(tzinfo=timezone(timedelta(hours=2)))
         seconds, link = number(row.get("YTVP08")), row["YTVP05"]
-        yield {"channel": channel, "id": link.rsplit("=", 1)[-1].rsplit("/", 1)[-1], "title": row["YTVP17"], "published": published.isoformat(),
+        url = urlsplit(link)
+        video_id = parse_qs(url.query).get("v", [url.path.rstrip("/").split("/")[-1]])[0]
+        yield {"channel": channel, "id": video_id, "title": row["YTVP17"], "published": published.isoformat(),
                "kind": "short" if "#shorts" in row["YTVP17"].lower() or "/shorts/" in link else "unknown", "read_at": now.isoformat(),
-               "source": "metricool", "views": number(row["YTVP06"]), "watch_minutes": number(row.get("YTVP07")), "average_seconds": seconds}
+               "source": "metricool", "views": number(row.get("YTVP06")), "watch_minutes": number(row.get("YTVP07")), "average_seconds": seconds}
 
 
 def analytics(service, video_id, published, seconds, now):
@@ -135,15 +145,23 @@ def snapshot(channel, now):
         service = None
     ids = [video["id"] for video in recent_uploads(api)]
     for start in range(0, len(ids), 50):
-        for video in api.videos().list(part="snippet,contentDetails,statistics", id=",".join(ids[start:start + 50])).execute(num_retries=3)["items"]:
+        for video in api.videos().list(part="snippet,contentDetails,statistics,status", id=",".join(ids[start:start + 50])).execute(num_retries=3)["items"]:
+            if video.get("status", {}).get("privacyStatus") != "public":
+                continue
             info, parts = video["snippet"], SECONDS.fullmatch(video["contentDetails"].get("duration", ""))
             seconds = sum(int(n or 0) * unit for n, unit in zip(parts.groups(), (3600, 60, 1))) if parts else None
             if (now - when(info["publishedAt"])).days > 30:
                 continue
             views = video.get("statistics", {}).get("viewCount")
+            extra = {}
+            if service:
+                try:
+                    extra = analytics(service, video["id"], info["publishedAt"], seconds, now)
+                except (HttpError, RefreshError):
+                    print(f"::warning::{channel}: analytics incomplete, preserving public counts")
             yield {"channel": channel, "id": video["id"], "title": info["title"], "published": info["publishedAt"], "read_at": now.isoformat(),
                    "kind": kind_of(info.get("tags"), info["title"], info.get("description", ""), seconds), "source": "youtube",
-                   "views": None if views is None else int(views)} | (analytics(service, video["id"], info["publishedAt"], seconds, now) if service else {})
+                   "views": None if views is None else int(views)} | extra
 
 
 def main():
