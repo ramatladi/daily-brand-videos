@@ -1,0 +1,107 @@
+{
+ "Three classes, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/gpa-calculator"
+  ],
+  [
+   "Say you have Maths",
+   "fill",
+   "courses",
+   "Maths, 4, A\nHistory, 3, B\nArt, 1, C"
+  ],
+  [
+   "That is a GPA",
+   "run"
+  ],
+  [
+   "and the GPA calculator",
+   "result",
+   "3.38"
+  ]
+ ],
+ "Points for plus and minus grades": [
+  [
+   "",
+   "tool",
+   "/tools/gpa-calculator"
+  ],
+  [
+   "On the common",
+   "fill",
+   "courses",
+   "Maths, 4, A-\nHistory, 3, B+\nArt, 1, B-"
+  ],
+  [
+   "Your school decides",
+   "show",
+   "[name=aplus]"
+  ],
+  [
+   "The calculator has",
+   "run"
+  ],
+  [
+   "has a setting",
+   "result",
+   "3.4"
+  ]
+ ],
+ "Honors and AP classes": [
+  [
+   "",
+   "tool",
+   "/tools/gpa-calculator"
+  ],
+  [
+   "Many schools add",
+   "fill",
+   "courses",
+   "Maths, 4, A, AP\nHistory, 3, B, honors\nArt, 1, C"
+  ],
+  [
+   "and you get both",
+   "run"
+  ],
+  [
+   "weighted and unweighted",
+   "result",
+   "Weighted GPA"
+  ]
+ ],
+ "Add this term to your old GPA": [
+  [
+   "",
+   "tool",
+   "/tools/gpa-calculator"
+  ],
+  [
+   "Do not average",
+   "fill",
+   "courses",
+   "Maths, 4, A\nHistory, 3, B\nArt, 1, C"
+  ],
+  [
+   "3.2 over",
+   "fill",
+   "prevgpa",
+   "3.2"
+  ],
+  [
+   "30 credits",
+   "fill",
+   "prevcredits",
+   "30"
+  ],
+  [
+   "which gives 3.24",
+   "run"
+  ],
+  [
+   "Fill in the two",
+   "result",
+   "3.24"
+  ]
+ ]
+}

@@ -1,0 +1,138 @@
+{
+ "A day shift, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/time-duration-calculator"
+  ],
+  [
+   "from 8:30",
+   "fill",
+   "start",
+   "2026-12-21T08:30:00Z"
+  ],
+  [
+   "Add the minutes",
+   "fill",
+   "end",
+   "2026-12-21T17:15:00Z"
+  ],
+  [
+   "Check the shift length",
+   "run"
+  ],
+  [
+   "in the time duration",
+   "result",
+   "8 hours, 45 minutes"
+  ]
+ ],
+ "Turn minutes into decimal hours": [
+  [
+   "",
+   "tool",
+   "/tools/time-duration-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "start",
+   "2026-12-21T08:30:00Z"
+  ],
+  [
+   "",
+   "fill",
+   "end",
+   "2026-12-21T17:15:00Z"
+  ],
+  [
+   "So 8 hours",
+   "run"
+  ],
+  [
+   "is 8.75",
+   "result",
+   "8.75"
+  ]
+ ],
+ "Night shifts that pass midnight": [
+  [
+   "",
+   "tool",
+   "/tools/time-duration-calculator"
+  ],
+  [
+   "type the start",
+   "fill",
+   "start",
+   "2026-12-21T22:00:00Z"
+  ],
+  [
+   "Type the finish",
+   "fill",
+   "end",
+   "2026-12-22T06:30:00Z"
+  ],
+  [
+   "Press Calculate duration",
+   "run"
+  ],
+  [
+   "read 8.5",
+   "result",
+   "8.5"
+  ]
+ ],
+ "The night the clocks change": [
+  [
+   "",
+   "tool",
+   "/tools/world-time-planner"
+  ],
+  [
+   "",
+   "pick",
+   "world-start-zone",
+   "Europe/London"
+  ],
+  [
+   "",
+   "pick",
+   "world-end-zone",
+   "Europe/London"
+  ],
+  [
+   "",
+   "fill",
+   "world-start-date",
+   "2027-03-27"
+  ],
+  [
+   "",
+   "fill",
+   "world-start-time",
+   "22:00:00"
+  ],
+  [
+   "",
+   "fill",
+   "world-end-date",
+   "2027-03-28"
+  ],
+  [
+   "",
+   "fill",
+   "world-end-time",
+   "06:00:00"
+  ],
+  [
+   "The world time planner",
+   "run"
+  ],
+  [
+   "counts the hours",
+   "result",
+   "7"
+  ]
+ ]
+}

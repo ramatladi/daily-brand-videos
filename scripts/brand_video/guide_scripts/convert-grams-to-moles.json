@@ -1,0 +1,148 @@
+{
+ "A glass of water, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/grams-moles-calculator"
+  ],
+  [
+   "Suppose you weigh",
+   "fill",
+   "substance",
+   "H2O"
+  ],
+  [
+   "Divide what you have",
+   "fill",
+   "amount",
+   "36.0"
+  ],
+  [
+   "The answer is",
+   "run"
+  ],
+  [
+   "rounded to three",
+   "result",
+   "2.00 mol"
+  ]
+ ],
+ "Table salt has a different answer": [
+  [
+   "",
+   "tool",
+   "/tools/grams-moles-calculator"
+  ],
+  [
+   "Salt is NaCl",
+   "fill",
+   "substance",
+   "NaCl"
+  ],
+  [
+   "So 5 grams",
+   "fill",
+   "amount",
+   "5.00"
+  ],
+  [
+   "or about 0.0856",
+   "run"
+  ],
+  [
+   "The same spoonful",
+   "result",
+   "0.0856 mol"
+  ]
+ ],
+ "Going back from moles to grams": [
+  [
+   "",
+   "tool",
+   "/tools/grams-moles-calculator"
+  ],
+  [
+   "For 0.25 moles",
+   "fill",
+   "substance",
+   "NaCl"
+  ],
+  [
+   "and that is what",
+   "pick",
+   "unit",
+   "mol"
+  ],
+  [
+   "change the unit",
+   "fill",
+   "amount",
+   "0.250"
+  ],
+  [
+   "and enter",
+   "run"
+  ],
+  [
+   "and enter",
+   "result",
+   "14.6 g"
+  ]
+ ],
+ "How many particles is that?": [
+  [
+   "",
+   "tool",
+   "/tools/grams-moles-calculator"
+  ],
+  [
+   "One mole is",
+   "fill",
+   "substance",
+   "H2O"
+  ],
+  [
+   "whatever the substance",
+   "pick",
+   "unit",
+   "g"
+  ],
+  [
+   "Two moles",
+   "fill",
+   "amount",
+   "36.0"
+  ],
+  [
+   "You will rarely",
+   "run"
+  ],
+  [
+   "lists it",
+   "result",
+   "1.20 × 10²⁴"
+  ]
+ ],
+ "When the formula is hard": [
+  [
+   "",
+   "tool",
+   "/tools/molar-mass-calculator"
+  ],
+  [
+   "For long formulas",
+   "fill",
+   "formula",
+   "C12H22O11"
+  ],
+  [
+   "If a bottle",
+   "run"
+  ],
+  [
+   "you can type",
+   "result",
+   "342.297"
+  ]
+ ]
+}

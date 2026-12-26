@@ -1,0 +1,90 @@
+{
+ "Water, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/molar-mass-calculator"
+  ],
+  [
+   "Look up the atomic",
+   "fill",
+   "formula",
+   "H2O"
+  ],
+  [
+   "Add the oxygen",
+   "run"
+  ],
+  [
+   "to get 18.015",
+   "result",
+   "18.015 g/mol"
+  ]
+ ],
+ "Brackets multiply everything inside": [
+  [
+   "",
+   "tool",
+   "/tools/molar-mass-calculator"
+  ],
+  [
+   "In calcium hydroxide",
+   "fill",
+   "formula",
+   "Ca(OH)2"
+  ],
+  [
+   "The total is",
+   "run"
+  ],
+  [
+   "which is 74.092",
+   "result",
+   "74.092 g/mol"
+  ]
+ ],
+ "Crystals that hold water": [
+  [
+   "",
+   "tool",
+   "/tools/molar-mass-calculator"
+  ],
+  [
+   "Blue copper sulfate",
+   "fill",
+   "formula",
+   "CuSO4·5H2O"
+  ],
+  [
+   "Add the copper",
+   "run"
+  ],
+  [
+   "is 249.68",
+   "result",
+   "249.68 g/mol"
+  ]
+ ],
+ "Use it to count moles": [
+  [
+   "",
+   "tool",
+   "/tools/grams-moles-calculator"
+  ],
+  [
+   "Divide the grams",
+   "fill",
+   "amount",
+   "36.0"
+  ],
+  [
+   "and you get moles",
+   "run"
+  ],
+  [
+   "does both steps",
+   "result",
+   "2.00 mol"
+  ]
+ ]
+}

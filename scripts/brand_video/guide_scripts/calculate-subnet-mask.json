@@ -1,0 +1,111 @@
+{
+ "A /26 network, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/ipv4-subnet-calculator"
+  ],
+  [
+   "Fill whole groups",
+   "fill",
+   "value",
+   "192.168.1.0/26"
+  ],
+  [
+   "so the mask is",
+   "run"
+  ],
+  [
+   "so the mask is",
+   "result",
+   "255.255.255.192"
+  ]
+ ],
+ "Find the network range": [
+  [
+   "",
+   "tool",
+   "/tools/ipv4-subnet-calculator"
+  ],
+  [
+   "Type 192.168.1.130/26",
+   "fill",
+   "value",
+   "192.168.1.130/26"
+  ],
+  [
+   "Press Calculate subnet",
+   "run"
+  ],
+  [
+   "to see the network",
+   "result",
+   "192.168.1.129 – 192.168.1.190"
+  ]
+ ],
+ "Pick a mask for the devices you have": [
+  [
+   "",
+   "tool",
+   "/tools/ipv4-subnet-calculator"
+  ],
+  [
+   "A /26 has",
+   "fill",
+   "value",
+   "192.168.1.0/26"
+  ],
+  [
+   "so 62 are free",
+   "run"
+  ],
+  [
+   "so 62 are free",
+   "result",
+   "hosts: 62"
+  ],
+  [
+   "because /27",
+   "fill",
+   "value",
+   "192.168.1.0/27"
+  ],
+  [
+   "Test a few sizes",
+   "run"
+  ],
+  [
+   "Test a few sizes",
+   "result",
+   "hosts: 30"
+  ]
+ ],
+ "Make sure two subnets do not clash": [
+  [
+   "",
+   "tool",
+   "/tools/cidr-overlap"
+  ],
+  [
+   "Put both networks",
+   "fill",
+   "a",
+   "192.168.1.0/26"
+  ],
+  [
+   "CIDR overlap checker",
+   "fill",
+   "b",
+   "192.168.1.64/26"
+  ],
+  [
+   "It shows that",
+   "run"
+  ],
+  [
+   "sit side by side",
+   "result",
+   "Overlap: no"
+  ]
+ ]
+}

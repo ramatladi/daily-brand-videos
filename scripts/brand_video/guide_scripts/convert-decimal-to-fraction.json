@@ -1,0 +1,90 @@
+{
+ "0.375 step by step": [
+  [
+   "",
+   "tool",
+   "/tools/decimal-to-fraction"
+  ],
+  [
+   "Count the decimal places",
+   "fill",
+   "value",
+   "0.375"
+  ],
+  [
+   "Divide both by 125",
+   "run"
+  ],
+  [
+   "and you have",
+   "result",
+   "3/8"
+  ]
+ ],
+ "Decimals bigger than one": [
+  [
+   "",
+   "tool",
+   "/tools/decimal-to-fraction"
+  ],
+  [
+   "For 2.4",
+   "fill",
+   "value",
+   "2.4"
+  ],
+  [
+   "The answer is",
+   "run"
+  ],
+  [
+   "The answer is",
+   "result",
+   "2 2/5"
+  ]
+ ],
+ "Repeating decimals need a different trick": [
+  [
+   "",
+   "tool",
+   "/tools/decimal-to-fraction"
+  ],
+  [
+   "If you enter 0.3333",
+   "fill",
+   "value",
+   "0.3333"
+  ],
+  [
+   "the fraction tool",
+   "run"
+  ],
+  [
+   "correctly answers",
+   "result",
+   "3333/10000"
+  ]
+ ],
+ "Simplifying larger numbers": [
+  [
+   "",
+   "tool",
+   "/tools/gcd-lcm-calculator"
+  ],
+  [
+   "Enter the top",
+   "fill",
+   "value",
+   "375, 1000"
+  ],
+  [
+   "For 375",
+   "run"
+  ],
+  [
+   "it returns 125",
+   "result",
+   "divisor: 125"
+  ]
+ ]
+}

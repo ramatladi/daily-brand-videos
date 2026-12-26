@@ -21,6 +21,7 @@ from .editorial import verify_brand_editorial
 from .journals import (IMAGE_HOSTS, JournalImageUnavailable, article_source, clean, discover, episode_plan, fetch_public,
                        image_url, parse_page, verified_image)
 from .journals import GUIDES
+from .guide_actions import script_faults, scripts
 
 WORDS_PER_SECOND = 2.6
 SKIPPED_PAGES = re.compile(r"^/(?:$|privacy|terms|cookies?|legal|contact|about|search|login|sign|account|feed|sitemap)", re.I)
@@ -100,6 +101,8 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])
             verify_brand_editorial(plan)
+            if tool_guide(brand, url) and (faults := script_faults(url, plan)):   # the same standard for every guide, always
+                raise ValueError("; ".join(faults[:3]))
         except (OSError, ValueError) as error:
             reasons.append(f"{urlsplit(url).path}: {clean(str(error))}")
             continue
@@ -139,7 +142,7 @@ def record_pages(targets, beats, output, kind, guide=None):
     from playwright.sync_api import Error as BrowserError, sync_playwright
 
     from .demos import VIEWPORTS, video_properties
-    from .guide_actions import GUIDE, ZOOM, ToolDemo, script_for
+    from .guide_actions import GUIDE, ZOOM, ToolDemo
 
     size = VIEWPORTS["wide" if kind == "video" else "vertical"]
     viewport = {"width": size[0], "height": size[1]}
@@ -163,8 +166,8 @@ def record_pages(targets, beats, output, kind, guide=None):
                 page.wait_for_timeout(900)
             for index, beat in enumerate(beats):
                 target = targets[index]
-                script = script_for(guide, beat["heading"], urlsplit(target).path) if demo and index else None
-                if demo and (script or not index):
+                script = scripts(guide)[beat["heading"]] if demo and index else None
+                if demo:
                     if not index:
                         page.screenshot(path=still)
                     begin = time.monotonic() - started

@@ -1,0 +1,148 @@
+{
+ "The export, step by step": [
+  [
+   "",
+   "guide"
+  ],
+  [
+   "In Google Calendar",
+   "step",
+   1
+  ],
+  [
+   "Point to its name",
+   "step",
+   2
+  ],
+  [
+   "Under Calendar settings",
+   "step",
+   3
+  ],
+  [
+   "Load it into",
+   "tool",
+   "/tools/ics-to-csv"
+  ],
+  [
+   "Load it into",
+   "example"
+  ],
+  [
+   "set your dates",
+   "fill",
+   "from",
+   "2026-01-01"
+  ],
+  [
+   "press Run tool",
+   "run"
+  ],
+  [
+   "Download the CSV",
+   "result",
+   "Weekly planning"
+  ]
+ ],
+ "Choose the dates you want": [
+  [
+   "",
+   "tool",
+   "/tools/ics-to-csv"
+  ],
+  [
+   "",
+   "example"
+  ],
+  [
+   "a first and last start date",
+   "show",
+   "#ft-from"
+  ],
+  [
+   "Set the first and last",
+   "fill",
+   "from",
+   "2026-01-05"
+  ],
+  [
+   "for the period",
+   "fill",
+   "to",
+   "2026-01-31"
+  ],
+  [
+   "Keep Detailed",
+   "show",
+   "#ft-format"
+  ],
+  [
+   "Press Run tool",
+   "run"
+  ],
+  [
+   "check the output",
+   "result",
+   "2026-01-26"
+  ]
+ ],
+ "What happens to repeating events": [
+  [
+   "",
+   "tool",
+   "/tools/ics-to-csv"
+  ],
+  [
+   "",
+   "example"
+  ],
+  [
+   "one entry with a rule",
+   "show",
+   "#ft-input"
+  ],
+  [
+   "The converter writes",
+   "run"
+  ],
+  [
+   "leaves out the dates",
+   "result",
+   "2026-01-19"
+  ]
+ ],
+ "Open the CSV in Excel": [
+  [
+   "",
+   "tool",
+   "/tools/ics-to-csv"
+  ],
+  [
+   "",
+   "example"
+  ],
+  [
+   "",
+   "run"
+  ],
+  [
+   "Each event becomes",
+   "result",
+   "Weekly planning"
+  ],
+  [
+   "Use the world time planner",
+   "tool",
+   "/tools/world-time-planner"
+  ],
+  [
+   "to see what that hour",
+   "run"
+  ],
+  [
+   "where you live",
+   "result",
+   "Johannesburg"
+  ]
+ ]
+}

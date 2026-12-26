@@ -1,0 +1,120 @@
+{
+ "A small stone, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/density-calculator"
+  ],
+  [
+   "The stone weighs",
+   "fill",
+   "mass",
+   "54.0"
+  ],
+  [
+   "The stone takes up",
+   "fill",
+   "volume",
+   "20.0"
+  ],
+  [
+   "Divide 54",
+   "run"
+  ],
+  [
+   "to get 2.7",
+   "result",
+   "2.70 g/mL"
+  ]
+ ],
+ "Boxes and blocks need only a ruler": [
+  [
+   "",
+   "tool",
+   "/tools/density-calculator"
+  ],
+  [
+   "has a volume of 40",
+   "fill",
+   "volume",
+   "40.0"
+  ],
+  [
+   "If it weighs",
+   "fill",
+   "mass",
+   "28.0"
+  ],
+  [
+   "Try the block",
+   "pick",
+   "volumeUnit",
+   "cm3"
+  ],
+  [
+   "set to cubic",
+   "run"
+  ],
+  [
+   "set to cubic",
+   "result",
+   "0.700"
+  ]
+ ],
+ "Will it float?": [
+  [
+   "",
+   "tool",
+   "/tools/density-calculator"
+  ],
+  [
+   "Anything lower",
+   "fill",
+   "mass",
+   "28.0"
+  ],
+  [
+   "so the wooden block",
+   "fill",
+   "volume",
+   "40.0"
+  ],
+  [
+   "The stone at 2.7",
+   "run"
+  ],
+  [
+   "Compare your own",
+   "result",
+   "0.700"
+  ]
+ ],
+ "Changing the units": [
+  [
+   "",
+   "tool",
+   "/tools/density-calculator"
+  ],
+  [
+   "One millilitre",
+   "fill",
+   "mass",
+   "54.0"
+  ],
+  [
+   "so those two units",
+   "fill",
+   "volume",
+   "20.0"
+  ],
+  [
+   "multiply by 1000",
+   "run"
+  ],
+  [
+   "The units table",
+   "result",
+   "2700"
+  ]
+ ]
+}

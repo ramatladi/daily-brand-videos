@@ -1,0 +1,96 @@
+{
+ "48 and 180, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/gcd-lcm-calculator"
+  ],
+  [
+   "Divide 180 by 48",
+   "fill",
+   "value",
+   "48, 180"
+  ],
+  [
+   "so 12 is the GCD",
+   "run"
+  ],
+  [
+   "so 12 is the GCD",
+   "result",
+   "divisor: 12"
+  ]
+ ],
+ "Three numbers or more": [
+  [
+   "",
+   "tool",
+   "/tools/gcd-lcm-calculator"
+  ],
+  [
+   "take a list",
+   "fill",
+   "value",
+   "12, 18, 30"
+  ],
+  [
+   "For 12, 18",
+   "run"
+  ],
+  [
+   "it gives a GCD",
+   "result",
+   "divisor: 6"
+  ]
+ ],
+ "The prime factor method": [
+  [
+   "",
+   "tool",
+   "/tools/gcd-lcm-calculator"
+  ],
+  [
+   "48 is 2",
+   "fill",
+   "value",
+   "48, 180"
+  ],
+  [
+   "That makes 720",
+   "run"
+  ],
+  [
+   "the same answer",
+   "result",
+   "multiple: 720"
+  ]
+ ],
+ "Using the GCD to simplify": [
+  [
+   "",
+   "tool",
+   "/tools/ratio-simplifier"
+  ],
+  [
+   "",
+   "fill",
+   "a",
+   "48"
+  ],
+  [
+   "",
+   "fill",
+   "b",
+   "180"
+  ],
+  [
+   "The ratio simplifier",
+   "run"
+  ],
+  [
+   "in one step",
+   "result",
+   "4:15"
+  ]
+ ]
+}

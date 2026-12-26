@@ -1,0 +1,198 @@
+{
+ "An 80 gram sample, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/half-life-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "remaining"
+  ],
+  [
+   "",
+   "fill",
+   "elapsed",
+   "18.0"
+  ],
+  [
+   "",
+   "pick",
+   "elapsedUnit",
+   "h"
+  ],
+  [
+   "Its half-life is",
+   "fill",
+   "halfLife",
+   "6.00"
+  ],
+  [
+   "hours, and you",
+   "pick",
+   "halfLifeUnit",
+   "h"
+  ],
+  [
+   "Halve the amount",
+   "fill",
+   "initial",
+   "80.0"
+  ],
+  [
+   "then 20",
+   "pick",
+   "amountUnit",
+   "g"
+  ],
+  [
+   "So 10 grams",
+   "run"
+  ],
+  [
+   "Choose Remaining",
+   "result",
+   "10.0"
+  ]
+ ],
+ "When it does not divide evenly": [
+  [
+   "",
+   "tool",
+   "/tools/half-life-calculator"
+  ],
+  [
+   "After 10 hours",
+   "fill",
+   "elapsed",
+   "10.0"
+  ],
+  [
+   "you have gone",
+   "fill",
+   "halfLife",
+   "6.00"
+  ],
+  [
+   "multiply by the start",
+   "fill",
+   "initial",
+   "80.0"
+  ],
+  [
+   "is about 25.2",
+   "run"
+  ],
+  [
+   "You need a scientific",
+   "result",
+   "25.2"
+  ]
+ ],
+ "Work out how much time has passed": [
+  [
+   "",
+   "tool",
+   "/tools/half-life-calculator"
+  ],
+  [
+   "Turn the question",
+   "pick",
+   "solve",
+   "elapsed"
+  ],
+  [
+   "around",
+   "fill",
+   "remaining",
+   "25.00"
+  ],
+  [
+   "If only a quarter",
+   "fill",
+   "initial",
+   "100.0"
+  ],
+  [
+   "For carbon-14",
+   "fill",
+   "halfLife",
+   "5730"
+  ],
+  [
+   "with a half-life",
+   "pick",
+   "halfLifeUnit",
+   "a"
+  ],
+  [
+   "of 5,730",
+   "pick",
+   "elapsedUnit",
+   "a"
+  ],
+  [
+   "that is 11,460",
+   "run"
+  ],
+  [
+   "This is the idea",
+   "result",
+   "11460"
+  ]
+ ],
+ "Find the half-life from two readings": [
+  [
+   "",
+   "tool",
+   "/tools/half-life-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "halfLife"
+  ],
+  [
+   "",
+   "fill",
+   "elapsed",
+   "12.0"
+  ],
+  [
+   "",
+   "pick",
+   "elapsedUnit",
+   "h"
+  ],
+  [
+   "",
+   "pick",
+   "halfLifeUnit",
+   "h"
+  ],
+  [
+   "from 100",
+   "fill",
+   "initial",
+   "100.0"
+  ],
+  [
+   "to 25",
+   "fill",
+   "remaining",
+   "25.00"
+  ],
+  [
+   "so each one",
+   "run"
+  ],
+  [
+   "For awkward numbers",
+   "result",
+   "6.00"
+  ]
+ ]
+}

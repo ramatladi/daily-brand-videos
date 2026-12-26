@@ -1,0 +1,160 @@
+{
+ "A test mark, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/z-score-calculator"
+  ],
+  [
+   "the class average",
+   "fill",
+   "mean",
+   "60"
+  ],
+  [
+   "the standard deviation was",
+   "fill",
+   "sd",
+   "8"
+  ],
+  [
+   "Take the average away",
+   "fill",
+   "x",
+   "72"
+  ],
+  [
+   "Your z-score is",
+   "run"
+  ],
+  [
+   "so you are",
+   "result",
+   "1.5"
+  ]
+ ],
+ "Compare two different tests": [
+  [
+   "",
+   "tool",
+   "/tools/z-score-calculator"
+  ],
+  [
+   "the average was 74",
+   "fill",
+   "mean",
+   "74"
+  ],
+  [
+   "standard deviation of 6",
+   "fill",
+   "sd",
+   "6"
+  ],
+  [
+   "That is 6",
+   "fill",
+   "x",
+   "80"
+  ],
+  [
+   "a z-score of 1",
+   "run"
+  ],
+  [
+   "The maths result",
+   "result",
+   "0.841"
+  ]
+ ],
+ "What a minus sign means": [
+  [
+   "",
+   "tool",
+   "/tools/z-score-calculator"
+  ],
+  [
+   "A negative z-score",
+   "fill",
+   "mean",
+   "60"
+  ],
+  [
+   "It only says",
+   "fill",
+   "sd",
+   "8"
+  ],
+  [
+   "A mark of 52",
+   "fill",
+   "x",
+   "52"
+  ],
+  [
+   "or minus 1",
+   "run"
+  ],
+  [
+   "A z-score of zero",
+   "result",
+   "0.158"
+  ]
+ ],
+ "From z-score to position": [
+  [
+   "",
+   "tool",
+   "/tools/z-score-calculator"
+  ],
+  [
+   "If the marks",
+   "fill",
+   "mean",
+   "60"
+  ],
+  [
+   "the z-score tells you",
+   "fill",
+   "sd",
+   "8"
+  ],
+  [
+   "At 1.5",
+   "fill",
+   "x",
+   "72"
+  ],
+  [
+   "about 93",
+   "run"
+  ],
+  [
+   "lists this",
+   "result",
+   "0.93"
+  ]
+ ],
+ "If you do not have the spread yet": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Paste the marks",
+   "fill",
+   "data",
+   "52, 58, 62, 68"
+  ],
+  [
+   "then bring both",
+   "run"
+  ],
+  [
+   "then bring both",
+   "result",
+   "Mean 60"
+  ]
+ ]
+}
