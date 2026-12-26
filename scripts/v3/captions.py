@@ -1,7 +1,8 @@
 """Captions on the news pictures (Sello, 25 Dec 2026: "make captions, except where destructive").
 
 They are the narrator's own words, timed from the voice, a few words at a time, low in the frame and clear of the buttons
-YouTube puts over a Short. Website recordings (scripts.v3.brand) get none: there the page itself is what the viewer reads,
+YouTube puts over a Short. The brand videos made from an article's photo (scripts.v3.brand) carry them too. Website recordings,
+game screenshots and product shelves get none: there the page itself is what the viewer reads,
 and a caption would cover it. Caption files are not uploaded: each costs 400 of the 10,000 daily units all channels share,
 which would stop uploads.
 """
@@ -41,6 +42,17 @@ def cues(lines, letters):
             until = clock + (end - start) * (len(part) + 1) / whole
             found.append((clock, until, part))
             clock = until
+    return found
+
+
+def spread(start, end, text):
+    """[(start, end, sentence)] for a paragraph spoken in one go: each sentence gets the share of the time its letters take."""
+    lines = re.split(r"(?<=[a-z0-9)\"'’”][.?!])\s+(?=[A-Z0-9\"'“])", " ".join(text.split()))
+    whole, clock, found = sum(len(line) + 1 for line in lines), start, []
+    for line in lines:
+        until = clock + (end - start) * (len(line) + 1) / whole
+        found.append((clock, until, line))
+        clock = until
     return found
 
 
