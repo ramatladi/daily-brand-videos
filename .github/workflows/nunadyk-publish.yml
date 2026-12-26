@@ -23,6 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - id: due
+        shell: bash   # with pipefail: a failed look must not pass as "nothing due"
         run: |
           python3 -m scripts.nunadyk.publish --dry-run | tee "$RUNNER_TEMP/due.txt"
           if grep -q '^NUNADYK due:' "$RUNNER_TEMP/due.txt"; then echo due=true >> "$GITHUB_OUTPUT"; fi

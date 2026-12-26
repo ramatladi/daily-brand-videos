@@ -380,12 +380,14 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=()
     urls = [site.article_url(article_url)] if article_url else discover(site, reader)
     if article_url and not urls[0]:
         raise ValueError("Use a public journal article URL on the selected brand's website")
-    image_error = None
-    for url in [url for url in urls if not already_posted(url, seen)][:60 if demand else 12]:
+    image_error, reasons, unsearched = None, [], 0
+    fresh = [url for url in urls if not already_posted(url, seen)][:60 if demand else 12]
+    for url in fresh:
         try:
             page = parse_page(reader(url))
             search = demand(page.title, " ".join(page.sections)) if demand else None
             if demand and not search:
+                unsearched += 1
                 continue
             source = read_journal(site, url, page, day)
             _, source["image_details"] = verified_image(source["image"], reader)
@@ -393,16 +395,22 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=()
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])
                 if any(normal_title(plan[kind]["title"]) in used_titles for kind in ("video", "short")):
+                    reasons.append(f"{urlsplit(url).path}: title already on the channel")
                     continue
             return plan
         except JournalImageUnavailable as error:
             image_error = image_error or error
-        except (OSError, ValueError):
+            reasons.append(f"{urlsplit(url).path}: {clean(str(error))}")
+        except (OSError, ValueError) as error:
             if article_url:
                 raise
-    if image_error:
+            reasons.append(f"{urlsplit(url).path}: {clean(str(error))}")
+    if article_url and image_error:
         raise image_error
-    raise ValueError(f"No eligible unpublished journal article for {site.title}")
+    # Glacier Models, 25 Dec 2026: the log named one article without a photo and hid that nothing else was in stock.
+    raise (JournalImageUnavailable if image_error else ValueError)(
+        f"No eligible unpublished journal article for {site.title} ({len(urls)} listed, {len(urls) - len(fresh)} already posted or not read, "
+        f"{unsearched} without a real search). " + "; ".join(reasons[:8]))
 
 
 def capture_journal(plan, output, *, reader=fetch_public):

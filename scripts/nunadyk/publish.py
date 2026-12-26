@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -33,10 +34,18 @@ ASSET = re.compile(r"^https://github\.com/ramatladi/videosyndication/releases/do
 SAST = dt.timezone(dt.timedelta(hours=2))
 
 
-def fetch(url, timeout=60):
+def fetch(url, timeout=60, tries=4, wait=10):
+    """Read a public file. GitHub answered "503 Backend.max_conn reached" on 25 and 26 Dec 2026: a passing fault is tried again."""
     req = urllib.request.Request(url, headers={"User-Agent": "daily-brand-videos-nunadyk"})
-    with urllib.request.urlopen(req, timeout=timeout) as answer:
-        return answer.read()
+    for attempt in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as answer:
+                return answer.read()
+        except OSError as error:   # HTTPError and URLError are OSErrors
+            lasting = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
+            if lasting or attempt == tries:
+                raise
+            time.sleep(wait * attempt)
 
 
 def manifest(day):

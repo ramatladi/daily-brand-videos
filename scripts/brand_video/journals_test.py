@@ -110,6 +110,40 @@ class JournalsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
             capture_journal(plan, directory, reader=lambda url, media=False: image_bytes() if media else updated)
 
+class NothingLeftTests(unittest.TestCase):
+    """Glacier Models, 25 Dec 2026: the log named one article without a photo and not that the rest was posted or unsearched."""
+
+    BASE = SITES["glaciermodels"].origin + "/journal/"
+
+    def choose(self, **pages):
+        def reader(url, *, media=False):
+            if media:
+                return image_bytes()
+            slug = url.removeprefix(self.BASE)
+            if slug == url:
+                return "".join(f'<a href="/journal/{name}">x</a>' for name in ("posted", "no-photo", "no-search", *pages)).encode()
+            return pages.get(slug) or self.article(slug, "" if slug == "no-photo" else "photo")
+
+        return select_journal("glaciermodels", DAY, used_urls=(self.BASE + "posted",), reader=reader,
+                              demand=lambda title, about: None if "no-search" in title else "saying no")
+
+    def article(self, slug, photo):
+        picture = SITES["glaciermodels"].origin + f"/{photo}.webp" if photo else ""
+        return page(canonical=self.BASE + slug, visible_image=picture, social_image=picture).replace(b"When to say I love you", slug.encode())
+
+    def test_the_failure_says_what_became_of_every_article(self):
+        with self.assertRaises(JournalImageUnavailable) as caught:
+            self.choose()
+        for part in ("3 listed, 1 already posted", "1 without a real search", "/journal/no-photo: No unambiguous article-specific image"):
+            self.assertIn(part, str(caught.exception))
+
+    def test_an_article_without_a_photo_does_not_block_the_next_one(self):
+        with mock.patch("scripts.brand_video.journals.episode_plan", return_value={"video": {"title": "a", "framing": {"brand": "b"}}, "short": {"title": "c"}}) as planned, \
+                mock.patch("scripts.brand_video.demand.lead_with"):
+            self.choose(ready=self.article("ready", "photo"))
+        self.assertEqual(self.BASE + "ready", planned.call_args.args[1]["url"])
+
+
 class ShortTests(unittest.TestCase):
     SOURCE = {"title": "How to play Codebreaker: rules, controls and tips", "url": "https://nunagaming.com/articles/codebreaker", "published": "2026-12-20",
               "synopsis": "Learn Codebreaker: crack a hidden four-digit code before your guesses run out."}
