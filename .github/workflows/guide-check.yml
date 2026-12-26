@@ -1,0 +1,43 @@
+name: Guide check (Contifield how-to guides; publishes nothing)
+# titles: which titles answer a real YouTube search. slugs: rehearse live guides on screen, exactly as the videos record them.
+on:
+  workflow_dispatch:
+    inputs:
+      titles:
+        description: Candidate titles, split by |
+        default: ''
+        type: string
+        required: false
+      slugs:
+        description: Live guide slugs to rehearse, split by spaces
+        default: ''
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet pillow playwright
+      - name: Real searches
+        if: inputs.titles != ''
+        env:
+          TITLES: ${{ inputs.titles }}
+        run: python -m scripts.brand_video.guide_demand "$TITLES"
+      - name: Rehearse on the live site
+        if: inputs.slugs != ''
+        env:
+          SLUGS: ${{ inputs.slugs }}
+        run: |
+          python -m playwright install --with-deps chromium ffmpeg
+          python -m scripts.brand_video.guide_rehearsal $SLUGS

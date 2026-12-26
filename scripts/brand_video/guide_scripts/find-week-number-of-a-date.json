@@ -1,0 +1,109 @@
+{
+ "The rule behind ISO weeks": [
+  [
+   "",
+   "tool",
+   "/tools/iso-week-calculator"
+  ],
+  [
+   "the week holding 4 January",
+   "fill",
+   "value",
+   "2027-01-04"
+  ],
+  [
+   "The ISO week calculator",
+   "run"
+  ],
+  [
+   "follows this rule",
+   "result",
+   "Week number: 1"
+  ]
+ ],
+ "26 December 2026, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/iso-week-calculator"
+  ],
+  [
+   "choose Gregorian",
+   "show",
+   "[name=mode]"
+  ],
+  [
+   "Type the date",
+   "fill",
+   "value",
+   "2026-12-26"
+  ],
+  [
+   "Press Convert",
+   "run"
+  ],
+  [
+   "to see week 52",
+   "result",
+   "Week number: 52"
+  ]
+ ],
+ "Why New Year looks wrong": [
+  [
+   "",
+   "tool",
+   "/tools/iso-week-calculator"
+  ],
+  [
+   "1 January 2027",
+   "fill",
+   "value",
+   "2027-01-01"
+  ],
+  [
+   "That makes it",
+   "run"
+  ],
+  [
+   "week 53",
+   "result",
+   "Week number: 53"
+  ]
+ ],
+ "Work it out on paper": [
+  [
+   "",
+   "tool",
+   "/tools/iso-week-calculator"
+  ],
+  [
+   "For 26 December",
+   "fill",
+   "value",
+   "2026-12-26"
+  ],
+  [
+   "and the sum gives",
+   "run"
+  ],
+  [
+   "and the sum gives",
+   "result",
+   "Week number: 52"
+  ],
+  [
+   "Dates stored by Excel",
+   "tool",
+   "/tools/excel-date-converter"
+  ],
+  [
+   "can be read",
+   "run"
+  ],
+  [
+   "Excel date converter",
+   "result",
+   "2026"
+  ]
+ ]
+}

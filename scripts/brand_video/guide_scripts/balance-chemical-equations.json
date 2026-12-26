@@ -1,0 +1,90 @@
+{
+ "Burning methane, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/chemical-equation-balancer"
+  ],
+  [
+   "Start with CH4",
+   "fill",
+   "equation",
+   "CH4 + O2 -> CO2 + H2O"
+  ],
+  [
+   "Check the finished",
+   "run"
+  ],
+  [
+   "in the equation balancer",
+   "result",
+   "CH₄ + 2 O₂ → CO₂ + 2 H₂O"
+  ]
+ ],
+ "When you land on a half": [
+  [
+   "",
+   "tool",
+   "/tools/chemical-equation-balancer"
+  ],
+  [
+   "Rusting iron",
+   "fill",
+   "equation",
+   "Fe + O2 -> Fe2O3"
+  ],
+  [
+   "Double everything",
+   "run"
+  ],
+  [
+   "and you get 4",
+   "result",
+   "4 Fe + 3 O₂ → 2 Fe₂O₃"
+  ]
+ ],
+ "Treat groups as one piece": [
+  [
+   "",
+   "tool",
+   "/tools/chemical-equation-balancer"
+  ],
+  [
+   "In aluminium sulfate",
+   "fill",
+   "equation",
+   "Al2(SO4)3 + Ca(OH)2 -> Al(OH)3 + CaSO4"
+  ],
+  [
+   "Its numbers are",
+   "run"
+  ],
+  [
+   "as the atom check",
+   "result",
+   "1 : 3 : 2 : 3"
+  ]
+ ],
+ "What balancing cannot tell you": [
+  [
+   "",
+   "tool",
+   "/tools/chemical-equation-balancer"
+  ],
+  [
+   "A balanced line",
+   "fill",
+   "equation",
+   "CH4 + O2 -> CO2 + H2O"
+  ],
+  [
+   "The tool checks",
+   "run"
+  ],
+  [
+   "so look up",
+   "result",
+   "Atom and charge check"
+  ]
+ ]
+}

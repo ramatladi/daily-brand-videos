@@ -1,0 +1,116 @@
+{
+ "Go through UTC every time": [
+  [
+   "",
+   "tool",
+   "/worldwide"
+  ],
+  [
+   "In January",
+   "day",
+   "2027-01-12"
+  ],
+  [
+   "So 15:00",
+   "hour",
+   15
+  ],
+  [
+   "08:00 in New York",
+   "show",
+   ".wc-row:has-text(\"New York\")"
+  ]
+ ],
+ "A video call, step by step": [
+  [
+   "",
+   "tool",
+   "/worldwide"
+  ],
+  [
+   "add the cities",
+   "city",
+   "Kolkata"
+  ],
+  [
+   "Pick the day",
+   "day",
+   "2027-01-12"
+  ],
+  [
+   "then move",
+   "hour",
+   9
+  ],
+  [
+   "until the hour",
+   "hour",
+   15
+  ],
+  [
+   "Use Copy times",
+   "show",
+   "[data-wc-copy]"
+  ]
+ ],
+ "Watch the date as well as the hour": [
+  [
+   "",
+   "tool",
+   "/worldwide"
+  ],
+  [
+   "On Tuesday",
+   "day",
+   "2027-01-12"
+  ],
+  [
+   "13:00 UTC",
+   "hour",
+   15
+  ],
+  [
+   "start of Wednesday",
+   "show",
+   ".wc-row:has-text(\"Sydney\")"
+  ],
+  [
+   "India adds",
+   "city",
+   "Kolkata"
+  ],
+  [
+   "The same moment",
+   "show",
+   ".wc-row:has-text(\"Kolkata\")"
+  ]
+ ],
+ "The weeks when clocks move": [
+  [
+   "",
+   "tool",
+   "/tools/world-time-planner"
+  ],
+  [
+   "In 2027",
+   "fill",
+   "world-start-date",
+   "2027-03-20"
+  ],
+  [
+   "and the United Kingdom",
+   "fill",
+   "world-end-date",
+   "2027-03-20"
+  ],
+  [
+   "Between those dates",
+   "run"
+  ],
+  [
+   "London is 4",
+   "result",
+   "London"
+  ]
+ ]
+}

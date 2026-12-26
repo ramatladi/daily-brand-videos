@@ -1,0 +1,126 @@
+{
+ "A full HD video, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/aspect-ratio-calculator"
+  ],
+  [
+   "is 1920 pixels",
+   "fill",
+   "width",
+   "1920"
+  ],
+  [
+   "1080 high",
+   "fill",
+   "height",
+   "1080"
+  ],
+  [
+   "The aspect ratio is",
+   "run"
+  ],
+  [
+   "The aspect ratio is",
+   "result",
+   "16:9"
+  ]
+ ],
+ "Resize without stretching": [
+  [
+   "",
+   "tool",
+   "/tools/aspect-ratio-calculator"
+  ],
+  [
+   "A 4032 by",
+   "fill",
+   "width",
+   "4032"
+  ],
+  [
+   "3024 phone",
+   "fill",
+   "height",
+   "3024"
+  ],
+  [
+   "Choose New width",
+   "fill",
+   "target",
+   "1200"
+  ],
+  [
+   "press Calculate",
+   "run"
+  ],
+  [
+   "Use the matching height",
+   "result",
+   "900"
+  ]
+ ],
+ "Common shapes worth knowing": [
+  [
+   "",
+   "tool",
+   "/tools/aspect-ratio-calculator"
+  ],
+  [
+   "A 1080 by",
+   "fill",
+   "width",
+   "1080"
+  ],
+  [
+   "1350 portrait",
+   "fill",
+   "height",
+   "1350"
+  ],
+  [
+   "is 4:5",
+   "run"
+  ],
+  [
+   "is 4:5",
+   "result",
+   "4:5"
+  ]
+ ],
+ "Printing the picture": [
+  [
+   "",
+   "tool",
+   "/tools/dpi-print-calculator"
+  ],
+  [
+   "At 300 pixels",
+   "fill",
+   "dpi",
+   "300"
+  ],
+  [
+   "a 3000 by",
+   "fill",
+   "width",
+   "3000"
+  ],
+  [
+   "2400 image",
+   "fill",
+   "height",
+   "2400"
+  ],
+  [
+   "makes a 10",
+   "run"
+  ],
+  [
+   "by 8 inch",
+   "result",
+   "10"
+  ]
+ ]
+}

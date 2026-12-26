@@ -1,0 +1,108 @@
+{
+ "Flour and water, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/ratio-simplifier"
+  ],
+  [
+   "uses 450 parts",
+   "fill",
+   "a",
+   "450"
+  ],
+  [
+   "600 parts",
+   "fill",
+   "b",
+   "600"
+  ],
+  [
+   "Type 450",
+   "run"
+  ],
+  [
+   "which goes straight",
+   "result",
+   "3:4"
+  ]
+ ],
+ "When the ratio has decimals": [
+  [
+   "",
+   "tool",
+   "/tools/ratio-simplifier"
+  ],
+  [
+   "Start with 1.5",
+   "fill",
+   "a",
+   "1.5"
+  ],
+  [
+   "multiply both sides",
+   "fill",
+   "b",
+   "2.25"
+  ],
+  [
+   "press Simplify ratio",
+   "run"
+  ],
+  [
+   "to check",
+   "result",
+   "2:3"
+  ]
+ ],
+ "Fractions and three-part ratios": [
+  [
+   "",
+   "tool",
+   "/tools/gcd-lcm-calculator"
+  ],
+  [
+   "For 12:18:30",
+   "fill",
+   "value",
+   "12, 18, 30"
+  ],
+  [
+   "says all three",
+   "run"
+  ],
+  [
+   "divide by 6",
+   "result",
+   "divisor: 6"
+  ]
+ ],
+ "Share an amount in a given ratio": [
+  [
+   "",
+   "tool",
+   "/tools/ratio-simplifier"
+  ],
+  [
+   "Put 75",
+   "fill",
+   "a",
+   "75"
+  ],
+  [
+   "and 125 back",
+   "fill",
+   "b",
+   "125"
+  ],
+  [
+   "If it returns",
+   "run"
+  ],
+  [
+   "If it returns",
+   "result",
+   "3:5"
+  ]
+ ]
+}

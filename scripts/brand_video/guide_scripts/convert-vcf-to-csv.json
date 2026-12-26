@@ -1,0 +1,82 @@
+{
+ "Get all your contacts in one file": [
+  [
+   "",
+   "guide"
+  ],
+  [
+   "For any other VCF file",
+   "tool",
+   "/tools/vcf-to-csv"
+  ]
+ ],
+ "Steps to convert the file": [
+  [
+   "",
+   "tool",
+   "/tools/vcf-to-csv"
+  ],
+  [
+   "or paste its text",
+   "example"
+  ],
+  [
+   "Leave the spreadsheet formula",
+   "show",
+   "#ft-safe"
+  ],
+  [
+   "Press Run tool",
+   "run"
+  ],
+  [
+   "Download the CSV",
+   "result",
+   "Mina Example"
+  ]
+ ],
+ "Two phone numbers for one person": [
+  [
+   "",
+   "tool",
+   "/tools/vcf-to-csv"
+  ],
+  [
+   "",
+   "example"
+  ],
+  [
+   "The converter keeps both",
+   "run"
+  ],
+  [
+   "adding numbered columns",
+   "result",
+   "EMAIL_2"
+  ]
+ ],
+ "Keep the zeros in phone numbers": [
+  [
+   "",
+   "guide"
+  ],
+  [
+   "If your spreadsheet expects",
+   "tool",
+   "/tools/csv-delimiter-converter"
+  ],
+  [
+   "run the result",
+   "example"
+  ],
+  [
+   "CSV delimiter converter first",
+   "run"
+  ],
+  [
+   "CSV delimiter converter first",
+   "result",
+   ";"
+  ]
+ ]
+}

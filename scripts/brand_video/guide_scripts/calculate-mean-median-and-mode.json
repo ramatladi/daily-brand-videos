@@ -1,0 +1,90 @@
+{
+ "Six numbers, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Take the list",
+   "fill",
+   "data",
+   "3, 5, 5, 8, 9, 12"
+  ],
+  [
+   "Paste the list",
+   "run"
+  ],
+  [
+   "to see all three",
+   "result",
+   "6.5"
+  ]
+ ],
+ "Put the list in order first": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "for 2, 5",
+   "fill",
+   "data",
+   "13, 2, 8, 5, 7"
+  ],
+  [
+   "The calculator sorts",
+   "run"
+  ],
+  [
+   "numbers for you",
+   "result",
+   "Median"
+  ]
+ ],
+ "One huge value pulls the mean": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Change the 12",
+   "fill",
+   "data",
+   "3, 5, 5, 8, 9, 60"
+  ],
+  [
+   "The mean jumps",
+   "run"
+  ],
+  [
+   "The median stays",
+   "result",
+   "6.5"
+  ]
+ ],
+ "The same thing in a spreadsheet": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "such as",
+   "fill",
+   "data",
+   "3, 5, 5, 8, 9, 12"
+  ],
+  [
+   "To see how spread",
+   "run"
+  ],
+  [
+   "read the standard deviation",
+   "result",
+   "Standard deviation"
+  ]
+ ]
+}

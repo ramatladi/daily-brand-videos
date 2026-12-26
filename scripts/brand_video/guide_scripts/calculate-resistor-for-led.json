@@ -1,0 +1,144 @@
+{
+ "One red LED, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/led-resistor-calculator"
+  ],
+  [
+   "The supply is",
+   "fill",
+   "vs",
+   "5"
+  ],
+  [
+   "The LED needs",
+   "fill",
+   "vf",
+   "2"
+  ],
+  [
+   "and 20 milliamps",
+   "fill",
+   "ma",
+   "20"
+  ],
+  [
+   "Divide 3",
+   "run"
+  ],
+  [
+   "to get 150",
+   "result",
+   "150 Ω"
+  ]
+ ],
+ "Round up, never down": [
+  [
+   "",
+   "tool",
+   "/tools/led-resistor-calculator"
+  ],
+  [
+   "A blue LED",
+   "fill",
+   "vf",
+   "3.2"
+  ],
+  [
+   "15 milliamps",
+   "fill",
+   "ma",
+   "15"
+  ],
+  [
+   "9 volt",
+   "fill",
+   "vs",
+   "9"
+  ],
+  [
+   "Choose the next",
+   "run"
+  ],
+  [
+   "The calculator picks",
+   "result",
+   "390 Ω"
+  ]
+ ],
+ "Several LEDs in a row": [
+  [
+   "",
+   "tool",
+   "/tools/led-resistor-calculator"
+  ],
+  [
+   "Three red ones",
+   "fill",
+   "vf",
+   "2"
+  ],
+  [
+   "so a 12 volt",
+   "fill",
+   "vs",
+   "12"
+  ],
+  [
+   "Dividing by 0.02",
+   "fill",
+   "ma",
+   "20"
+  ],
+  [
+   "Set the number",
+   "fill",
+   "count",
+   "3"
+  ],
+  [
+   "to 3 to try",
+   "run"
+  ],
+  [
+   "The supply must",
+   "result",
+   "330 Ω"
+  ]
+ ],
+ "Check the resistor stays cool": [
+  [
+   "",
+   "tool",
+   "/tools/led-resistor-calculator"
+  ],
+  [
+   "The resistor turns",
+   "fill",
+   "count",
+   "1"
+  ],
+  [
+   "In the first circuit",
+   "fill",
+   "vs",
+   "5"
+  ],
+  [
+   "3 volts",
+   "fill",
+   "vf",
+   "2"
+  ],
+  [
+   "so an ordinary",
+   "run"
+  ],
+  [
+   "The power line",
+   "result",
+   "60 mW"
+  ]
+ ]
+}

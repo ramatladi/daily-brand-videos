@@ -137,7 +137,10 @@ class GuideTests(unittest.TestCase):
         listings = {"https://contifield.com/guides": f'<a href="/guides/simplify-ratios">x</a>', "https://contifield.com/this-week": f'<a href="{weekly}">x</a>'}
         reader = lambda address, media=False: page if address == url else listings.get(address, "").encode()
         self.assertEqual([url, weekly], guides.discover(guides.GUIDES["contifield"], reader))
-        plan = guides.select_guide("contifield", DAY, demand=lambda title, text: "how to simplify ratios", reader=reader)
+        with self.assertRaisesRegex(ValueError, "has no script"):   # these made-up sections have no screen script
+            guides.select_guide("contifield", DAY, demand=lambda title, text: "how to simplify ratios", reader=reader)
+        with mock.patch.object(guides, "script_faults", return_value=[]):
+            plan = guides.select_guide("contifield", DAY, demand=lambda title, text: "how to simplify ratios", reader=reader)
         verify_brand_editorial(plan)
         for told in (plan["short"]["beats"][1]["narration"], plan["video"]["beats"][2]["narration"]):
             for step in steps:
@@ -146,23 +149,42 @@ class GuideTests(unittest.TestCase):
 
     def test_a_guide_video_uses_the_tool_in_step_with_the_words(self):
         """First render, 26 Dec 2026: the tool's page only scrolled, so nobody saw a value typed or a result."""
-        from .guide_actions import PACE, RESULT, RUN, SCRIPTS, TOOL, schedule, script_for
+        from .guide_actions import PACE, RESULT, RUN, TOOL, schedule
         told = "Take the ratio. Type 450 and 600 into the tool, which goes straight to 3:4."
         script = [("", TOOL, "/tools/ratio-simplifier"), ("Type 450", RUN), ("not said", RUN), ("which goes", RESULT, "3:4")]
-        times = [at for at, _ in schedule(script, told)]
-        self.assertEqual([0.0, 3 / PACE, 3 / PACE, 10 / PACE], times)   # a cue nobody says follows the one before it
+        self.assertEqual([0.0, 3 / PACE, 3 / PACE, 10 / PACE], [at for at, _ in schedule(script, told)])
         address = "https://contifield.com/guides/"
-        for slug, sections in SCRIPTS.items():
-            for heading, own in sections.items():
-                self.assertIs(own, script_for(address + slug, heading, "/tools/x"))
-                self.assertEqual("", own[0][0], f"{slug}: {heading} must open its page first")
-        new = script_for(address + "a-new-guide", "Any section", "/tools/sha256-file-checksum")
-        self.assertEqual([TOOL, "/tools/sha256-file-checksum"], list(new[0][1:]))
-        self.assertIn(("", RUN), new)   # a guide without its own script still shows its tool working
-        self.assertIsNone(script_for(address + "a-new-guide", "Any section", "/countries"))
         self.assertTrue(guides.tool_guide("contifield", address + "simplify-ratios"))
         self.assertFalse(guides.tool_guide("contifield", "https://contifield.com/this-week/2026-w52/fuel"))
         self.assertFalse(guides.tool_guide("frontier36", "https://frontier36.com/guides/shrink-a-video"))
+
+    def test_a_guide_below_the_standard_is_never_made(self):
+        """Sello, 26 Dec 2026: the same quality perpetually. Every told section uses its tool, on cue, and shows answers."""
+        from . import guide_actions
+        sections = ("One", "Two", "Three")
+        beats = [{"heading": "The point", "narration": "x"}] + [{"heading": name, "narration": f"{name}. Type it and read it."} for name in sections]
+        plan = {"video": {"beats": beats}, "short": {"beats": beats[:2]}}
+        good = {name: [["", "tool", "/tools/x"], ["Type it", "run"], ["read it", "result", "4"]] for name in sections}
+        faults = lambda own: mock.patch.object(guide_actions, "scripts", return_value=own)
+        with faults(good):
+            self.assertEqual([], guide_actions.script_faults("https://x/a", plan))
+        with faults({}):
+            self.assertIn("no screen script", guide_actions.script_faults("https://x/a", plan)[0])
+        with faults({**good, "Two": [["", "tool", "/tools/x"], ["never said", "run"], ["read it", "result", "4"]]}):
+            self.assertIn("nobody says", guide_actions.script_faults("https://x/a", plan)[0])
+        with faults({**good, "One": good["One"][:2]}):
+            self.assertEqual(2, len(guide_actions.script_faults("https://x/a", plan)))   # the Short's answer, and too few answers
+
+    def test_every_screen_script_can_be_read(self):
+        from .guide_actions import SCRIPTS
+        kinds = {"tool": 1, "guide": 0, "step": 1, "show": 1, "fill": 2, "pick": 2, "example": 0, "run": 0, "result": 1, "city": 1, "day": 1, "hour": 1}
+        import json
+        files = sorted(SCRIPTS.glob("*.json"))
+        self.assertGreaterEqual(len(files), 20)
+        for path in files:
+            for heading, script in json.loads(path.read_text(encoding="utf-8")).items():
+                for cue, action, *values in script:
+                    self.assertEqual(kinds[action], len(values), f"{path.name} {heading}: {cue}")
 
     def test_future_guides_wait(self):
         url = "https://contifield.com/this-week/2026-w53/holidays"

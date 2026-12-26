@@ -1,0 +1,102 @@
+{
+ "Eight numbers, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Use the values",
+   "fill",
+   "data",
+   "2, 4, 4, 4, 5, 5, 7, 9"
+  ],
+  [
+   "The square root",
+   "run"
+  ],
+  [
+   "is 2, which",
+   "result",
+   "Standard deviation, population (n) 2"
+  ]
+ ],
+ "Sample or whole population?": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Dividing by 8",
+   "fill",
+   "data",
+   "2, 4, 4, 4, 5, 5, 7, 9"
+  ],
+  [
+   "That gives 2.14",
+   "run"
+  ],
+  [
+   "The calculator shows both",
+   "result",
+   "2.138089935"
+  ]
+ ],
+ "What the answer tells you": [
+  [
+   "",
+   "tool",
+   "/tools/standard-deviation-calculator"
+  ],
+  [
+   "Try 3, 5",
+   "fill",
+   "data",
+   "3, 5, 7, 7, 8, 12"
+  ],
+  [
+   "the average is 7",
+   "run"
+  ],
+  [
+   "the sample figure",
+   "result",
+   "3.033150178"
+  ]
+ ],
+ "Compare one value with the rest": [
+  [
+   "",
+   "tool",
+   "/tools/z-score-calculator"
+  ],
+  [
+   "A score of 9",
+   "fill",
+   "mean",
+   "5"
+  ],
+  [
+   "two standard deviations",
+   "fill",
+   "sd",
+   "2"
+  ],
+  [
+   "above the average",
+   "fill",
+   "x",
+   "9"
+  ],
+  [
+   "The z-score calculator",
+   "run"
+  ],
+  [
+   "turns that into",
+   "result",
+   "0.97725"
+  ]
+ ]
+}
