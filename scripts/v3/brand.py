@@ -225,7 +225,19 @@ def main():
     demand, reader = Demand(brand=BRAND_NAMES[args.brand]), J.fetch_public
     urls = J.discover(site, reader)
     print("STOCK listed", len(urls))
-    for url in urls[:90]:
+    import re
+    raw = reader(site.origin + site.listing).decode()
+    print("STOCK pagelinks", sorted(set(re.findall(r'href="([^"]*(?:page|journal\?|journal/page|archive|category)[^"]*)"', raw)))[:30])
+    for path in ("/robots.txt", "/sitemap.xml", "/journal/feed.xml", "/feed.xml", "/journal?page=2"):
+        try:
+            text = reader(site.origin + path).decode()
+            found = [u for u in dict.fromkeys(re.findall(r"https?://[^<\s\"']+|/journal/[a-z0-9-]+", text)) if site.article_url(u)]
+            print("STOCK path", path, len(text), "articles", len(set(map(site.article_url, found))), "| maps", re.findall(r"Sitemap: (\S+)|<loc>([^<]*sitemap[^<]*)</loc>", text)[:5])
+            urls += [u for u in map(site.article_url, found) if u not in urls]
+        except (OSError, ValueError) as error:
+            print("STOCK path", path, type(error).__name__, error)
+    urls = list(dict.fromkeys(urls))[24:]
+    for url in urls[:140]:
         try:
             page = J.parse_page(reader(url))
             search = demand(page.title, " ".join(page.sections))
