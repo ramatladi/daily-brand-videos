@@ -175,6 +175,17 @@ class GuideTests(unittest.TestCase):
         with faults({**good, "One": good["One"][:2]}):
             self.assertEqual(2, len(guide_actions.script_faults("https://x/a", plan)))   # the Short's answer, and too few answers
 
+    def test_the_stock_of_unposted_guides_is_printed(self):
+        """The task that writes guides reads this line; a guide posted long ago must not count as new again."""
+        import contextlib, io
+        from scripts.v3 import history
+        links = [f"https://contifield.com/guides/{name}" for name in ("new-one", "old-one")]
+        said = io.StringIO()
+        with mock.patch.object(guides, "discover", return_value=links), contextlib.redirect_stdout(said), self.assertRaises(ValueError):
+            guides.select_guide("contifield", DAY, used_urls=[links[1]], reader=lambda url: b"")
+        self.assertIn("V3_GUIDE_STOCK contifield 1 unposted: new-one\n", said.getvalue())
+        self.assertGreaterEqual(history.LASTING["contifield"], 100)
+
     def test_every_screen_script_can_be_read(self):
         from .guide_actions import SCRIPTS
         kinds = {"tool": 1, "guide": 0, "step": 1, "show": 1, "fill": 2, "pick": 2, "example": 0, "run": 0, "result": 1, "city": 1, "day": 1, "hour": 1}

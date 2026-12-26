@@ -40,4 +40,12 @@ jobs:
           SLUGS: ${{ inputs.slugs }}
         run: |
           python -m playwright install --with-deps chromium ffmpeg
-          python -m scripts.brand_video.guide_rehearsal $SLUGS
+          bash scripts/syndication/ensure_media.sh --fonts
+          python -m scripts.brand_video.guide_rehearsal --out sheets $SLUGS
+      - name: Keep the picture sheets
+        if: always() && inputs.slugs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheets
+          path: sheets/*.png
+          retention-days: 7
