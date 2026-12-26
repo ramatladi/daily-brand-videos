@@ -1,0 +1,45 @@
+name: Public YouTube reach
+on:
+  schedule:
+    - cron: '19 */4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-reach
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ramatladi/daily-brand-videos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: youtube-edition-WW
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check comparison logic without credentials
+        run: python3 -m unittest scripts.v3.report_test scripts.v3.reach_test
+      - name: Retrieve the last successful report from this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh run list --workflow public-reach.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --name public-reach --dir previous
+          fi
+      - name: Read public counts
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python3 -m scripts.v3.reach
+      - name: Keep public counts even when some channels failed
+        if: always() && hashFiles('reach/counts.jsonl') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-reach
+          path: reach/
+          retention-days: 35
+          if-no-files-found: error
