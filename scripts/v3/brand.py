@@ -219,6 +219,25 @@ def main():
         args.offering, args.kinds = swap["urls"][0], swap["kind"]
     from kokoro_onnx import Kokoro
 
+    # Diagnostic branch only: which articles could be used today. Renders and publishes nothing.
+    from scripts.brand_video import journals as J
+    site, day = J.SITES[args.brand], datetime.now(TIMEZONE).date()
+    demand, reader = Demand(brand=BRAND_NAMES[args.brand]), J.fetch_public
+    urls = J.discover(site, reader)
+    print("STOCK listed", len(urls))
+    for url in urls[:90]:
+        try:
+            page = J.parse_page(reader(url))
+            search = demand(page.title, " ".join(page.sections))
+            if not search:
+                print("STOCK no-search", url, "|", page.title); continue
+            source = J.read_journal(site, url, page, day)
+            _, source["image_details"] = J.verified_image(source["image"], reader)
+            J.episode_plan(args.brand, source, page, search)
+            print("STOCK OK", source["published"], url, "|", page.title, "|", search)
+        except (OSError, ValueError) as error:
+            print("STOCK refused", url, "|", page.title, "|", type(error).__name__, str(error)[:200])
+    raise SystemExit(0)
     now = datetime.now(TIMEZONE)
     folder = args.output.resolve()
     folder.mkdir(parents=True, exist_ok=True)
