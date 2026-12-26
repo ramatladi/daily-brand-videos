@@ -30,21 +30,70 @@ def latest(api, uploads):
     return api.videos().list(part="snippet", id=",".join(ids)).execute(num_retries=3).get("items", [])
 
 
+HINTS = {"eligible": "YouTube reports phone verification as available but not done",
+         "disallowed": "YouTube reports a feature restriction on this channel"}
+
+
+def feature_hint(channel):
+    """What `longUploadsStatus` suggests about a refused thumbnail. Google documents it only for uploads over 15 minutes, so it is a
+    hint beside YouTube's real answer and never decides whether a thumbnail is tried."""
+    return HINTS.get(channel.get("status", {}).get("longUploadsStatus"), "no signal from longUploadsStatus")
+
+
+def processed(api, video_id, tries=20, pause=15):
+    """True once YouTube has finished with the file. A Short takes its thumbnail only after that (API note, 3 Nov 2026)."""
+    for attempt in range(tries):
+        items = api.videos().list(part="processingDetails", id=video_id).execute(num_retries=3).get("items", [])
+        state = items[0].get("processingDetails", {}).get("processingStatus") if items else None
+        if state == "succeeded":
+            return True
+        if state in ("failed", "terminated"):
+            return False
+        if attempt + 1 < tries:
+            time.sleep(pause)
+    return False
+
+
 def set_thumbnail(api, video_id, path):
-    """Best effort: a channel without custom-thumbnail rights (unverified) answers 403; the upload still stands."""
+    """Best effort: the upload stands whatever happens here. Returns "set", "refused" or "failed"."""
     from googleapiclient.http import MediaFileUpload
 
     if not path.exists():
-        return False
+        return "failed"
     try:
         answer = api.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(path), mimetype="image/jpeg")
                                       ).execute(num_retries=3)
     except Exception as error:
         print(f"::warning::Thumbnail not applied to {video_id}: {error}", file=sys.stderr)
-        return False
+        return "refused" if "permissions to upload and set custom" in str(error) else "failed"
     ok = bool(answer.get("items"))
     print(("V3_THUMBNAIL set " if ok else "::warning::YouTube did not acknowledge the thumbnail for ") + video_id)
-    return ok
+    return "set" if ok else "failed"
+
+
+def thumbnails(api, channel_key, waiting, hint=""):
+    """Set the thumbnails of this run's new uploads and print one line a monitor can read. `waiting`: [(kind, video id, file)].
+    Every channel gets a real try. Once YouTube refuses the right itself, the rest of the run is skipped: a refusal costs 50 units."""
+    if not waiting:
+        return {}
+    states, refused = {}, False
+    for kind, video_id, path in sorted(waiting, key=lambda item: item[0] == "short"):   # the video needs no wait
+        if refused:
+            states[kind] = "skipped after refusal"
+            continue
+        try:
+            ready = kind != "short" or processed(api, video_id)
+        except Exception as error:
+            print(f"::warning::Could not read the processing state of {video_id}: {error}", file=sys.stderr)
+            ready = False
+        states[kind] = set_thumbnail(api, video_id, path) if ready else "not processed in time"
+        refused = states[kind] == "refused"
+    record = {"channel": channel_key, "states": states}
+    if refused:
+        record["hint"] = hint
+        print(f"::notice title={channel_key} thumbnails::YouTube refused custom thumbnails (403); {hint}")
+    print("V3_THUMBNAILS " + json.dumps(record))
+    return states
 
 
 def record_new(folder, key, channel, kind, meta, response):
@@ -113,13 +162,13 @@ def main():
         or CHANNELS["brands"][args.channel_key]
     result = json.loads((args.folder / "result.json").read_text())
     api = load_api()
-    mine = api.channels().list(part="id,contentDetails", mine=True).execute(num_retries=3)["items"]
+    mine = api.channels().list(part="id,contentDetails,status", mine=True).execute(num_retries=3)["items"]
     if len(mine) != 1 or mine[0]["id"] != channel:
         raise SystemExit("The stored sign-in does not select this channel")
     uploads = mine[0]["contentDetails"]["relatedPlaylists"]["uploads"]
     recent = latest(api, uploads)
     titles = {normal_title(video["snippet"]["title"]): video["id"] for video in recent}
-    links, duplicates, held = {}, {}, {}
+    links, duplicates, held, waiting = {}, {}, {}, []
     for kind in ("short", "video"):
         if kind not in result:
             continue
@@ -157,7 +206,7 @@ def main():
             record_new(args.folder, args.channel_key, channel, kind, meta, response)
             titles[key] = video_id
             if meta.get("thumbnail"):
-                set_thumbnail(api, video_id, args.folder / meta["thumbnail"])
+                waiting.append((kind, video_id, args.folder / meta["thumbnail"]))
         if meta.get("replaces") and video_id != meta["replaces"]:
             # The replacement is live: the earlier upload of the same story goes private (reversible).
             api.videos().update(part="status", body={"id": meta["replaces"], "status": {
@@ -167,6 +216,7 @@ def main():
                        else f"https://www.youtube.com/watch?v={video_id}")
         time.sleep(2)
     print("V3_PUBLISHED " + json.dumps(links))
+    thumbnails(api, args.channel_key, waiting, feature_hint(mine[0]))
     if short := shortfall(result, links, duplicates, held):
         level, message = short
         print(f"::{level} title={args.channel_key} upload missing::{message}")

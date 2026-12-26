@@ -4,7 +4,8 @@ Reuses the brand pipeline's topic selection, live-site capture and editorial che
 then renders to Sello's standard (11-12 Dec 2026): Shorts 2160x3840 <= 2:59, videos 3840x2160 <= 5:00;
 the first frame is the subject itself, with the narrator already speaking (YouTube audit, 25 Dec 2026: no silent logo card first);
 the official logo (the channel's own YouTube avatar) is a small corner mark throughout and closes each video;
-the site footage fills the frame; narration only, with no captions, title cards or link cards on screen.
+the site footage fills the frame; narration only, with no title cards or link cards on screen. An article's photo carries captions of the
+narrator's words (Sello, 25 Dec 2026: "make captions, except where destructive"); a recording or screenshot does not, its own text would be covered.
 Titles, links and details go in the description.
 """
 
@@ -25,6 +26,7 @@ from scripts.brand_video.fresh import NothingNew
 from scripts.brand_video.preview import DEMOS, source_for
 from scripts.edition_video.publish import TIMEZONE
 from scripts.edition_video.render import VOICE, speech_assets
+from scripts.v3 import captions as on_screen
 from scripts.v3.quality import item_faults
 from scripts.v3.script_text import with_script
 from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
@@ -138,8 +140,12 @@ def render(kind, cut, capture, folder, voice):
                 path = folder / f"{kind}-beat-{index}-shot{number}.jpg"
                 still.save(path, quality=93)
                 images.append(path)
+            words = None
+            if not interval:
+                words = folder / f"{kind}-beat-{index}.ass"
+                words.write_text(on_screen.ass(kind, on_screen.spread(0.0, len(audio) / rate, line)), encoding="utf-8")
             out = folder / f"{kind}-beat-{index}.mp4"
-            encode_sequence(images, (width, height), wav, duration, out, FPS, folder / f"{kind}-bug.png")
+            encode_sequence(images, (width, height), wav, duration, out, FPS, folder / f"{kind}-bug.png", words=words)
             parts.append(out)
             continue
         if recording:
