@@ -14,6 +14,9 @@ import re
 import sys
 from pathlib import Path
 
+# Channels fed by lasting guides look back over every upload: after 100 newer ones a guide would count as never posted.
+LASTING = {"contifield": 100}
+
 URL = re.compile(r"https?://[^\s)\"'<>]+")
 
 
@@ -74,7 +77,7 @@ def main():
     from scripts.edition_video.publish import load_api
 
     try:
-        videos = recent_uploads(load_api())
+        videos = recent_uploads(load_api(), pages=LASTING.get(args.channel_key, 2))
     except Exception as error:   # history must never block a day's upload; publish still refuses repeats
         print(f"::warning::Upload history unavailable: {error}", file=sys.stderr)
         videos = []

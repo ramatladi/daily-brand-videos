@@ -72,6 +72,9 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
     titles = {normal_title(title) for title in used_titles}
     reasons = []
     links = discover(site, reader)
+    if site.whole and seen:   # with the channel's real history: how many guides are left to post (read by the task that writes them)
+        left = [url.rsplit("/", 1)[-1] for url in links if tool_guide(brand, url) and not already_posted(url, seen)]
+        print(f"V3_GUIDE_STOCK {brand} {len(left)} unposted: {' '.join(left)}", flush=True)
     for url in [url for url in links if not already_posted(url, seen)][:limit]:
         try:
             page = parse_page(reader(url))
