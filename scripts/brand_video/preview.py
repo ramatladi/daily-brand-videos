@@ -72,6 +72,8 @@ def source_for(brand, day, offering, folder, *, used_urls=(), used_titles=(), sl
     plan = select_journal(brand, day, article_url=offering or None, used_urls=used_urls, used_titles=used_titles, demand=demand)
     proof = capture_journal(plan, folder)
     image = Path(proof["image"])
+    for kind in ("video", "short"):
+        plan[kind]["photos"] = proof["gallery"]
     return plan, {kind: (None, [None] * len(plan[kind]["beats"]), image) for kind in ("video", "short")}, proof
 
 

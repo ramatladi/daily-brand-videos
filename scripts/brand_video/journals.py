@@ -19,6 +19,8 @@ from scripts.v3.quality import past_date
 from scripts.v3.script_text import clean_credit
 from scripts.v3.shortlinks import posted as already_posted
 
+from .places import patient
+
 
 class JournalImageUnavailable(ValueError):
     """The article cannot currently supply an exact, publishable thumbnail."""
@@ -68,10 +70,15 @@ LAYOUT_CLASSES = {"tip-cta", "tip-byline", "tip-lede", "tip-related", "related",
 COVER_CLASSES = {"article-image", "article-cover", "article-hero", "journal-hero", "journal-cover", "page-hero", "tip-cover", "tip-hero"}
 SHARED_ART = re.compile(r"(?:^|[/._-])(?:og-image|default|placeholder|favicon|social-card|logo|wordmark)(?:$|[/._-])", re.I)
 PRIVATE_ART = {"admin", "api", "app", "applicant", "applicants", "applications", "booking", "dashboard", "member", "members", "profile", "profiles", "storage-private"}
-IMAGE_HOSTS = {"images.unsplash.com", "images.pexels.com"}
+IMAGE_HOSTS = {"images.unsplash.com", "images.pexels.com", "upload.wikimedia.org", "thumb.wikimedia.org"}
 # MutualChapter's tips articles carry no images (Sello, 13 Nov 2026), so its videos take a credited Pexels photo from
 # this pool instead (Sello, 15 Dec 2026). The photo appears only in the video, credited in the description.
 VIDEO_ONLY_POOLS = {"mutualchapter": Path(__file__).with_name("pools") / "mutualchapter-pexels.json"}
+# One photo held for a whole video looked frozen, and a Belgian story showed a Turkish flag (Sello, 28 Dec 2026). So a video now
+# changes between several photos, and a country's story shows real places in that country, from Wikimedia Commons.
+PLACES = {"mutualchapter": Path(__file__).with_name("pools") / "mutualchapter-places.json"}
+COUNTRY_LINK = re.compile(r"^(?:https://mutualchapter\.com)?/dating/([a-z-]+)/[a-z-]+/$")
+GALLERY = 7   # photos in one video at most; a Short uses the first few
 POOL_TOPICS = [
     (r"text|messag|app|profile|online|first message|bio|photo", ["texting", "profile", "profile2"]),
     (r"first date|date ideas?|dinner|restaurant", ["date", "dinner", "coffee"]),
@@ -147,7 +154,7 @@ def fetch_public(url, *, media=False):
         raise ValueError("Journal resource requires an approved public host")
     limit = 12_000_000 if media else 4_000_000
     request = Request(url, headers={"User-Agent": "BrandVideos/1.0"})
-    with build_opener(SiteRedirect()).open(request, timeout=25) as response:
+    with patient(lambda: build_opener(SiteRedirect()).open(request, timeout=25)) as response:
         if media and not response.headers.get_content_type().startswith("image/"):
             raise JournalImageUnavailable("The article's image URL returned a non-image response")
         data = response.read(limit + 1)
@@ -289,30 +296,69 @@ def brand_key(site):
     return next((key for key, value in SITES.items() if value is site), None)
 
 
+def pexels_photo(photo):
+    return {
+        "image": f"https://images.pexels.com/photos/{photo['id']}/pexels-photo-{photo['id']}.jpeg?auto=compress&cs=tinysrgb&w=1920",
+        "alt": photo["alt"],
+        "attribution": {"credit": f"{photo['photographer']} / Pexels", "source": f"https://www.pexels.com/photo/{photo['id']}/",
+                        "license": "https://www.pexels.com/license/"},
+    }
+
+
+def place_photo(photo):
+    return {
+        "image": photo["image"],
+        "alt": photo["alt"],
+        "attribution": {"credit": f"{photo['author']}, {photo['license']}, via Wikimedia Commons", "source": photo["source"],
+                        "license": photo["license_url"]},
+    }
+
+
+def article_country(page):
+    """The country a story is about: it links to at least three of that country's cities."""
+    slugs = [match[1] for _, link in page.article_links if (match := COUNTRY_LINK.match(link))]
+    return next((slug for slug in dict.fromkeys(slugs) if slugs.count(slug) >= 3), None)
+
+
+def pooled_gallery(brand, canonical, page, synopsis):
+    """The credited photos of one video, stable per article: people that suit the topic and, for a country's story, its places
+    first and in between. A country without photos of its own shows people only, never another country's sights."""
+    pool = json.loads(VIDEO_ONLY_POOLS[brand].read_text(encoding="utf-8"))["photos"]
+    text = f"{page.title} {synopsis}".lower()
+    tags = [t for pattern, ts in POOL_TOPICS if re.search(pattern, text) for t in ts]
+
+    def turned(photos, salt=""):
+        """Every photo once, in an order that belongs to this article."""
+        return sorted(photos, key=lambda photo: hashlib.sha256(f"{canonical}{salt}{photo['id']}".encode()).hexdigest())
+
+    matching = [p for p in pool if p["tag"] in tags]
+    people = [pexels_photo(p) for p in turned(matching) + turned([p for p in pool if p not in matching])]
+    country = article_country(page)
+    places = json.loads(PLACES[brand].read_text(encoding="utf-8"))["countries"].get(country, []) if brand in PLACES else []
+    places = [place_photo(p) for p in places]
+    gallery = []
+    while len(gallery) < GALLERY and (places or people):
+        source = places if places and (len(gallery) % 2 == 0 or not people) else people
+        gallery.append(source.pop(0))
+    return gallery
+
+
 def pooled_source(site, canonical, page, published):
-    """A credited pool photo for a brand whose articles have no images, chosen by topic and stable per article."""
+    """Credited pool photos for a brand whose articles have no images, chosen by topic and country and stable per article."""
     synopsis = clean(page.meta.get("description") or page.meta.get("og:description") or "")
     if not synopsis:
         raise ValueError("Journal page has no published article synopsis")
-    pool = json.loads(VIDEO_ONLY_POOLS[brand_key(site)].read_text())["photos"]
-    text = f"{page.title} {synopsis}".lower()
-    tags = [t for pattern, ts in POOL_TOPICS if re.search(pattern, text) for t in ts]
-    matching = [p for p in pool if p["tag"] in tags] or pool
-    seed = int(hashlib.sha256(canonical.encode()).hexdigest(), 16)
-    photo = matching[seed % len(matching)]
-    attribution = {
-        "credit": f"{photo['photographer']} / Pexels",
-        "source": f"https://www.pexels.com/photo/{photo['id']}/",
-        "license": "https://www.pexels.com/license/",
-    }
+    gallery = pooled_gallery(brand_key(site), canonical, page, synopsis)
+    first = gallery[0]
     return {
         "url": canonical,
         "title": page.title,
-        "image": f"https://images.pexels.com/photos/{photo['id']}/pexels-photo-{photo['id']}.jpeg?auto=compress&cs=tinysrgb&w=1920",
-        "image_alt": photo["alt"],
-        "image_attribution": attribution,
+        "image": first["image"],
+        "image_alt": first["alt"],
+        "image_attribution": first["attribution"],
         "image_origin": "video-only pool",
-        "credit": attribution["credit"],
+        "gallery": gallery,
+        "credit": first["attribution"]["credit"],
         "published": published.isoformat(),
         "synopsis": synopsis,
         "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
@@ -361,7 +407,12 @@ def episode_plan(brand, source, page, focus="", whole=False):
 
     video, short = episode_cuts(brand, source, page.sections, focus, whole)
     attribution = source["image_attribution"]
-    if attribution:
+    if source.get("gallery"):
+        credits = [photo["attribution"] for photo in source["gallery"]]
+        for cut in (video, short):   # one block, so the full script goes above it (scripts.v3.script_text)
+            cut["description"] += ("\n\n" + "\n".join(f"Photo: {credit['credit']}, {credit['source']}" for credit in credits)
+                                   + "\nLicenses: " + " ".join(dict.fromkeys(credit["license"] for credit in credits)))
+    elif attribution:
         for cut in (video, short):
             cut["description"] += (
                 f"\n\nPhoto: {attribution['credit']}\n"
@@ -436,7 +487,17 @@ def capture_journal(plan, output, *, reader=fetch_public):
     output.mkdir(parents=True, exist_ok=True)
     path = output / f"journal-original.{details['format']}"
     path.write_bytes(data)
-    return {"image": str(path), "sha256": details["sha256"], "source_url": current["image"], "verified": True}
+    gallery = [str(path)]
+    for number, photo in enumerate(expected.get("gallery", [])[1:], 1):   # one missing photo must not cost the day's video
+        try:
+            data, extra = verified_image(photo["image"], reader)
+        except (JournalImageUnavailable, ValueError) as error:
+            print(f"::warning::Photo left out of the video: {error}")
+            continue
+        extra_path = output / f"journal-photo-{number}.{extra['format']}"
+        extra_path.write_bytes(data)
+        gallery.append(str(extra_path))
+    return {"image": str(path), "gallery": gallery, "sha256": details["sha256"], "source_url": current["image"], "verified": True}
 
 
 def main():
