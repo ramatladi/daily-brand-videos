@@ -62,8 +62,9 @@ def guide_images(site, page):
     return found[:4]
 
 
-def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "short"), demand=None, reader=fetch_public, limit=60):
-    """Plan the newest guide whose link and titles are not on the channel yet."""
+def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "short"), demand=None, reader=fetch_public, limit=None):
+    """Plan the newest guide whose link and titles are not on the channel yet. Every listed guide is looked at: a limit
+    of 60 hid Nuna Gaming's older guides once its 60 newest answered no real search (27 Dec 2026)."""
     from scripts.v3.history import normal_title
 
     site = GUIDES[brand]
@@ -113,7 +114,7 @@ def select_guide(brand, day, *, used_urls=(), used_titles=(), kinds=("video", "s
             reasons.append(f"{urlsplit(url).path}: title already on the channel")
             continue
         return plan
-    raise ValueError(f"No unposted {site.title} guide ({len(links)} listed, {len(seen)} links already used). "
+    raise ValueError(f"No unposted {site.title} guide ({len(links)} listed, {len(reasons)} looked at, {len(seen)} links already used). "
                      + "; ".join(reasons[:8]))
 
 

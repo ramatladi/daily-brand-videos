@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 # Channels fed by lasting guides look back over every upload: after 100 newer ones a guide would count as never posted.
-LASTING = {"contifield": 100}
+LASTING = {"contifield": 100, "frontier36": 100, "nunagaming": 100}
 
 URL = re.compile(r"https?://[^\s)\"'<>]+")
 

@@ -186,6 +186,22 @@ class GuideTests(unittest.TestCase):
         self.assertIn("V3_GUIDE_STOCK contifield 1 unposted: new-one\n", said.getvalue())
         self.assertGreaterEqual(history.LASTING["contifield"], 100)
 
+    def test_guides_beyond_the_sixty_newest_are_looked_at(self):
+        """Nuna Gaming, 27 Dec 2026: 60 newer guides answered no real search, so three slots stayed empty unseen."""
+        from scripts.v3 import history
+        url = "https://nunagaming.com/articles/how-to-play-the-old-one"
+        links = [f"https://nunagaming.com/articles/how-to-play-new-{n}" for n in range(80)] + [url]
+        looked = []
+
+        def reader(address, media=False):
+            looked.append(address)
+            return guide_page(address, "")
+        with mock.patch.object(guides, "discover", return_value=links), self.assertRaisesRegex(ValueError, "81 listed, 81 looked at"):
+            guides.select_guide("nunagaming", DAY, demand=lambda title, text: None, reader=reader)
+        self.assertEqual(url, looked[-1])
+        for brand in ("nunagaming", "frontier36"):   # looking further back needs the channel's whole history, or an old guide repeats
+            self.assertGreaterEqual(history.LASTING[brand], 100)
+
     def test_every_screen_script_can_be_read(self):
         from .guide_actions import SCRIPTS
         kinds = {"tool": 1, "guide": 0, "step": 1, "show": 1, "fill": 2, "pick": 2, "example": 0, "run": 0, "result": 1, "city": 1, "day": 1, "hour": 1}
