@@ -46,6 +46,7 @@ def entry(page):
     if not FREE.match(licence):
         raise ValueError(f"{page['title']} is under {licence}")
     author = plain(meta.get("Attribution")) or plain(meta.get("Artist")) or "Unknown author"
+    author = re.sub(r"^This Photo was taken by (.+?) ?\. Feel free.*", r"\1", author).removeprefix("© ").split(" / http")[0]
     link = meta.get("LicenseUrl") or next((url for name, url in PUBLIC.items() if licence.startswith(name)), "")
     return {"id": page["pageid"], "alt": page["title"].removeprefix("File:").rsplit(".", 1)[0], "author": author[:80].strip(),
             "license": licence, "license_url": re.sub(r"^(?:https?:)?//", "https://", link),

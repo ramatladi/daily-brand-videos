@@ -12,7 +12,7 @@ from .editorial import verify_brand_editorial
 from scripts.v3.quality import item_faults
 
 from .journals_editorial import episode_cuts
-from .journals import JournalImageUnavailable, PLACES, SITES, capture_journal, parse_page, select_journal
+from .journals import IMAGE_HOSTS, JournalImageUnavailable, PLACES, SITES, capture_journal, parse_page, select_journal
 
 
 DAY = date(2026, 12, 10)
@@ -251,7 +251,8 @@ class VideoOnlyPoolTests(unittest.TestCase):
         for slug, photos in countries.items():
             self.assertTrue(photos, slug)
             for photo in photos:
-                self.assertTrue(photo["image"].startswith("https://upload.wikimedia.org/wikipedia/commons/"), photo["image"])
+                self.assertRegex(photo["image"], r"^https://(?:upload|thumb)\.wikimedia\.org/wikipedia/commons/")
+                self.assertIn(photo["image"].split("/")[2], IMAGE_HOSTS)   # or the download would refuse it
                 self.assertTrue(photo["source"].startswith("https://commons.wikimedia.org/wiki/File:"))
                 self.assertRegex(photo["license"], r"^(?:CC0|Public domain|CC BY \d)")   # never ShareAlike or non-commercial
                 self.assertTrue(photo["author"] and photo["license_url"].startswith("https://"), photo)

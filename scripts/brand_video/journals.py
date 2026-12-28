@@ -70,7 +70,7 @@ LAYOUT_CLASSES = {"tip-cta", "tip-byline", "tip-lede", "tip-related", "related",
 COVER_CLASSES = {"article-image", "article-cover", "article-hero", "journal-hero", "journal-cover", "page-hero", "tip-cover", "tip-hero"}
 SHARED_ART = re.compile(r"(?:^|[/._-])(?:og-image|default|placeholder|favicon|social-card|logo|wordmark)(?:$|[/._-])", re.I)
 PRIVATE_ART = {"admin", "api", "app", "applicant", "applicants", "applications", "booking", "dashboard", "member", "members", "profile", "profiles", "storage-private"}
-IMAGE_HOSTS = {"images.unsplash.com", "images.pexels.com", "upload.wikimedia.org"}
+IMAGE_HOSTS = {"images.unsplash.com", "images.pexels.com", "upload.wikimedia.org", "thumb.wikimedia.org"}
 # MutualChapter's tips articles carry no images (Sello, 13 Nov 2026), so its videos take a credited Pexels photo from
 # this pool instead (Sello, 15 Dec 2026). The photo appears only in the video, credited in the description.
 VIDEO_ONLY_POOLS = {"mutualchapter": Path(__file__).with_name("pools") / "mutualchapter-pexels.json"}

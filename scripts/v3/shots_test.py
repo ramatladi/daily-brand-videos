@@ -56,5 +56,15 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("whole whole", " ".join(views))
 
 
+class GalleryTests(unittest.TestCase):
+    def test_the_photo_changes_every_two_shots_and_a_beat_continues_where_the_last_one_stopped(self):
+        with mock.patch.object(shots, "plan_shots", side_effect=lambda name, frame, count, tint: [f"{name}{n}" for n in range(count)]):
+            cache = {}
+            first = shots.gallery_shots(["a", "b", "c"], (16, 9), 0, 5, cache)
+            second = shots.gallery_shots(["a", "b", "c"], (16, 9), 5, 7, cache)
+        self.assertEqual(["a0", "a1", "b0", "b1", "c0"], first)
+        self.assertEqual(["c1", "a2", "a3", "b2", "b3", "c2", "c3"], second)   # a photo that returns shows other parts
+
+
 if __name__ == "__main__":
     unittest.main()
