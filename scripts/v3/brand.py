@@ -29,7 +29,7 @@ from scripts.edition_video.render import VOICE, speech_assets
 from scripts.v3 import captions as on_screen
 from scripts.v3.quality import item_faults
 from scripts.v3.script_text import with_script
-from scripts.v3.shots import PAN, encode_sequence, plan_shots, shot_count, whole_on_backdrop
+from scripts.v3.shots import PAN, encode_sequence, gallery_shots, plan_shots, shot_count, whole_on_backdrop
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
@@ -115,6 +115,8 @@ def render(kind, cut, capture, folder, voice):
     recording, intervals, hero = capture
     width, height = SIZE[kind]
     parts, total = [], 0.0
+    gallery = [Image.open(path).convert("RGB") for path in cut.get("photos", [])]
+    cut_already, shots_shown = {}, 0
     for index, (beat, interval) in enumerate(zip(cut["beats"], intervals, strict=True)):
         line = beat["narration"].strip()
         audio, rate = voice.create(line, voice=VOICE, speed=1.0, lang="en-us")
@@ -133,6 +135,9 @@ def render(kind, cut, capture, folder, voice):
             count = shot_count(duration)
             if interval:   # a game screenshot: always whole, because a crop cuts through its labels and score
                 stills = [whole_on_backdrop(photo, tuple(round(v * PAN) // 2 * 2 for v in (width, height)), INK)] * count
+            elif len(gallery) > 1:   # several photos, changing about every nine seconds (Sello, 28 Dec 2026)
+                stills = gallery_shots(gallery, (width, height), shots_shown, count, cut_already, INK)
+                shots_shown += count
             else:
                 stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
             images = []

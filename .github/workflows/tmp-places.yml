@@ -1,0 +1,14 @@
+name: tmp places
+on:
+  push:
+    branches: [mutualchapter-photos]
+permissions:
+  contents: read
+jobs:
+  look-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m scripts.brand_video.places picks.tmp.json
+          echo "BEGIN64"; gzip -9c scripts/brand_video/pools/mutualchapter-places.json | base64 -w 200; echo "END64"

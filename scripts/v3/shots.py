@@ -300,6 +300,19 @@ def shot_count(seconds):
     return max(1, round(seconds / SHOT_SECONDS))
 
 
+def gallery_shots(photos, frame, first, count, cache, tint=(17, 21, 33)):
+    """`count` stills of a story told with several photos, from its shot number `first` on: two shots on one photo, then the next.
+    `cache` keeps what was already cut, so a photo that comes round again shows other parts of itself."""
+    stills = []
+    for number in range(first, first + count):
+        pair, side = divmod(number, 2)
+        index = pair % len(photos)
+        if index not in cache:
+            cache[index] = plan_shots(photos[index], frame, 4, tint)
+        stills.append(cache[index][(pair // len(photos) * 2 + side) % 4])
+    return stills
+
+
 def drift(index, seconds):
     """Pan expressions for crop x/y; the direction changes from shot to shot."""
     d = f"{max(seconds, 0.1):.3f}"

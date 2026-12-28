@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from unittest import mock
@@ -11,7 +12,7 @@ from .editorial import verify_brand_editorial
 from scripts.v3.quality import item_faults
 
 from .journals_editorial import episode_cuts
-from .journals import JournalImageUnavailable, SITES, capture_journal, parse_page, select_journal
+from .journals import JournalImageUnavailable, PLACES, SITES, capture_journal, parse_page, select_journal
 
 
 DAY = date(2026, 12, 10)
@@ -208,3 +209,51 @@ class VideoOnlyPoolTests(unittest.TestCase):
             self.assertIn("https://www.pexels.com/license/", plan[kind]["description"])
         again = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
         self.assertEqual(plan["source"]["image"], again["source"]["image"])   # stable for capture's recheck
+
+    def country_page(self):
+        links = "".join(f'<a href="/dating/belgium/{city}/">{city}</a>' for city in ("brussels", "ghent", "antwerp"))
+        return page(visible_image="", social_image="").replace(b"Make time for", f"Meet in {links}. Make time for".encode())
+
+    def test_a_country_story_shows_its_own_places_between_the_people(self):
+        reader = lambda url, media=False: image_bytes() if media else self.country_page()
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        gallery = plan["source"]["gallery"]
+        hosts = ["wikimedia" in photo["image"] for photo in gallery]
+        self.assertEqual([True, False, True, False, True, False, True], hosts)
+        self.assertEqual(len(gallery), len({photo["image"] for photo in gallery}))
+        places = json.loads(PLACES["mutualchapter"].read_text(encoding="utf-8"))["countries"]["belgium"]
+        self.assertEqual([photo["image"] for photo in places], [photo["image"] for photo in gallery if "wikimedia" in photo["image"]])
+        for kind in ("video", "short"):
+            for photo in gallery:
+                self.assertIn(photo["attribution"]["source"], plan[kind]["description"])
+                self.assertIn(photo["attribution"]["license"], plan[kind]["description"])
+        verify_brand_editorial(plan)
+
+    def test_a_country_without_photos_never_borrows_another_countrys(self):
+        reader = lambda url, media=False: image_bytes() if media else self.country_page().replace(b"/dating/belgium/", b"/dating/atlantis/")
+        gallery = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)["source"]["gallery"]
+        self.assertTrue(all("pexels" in photo["image"] for photo in gallery))
+        self.assertEqual(7, len({photo["image"] for photo in gallery}))
+
+    def test_a_missing_extra_photo_does_not_cost_the_video(self):
+        def reader(url, *, media=False):
+            if media and "pexels" in url:
+                raise OSError("404")
+            return image_bytes() if media else self.country_page()
+
+        plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(4, len(capture_journal(plan, directory, reader=reader)["gallery"]))
+
+    def test_every_listed_place_is_credited_and_free_to_use(self):
+        countries = json.loads(PLACES["mutualchapter"].read_text(encoding="utf-8"))["countries"]
+        self.assertGreater(len(countries), 60)
+        for slug, photos in countries.items():
+            self.assertTrue(photos, slug)
+            for photo in photos:
+                self.assertTrue(photo["image"].startswith("https://upload.wikimedia.org/wikipedia/commons/"), photo["image"])
+                self.assertTrue(photo["source"].startswith("https://commons.wikimedia.org/wiki/File:"))
+                self.assertRegex(photo["license"], r"^(?:CC0|Public domain|CC BY \d)")   # never ShareAlike or non-commercial
+                self.assertTrue(photo["author"] and photo["license_url"].startswith("https://"), photo)
+                self.assertNotRegex(photo["source"], r"\s")
+
