@@ -19,6 +19,8 @@ from scripts.v3.quality import past_date
 from scripts.v3.script_text import clean_credit
 from scripts.v3.shortlinks import posted as already_posted
 
+from .places import patient
+
 
 class JournalImageUnavailable(ValueError):
     """The article cannot currently supply an exact, publishable thumbnail."""
@@ -152,7 +154,7 @@ def fetch_public(url, *, media=False):
         raise ValueError("Journal resource requires an approved public host")
     limit = 12_000_000 if media else 4_000_000
     request = Request(url, headers={"User-Agent": "BrandVideos/1.0"})
-    with build_opener(SiteRedirect()).open(request, timeout=25) as response:
+    with patient(lambda: build_opener(SiteRedirect()).open(request, timeout=25)) as response:
         if media and not response.headers.get_content_type().startswith("image/"):
             raise JournalImageUnavailable("The article's image URL returned a non-image response")
         data = response.read(limit + 1)

@@ -9,6 +9,8 @@ import html
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -19,6 +21,18 @@ AGENT = {"User-Agent": "BrandVideos/1.0"}
 FREE = re.compile(r"^(?:CC0|Public domain|CC BY \d)")
 PUBLIC = {"CC0": "https://creativecommons.org/publicdomain/zero/1.0/", "Public domain": "https://creativecommons.org/publicdomain/mark/1.0/"}
 WIDTHS = (3840, 1920)   # sizes Wikimedia serves
+
+
+def patient(open_url, tries=5, pause=time.sleep):
+    """Wikimedia asks shared servers to wait (429, 503) and says for how long."""
+    for attempt in range(tries):
+        try:
+            return open_url()
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 503) or attempt + 1 == tries:
+                raise
+            told = error.headers.get("Retry-After", "") if error.headers else ""
+            pause(min(int(told) if told.isdigit() else 10 * 2 ** attempt, 120))
 
 
 def plain(value):
@@ -51,7 +65,8 @@ def look_up(ids):
                 "action": "query", "format": "json", "pageids": "|".join(map(str, wanted)), "prop": "imageinfo",
                 "iiprop": "url|size|extmetadata", "iiurlwidth": width,
                 "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|Attribution"})
-            with urllib.request.urlopen(urllib.request.Request(API + query, headers=AGENT), timeout=60) as response:
+            request = urllib.request.Request(API + query, headers=AGENT)
+            with patient(lambda: urllib.request.urlopen(request, timeout=60)) as response:
                 pages = json.load(response)["query"]["pages"]
             for page in pages.values():
                 if page.get("imageinfo") and page["imageinfo"][0]["width"] >= width:
