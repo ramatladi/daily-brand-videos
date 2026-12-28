@@ -14,6 +14,13 @@ on:
         type: string
         required: false
 
+      stock:
+        description: List every guide of this site and whether it answers a real search
+        default: ''
+        type: choice
+        options: ['', nunagaming, frontier36, contifield]
+        required: false
+
 permissions:
   contents: read
 
@@ -34,6 +41,11 @@ jobs:
         env:
           TITLES: ${{ inputs.titles }}
         run: python -m scripts.brand_video.guide_demand "$TITLES"
+      - name: Guides that answer a real search
+        if: inputs.stock != ''
+        env:
+          BRAND: ${{ inputs.stock }}
+        run: python -m scripts.brand_video.guide_demand --stock "$BRAND"
       - name: Rehearse on the live site
         if: inputs.slugs != ''
         env:

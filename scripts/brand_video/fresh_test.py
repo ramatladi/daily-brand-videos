@@ -202,6 +202,17 @@ class GuideTests(unittest.TestCase):
         for brand in ("nunagaming", "frontier36"):   # looking further back needs the channel's whole history, or an old guide repeats
             self.assertGreaterEqual(history.LASTING[brand], 100)
 
+    def test_the_stock_list_judges_every_guide_as_the_picker_does(self):
+        import contextlib, io
+        from . import guide_demand
+        links = [f"https://nunagaming.com/articles/how-to-play-{name}" for name in ("one", "two")]
+        said, answers = io.StringIO(), iter(["marsh leap game", None])
+        with mock.patch.object(guide_demand, "discover", return_value=links), contextlib.redirect_stdout(said):
+            found = guide_demand.stock("nunagaming", demand=lambda title, text: next(answers), reader=lambda url: guide_page(url, ""))
+        self.assertEqual(1, found)
+        self.assertIn(f"STOCK YES | {links[0]} | Marsh Leap, one lily pad at a time | marsh leap game", said.getvalue())
+        self.assertIn("STOCK_TOTAL nunagaming: 1 of 2", said.getvalue())
+
     def test_every_screen_script_can_be_read(self):
         from .guide_actions import SCRIPTS
         kinds = {"tool": 1, "guide": 0, "step": 1, "show": 1, "fill": 2, "pick": 2, "example": 0, "run": 0, "result": 1, "city": 1, "day": 1, "hour": 1}

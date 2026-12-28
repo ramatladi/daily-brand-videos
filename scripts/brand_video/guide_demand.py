@@ -1,14 +1,34 @@
 """Which how-to titles do people really search for on YouTube? One title a line; prints YES or no with the real searches.
 
     python -m scripts.brand_video.guide_demand "How to Calculate GPA" "How to Balance Chemical Equations"
+    python -m scripts.brand_video.guide_demand --stock nunagaming   (every guide on the site, judged exactly as the picker does)
 Search suggestions are only reachable from GitHub, so run it with the "Guide check" workflow (input: titles, split by |).
 """
 
 import sys
 
 from .demand import Demand, queries
+from .journals import GUIDES, discover, fetch_public, parse_page
 
 ABOUT = "in excel google sheets online on calculator by hand formula example step from to for a the and between"
+
+
+def stock(brand, *, demand=None, reader=fetch_public):
+    """Print which of a site's guides answer a real search, newest first; returns how many do."""
+    site, found = GUIDES[brand], 0
+    demand = demand or Demand(brand=site.title)
+    links = discover(site, reader)
+    for url in links:
+        try:
+            page = parse_page(reader(url))
+        except (OSError, ValueError) as error:
+            print(f"STOCK ??? | {url} | {error}")
+            continue
+        search = demand(page.title, " ".join(page.sections))
+        found += bool(search)
+        print(f"STOCK {'YES' if search else 'no '} | {url} | {page.title} | {search or '-'}")
+    print(f"STOCK_TOTAL {brand}: {found} of {len(links)} guides answer a real search")
+    return found
 
 
 def main(titles):
@@ -20,4 +40,6 @@ def main(titles):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--stock"]:
+        sys.exit(0 if stock(sys.argv[2]) else "No guide on this site answers a real search")
     main([title.strip() for argument in sys.argv[1:] for title in argument.split("|") if title.strip()])
