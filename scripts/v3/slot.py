@@ -42,6 +42,30 @@ def earlier_run(runs, cron, start, own_id):
     return None
 
 
+def later_run(runs, cron, start, own_id, went_ahead):
+    """A newer run of this slot that is already past its own check and making the batch, or None. On 29 Dec 2026 the timer's run
+    waited 19 minutes for a machine while GitHub's own schedule started and rendered; each then went ahead."""
+    for run in sorted(runs, key=lambda item: item["id"]):
+        created = dt.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        if (run["id"] > own_id and created >= start and f"[{cron}]" in (run.get("display_title") or "")
+                and run.get("conclusion") not in ("cancelled", "startup_failure") and went_ahead(run["id"])):
+            return run["id"]
+    return None
+
+
+def batch_started(jobs):
+    """True once a run's plan has finished and at least one of its render jobs was not skipped."""
+    return any(job["name"].startswith("render") and job.get("conclusion") != "skipped" for job in jobs)
+
+
+def list_jobs(repository, run_id, token):
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{repository}/actions/runs/{run_id}/jobs?per_page=100",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return json.load(answer)["jobs"]
+
+
 def list_runs(repository, workflow, start, token):
     query = urllib.parse.urlencode({"per_page": 100, "created": f">={start:%Y-%m-%dT%H:%M:%SZ}"})
     request = urllib.request.Request(
@@ -66,8 +90,10 @@ def main():
             write_skip(True)
             return
         try:
-            runs = list_runs(os.environ["GITHUB_REPOSITORY"], workflow, start, os.environ["GH_TOKEN"])
-            first = earlier_run(runs, cron, start, int(os.environ["GITHUB_RUN_ID"]))
+            repository, token, own_id = os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], int(os.environ["GITHUB_RUN_ID"])
+            runs = list_runs(repository, workflow, start, token)
+            first = earlier_run(runs, cron, start, own_id) or later_run(
+                runs, cron, start, own_id, lambda run_id: batch_started(list_jobs(repository, run_id, token)))
         except (OSError, KeyError, ValueError) as error:
             # Never lose a day's batch to a lookup fault: publish.py still refuses a repeat of the same slot.
             print(f"::warning::Could not check for an earlier run of this slot: {type(error).__name__}")

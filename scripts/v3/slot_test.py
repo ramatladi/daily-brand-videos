@@ -7,7 +7,7 @@ from unittest import mock
 
 import yaml
 
-from scripts.v3.slot import earlier_run, main, slot_start
+from scripts.v3.slot import batch_started, earlier_run, later_run, main, slot_start
 
 UTC = dt.timezone.utc
 MORNING, EVENING = "17 8 * * *", "47 15 * * *"
@@ -46,6 +46,22 @@ class SlotTests(unittest.TestCase):
     def test_a_failed_run_may_have_published_so_it_counts(self):
         runs = [run(1, at(16, 8, 12), MORNING, "failure")]
         self.assertEqual(earlier_run(runs, MORNING, at(16, 8, 2), 9), 1)
+
+    def test_a_run_that_waited_for_a_machine_gives_way_to_the_one_already_rendering(self):
+        """Glacier Models, 29 Dec 2026: the 08:42 timer run started at 09:01, after the 08:49 schedule run had published."""
+        runs = [run(10, at(29, 8, 42), MORNING), run(20, at(29, 8, 49), MORNING, "success")]
+        start = at(29, 8, 2)
+        self.assertIsNone(earlier_run(runs, MORNING, start, 10))
+        self.assertEqual(later_run(runs, MORNING, start, 10, lambda run_id: True), 20)
+        self.assertIsNone(later_run(runs, MORNING, start, 10, lambda run_id: False))   # it skipped: this run makes the batch
+        self.assertIsNone(later_run(runs, EVENING, start, 10, lambda run_id: True))
+        self.assertIsNone(later_run([runs[0], run(20, at(29, 8, 49), MORNING, "cancelled")], MORNING, start, 10, lambda run_id: True))
+
+    def test_a_batch_has_started_only_when_a_render_job_was_not_skipped(self):
+        plan = {"name": "plan", "conclusion": "success"}
+        self.assertFalse(batch_started([plan]))
+        self.assertFalse(batch_started([plan, {"name": "render", "conclusion": "skipped"}]))
+        self.assertTrue(batch_started([plan, {"name": "render (glaciermodels)", "conclusion": None}]))
 
     def test_slots_from_before_the_timer_are_not_made_up(self):
         with tempfile.NamedTemporaryFile("r+") as out, mock.patch.dict(os.environ, SLOT=MORNING, GITHUB_OUTPUT=out.name), \

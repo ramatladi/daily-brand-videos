@@ -96,6 +96,18 @@ def thumbnails(api, channel_key, waiting, hint=""):
     return states
 
 
+def upload_tags(tags):
+    """The tags as YouTube keeps them. Every upload of 26-29 Dec 2026 with a comma inside a tag ("How to play Word Chain: rules,
+    controls and tips") came back without its marker tag, and none without a comma did. A second run of the slot could then not see
+    the first one's upload: Glacier Models got two pairs on 29 Dec. Commas go, repeats go, and the marker stays last."""
+    kept = {}
+    for tag in tags:
+        tag = " ".join(tag.replace(",", " ").split())
+        if tag:
+            kept.setdefault(tag.casefold(), tag)
+    return list(kept.values())
+
+
 def record_new(folder, key, channel, kind, meta, response):
     """Only the local files created by this run's new public inserts can reach other sites."""
     if os.getenv("SYNDICATION_HANDOFF") != "true" or meta.get("replaces"):
@@ -173,6 +185,7 @@ def main():
         if kind not in result:
             continue
         meta = result[kind]
+        meta["tags"] = upload_tags(meta["tags"])
         found = next((v for v in recent if meta["tags"][-1] in v["snippet"].get("tags", [])), None)
         if found:
             video_id = found["id"]

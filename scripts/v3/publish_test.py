@@ -23,6 +23,15 @@ class ShortfallTests(unittest.TestCase):
                          shortfall({"skipped": "1 illustrated story(ies), too few for a round-up"}, {}, {}))
 
 
+class UploadTagTests(unittest.TestCase):
+    def test_no_tag_carries_a_comma_and_the_marker_stays_last(self):
+        """Glacier Models, 29 Dec 2026: the marker was lost, so the slot's second run uploaded another pair."""
+        marker = "brand-v3-glaciermodels-20261229-morning-short"
+        tags = publish.upload_tags(["line 2 me", "Glacier Models", "Line 2 to the studio, KTX to Busan", "glacier models", " , ", marker])
+        self.assertEqual(["line 2 me", "Glacier Models", "Line 2 to the studio KTX to Busan", marker], tags)
+        self.assertEqual(tags, publish.upload_tags(tags))
+
+
 class ThumbnailTests(unittest.TestCase):
     def run_quietly(self, *args):
         out = io.StringIO()
