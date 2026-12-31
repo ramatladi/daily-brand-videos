@@ -51,6 +51,8 @@ def stem(word):
 
 
 def tokens(text):
+    # One word, two spellings: the box writes "wifi", so "How to make a Wi-Fi QR code" was refused beside its own search (30 Dec 2026).
+    text = re.sub(r"\bwi[-‑ ]fi\b", "wifi", text, flags=re.I)
     return re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text.lower().replace("’", "'").replace("'", ""))
 
 

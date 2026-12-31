@@ -47,6 +47,11 @@ class DemandTests(unittest.TestCase):
         self.assertIsNone(Demand(lambda q: ["how to play ball"] * 3, brand="Nuna Gaming")("How to play Ball Balance: rules, controls and tips"))
         self.assertEqual("harbor city game", Demand(lambda q: ["harbor city game"] * 3, brand="Nuna Gaming")(title))
 
+    def test_wi_fi_and_wifi_are_one_word(self):
+        echo = lambda q: ["how to make a wifi qr code", "how to make a wifi qr code on iphone", "how to get wifi qr code"]
+        self.assertEqual("how to make a wifi qr code", Demand(echo)("How to make a Wi-Fi QR code"))
+        self.assertIsNone(Demand(echo)("How to make a QR code menu"))
+
     def test_a_list_is_not_a_phrase(self):
         echo = lambda q: ["chair rail", "chair rail molding", "chair rail ideas"]
         self.assertIsNone(Demand(echo)("Chair, rail and mirror: getting on with stylists"))
