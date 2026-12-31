@@ -1,0 +1,264 @@
+{
+ "A candle stall, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/break-even-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "target",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "expected",
+   ""
+  ],
+  [
+   "The stall costs",
+   "fill",
+   "fixed",
+   "600"
+  ],
+  [
+   "Each candle sells",
+   "fill",
+   "price",
+   "20"
+  ],
+  [
+   "takes 8 to",
+   "fill",
+   "variable",
+   "8"
+  ],
+  [
+   "is 50. So",
+   "run"
+  ],
+  [
+   "So 50 candles",
+   "result",
+   "Break-even units 50.00"
+  ],
+  [
+   "or 1,000 in",
+   "result",
+   "1,000.00"
+  ]
+ ],
+ "Sort your costs first": [
+  [
+   "",
+   "tool",
+   "/tools/break-even-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "target",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "expected",
+   ""
+  ],
+  [
+   "Rent and insurance",
+   "fill",
+   "fixed",
+   "600"
+  ],
+  [
+   "so they belong",
+   "fill",
+   "price",
+   "20"
+  ],
+  [
+   "If packaging adds",
+   "fill",
+   "variable",
+   "10"
+  ],
+  [
+   "moves the answer",
+   "run"
+  ],
+  [
+   "from 50 to",
+   "result",
+   "Break-even units 60.00"
+  ]
+ ],
+ "What a new price does": [
+  [
+   "",
+   "tool",
+   "/tools/break-even-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "target",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "expected",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "fixed",
+   "600"
+  ],
+  [
+   "",
+   "fill",
+   "variable",
+   "8"
+  ],
+  [
+   "Raise the price",
+   "fill",
+   "price",
+   "23"
+  ],
+  [
+   "Now 40 sales",
+   "run"
+  ],
+  [
+   "Now 40 sales",
+   "result",
+   "Break-even units 40.00"
+  ],
+  [
+   "Drop it to",
+   "fill",
+   "price",
+   "18"
+  ],
+  [
+   "you need 60",
+   "run"
+  ],
+  [
+   "you need 60",
+   "result",
+   "Break-even units 60.00"
+  ]
+ ],
+ "Aim for a profit": [
+  [
+   "",
+   "tool",
+   "/tools/break-even-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "target",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "expected",
+   ""
+  ],
+  [
+   "Treat the profit",
+   "fill",
+   "price",
+   "20"
+  ],
+  [
+   "as one more",
+   "fill",
+   "variable",
+   "8"
+  ],
+  [
+   "add it to",
+   "fill",
+   "fixed",
+   "600"
+  ],
+  [
+   "divide 900",
+   "fill",
+   "target",
+   "300"
+  ],
+  [
+   "That is 75",
+   "run"
+  ],
+  [
+   "Type 300",
+   "result",
+   "Units for the target profit 75.00"
+  ]
+ ],
+ "How much room you have": [
+  [
+   "",
+   "tool",
+   "/tools/break-even-calculator"
+  ],
+  [
+   "",
+   "fill",
+   "target",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "expected",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "fixed",
+   "600"
+  ],
+  [
+   "",
+   "fill",
+   "price",
+   "20"
+  ],
+  [
+   "",
+   "fill",
+   "variable",
+   "8"
+  ],
+  [
+   "Expecting to sell",
+   "fill",
+   "expected",
+   "80"
+  ],
+  [
+   "so sales could",
+   "run"
+  ],
+  [
+   "Fill in expected",
+   "result",
+   "30.00 units"
+  ]
+ ]
+}
