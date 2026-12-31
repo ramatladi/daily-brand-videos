@@ -507,19 +507,32 @@ def storefront_links(page):
 DEVICE_DEPARTMENTS = ("/d/laptops-tablets/", "/d/desktops/")
 
 
+def department_links(page, path):
+    """One department's product links. A page that fails once is read again; a department that stays closed is reported,
+    because without it only a few products are left to choose from (evening Short of 30 Dec 2026: none fitted)."""
+    for attempt in range(2):
+        try:
+            page.goto(SITE + path, wait_until="domcontentloaded", timeout=22_000)
+            if urlsplit(page.url).netloc != "tenthcommerce.com":
+                raise ValueError("the page redirected away from the store")
+            page.locator("main a[href*='/p/']").first.wait_for(state="attached", timeout=12_000)
+            return [url for href in page.locator("main a[href]").evaluate_all("links => links.map(link => link.href)")
+                    if (url := product_url(href))]
+        except Exception as error:
+            problem = f"{type(error).__name__}: {one_line(str(error))[:200]}"
+            if not attempt:
+                time.sleep(5)
+    print(f"::warning::TenthCommerce department {path} could not be read twice. {problem}")
+    return []
+
+
 def device_links(page):
     """Computers first (they carry the specs every theme needs): the device departments, then the homepage."""
     pools = []
     for path in DEVICE_DEPARTMENTS:
-        try:
-            page.goto(SITE + path, wait_until="domcontentloaded", timeout=22_000)
-            if urlsplit(page.url).netloc == "tenthcommerce.com":
-                page.locator("main a[href*='/p/']").first.wait_for(state="attached", timeout=12_000)
-                pools.append([url for href in page.locator("main a[href]").evaluate_all("links => links.map(link => link.href)")
-                              if (url := product_url(href))])
-        except Exception:
-            continue
+        pools.append(department_links(page, path))
     pools.append(storefront_links(page))
+    print("V3_SHELF tenthcommerce " + json.dumps(dict(zip((*DEVICE_DEPARTMENTS, "homepage"), map(len, pools)))))
     merged = []
     for row in zip(*[pool + [None] * (max(map(len, pools)) - len(pool)) for pool in pools]):
         merged.extend(url for url in row if url)
@@ -571,6 +584,23 @@ def fits(theme, kind, source, page, cache):
     if theme == "decoder":
         return extras if len(decodable(source["facts"])) >= (2 if kind == "video" else 1) else None
     return extras
+
+
+def worth_reading(order, cache, good=24, bad=40):
+    """The listings to look at for one theme: up to ``good`` that can be used. Listings without enough published
+    specifications no longer use up those places, up to ``bad`` of them, so later products still get their turn."""
+    usable = 0
+    failed = sum(cache.get(url, True) is None for url in order)
+    for url in order:
+        if cache.get(url, True) is None:
+            continue
+        if usable == good or failed >= bad:
+            return
+        yield url
+        if cache.get(url, True) is None:   # reading it just failed
+            failed += 1
+        else:
+            usable += 1
 
 
 def unposted_cut(theme, source, kind, extras, posted):
@@ -638,13 +668,12 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                 kind = "video" if slot == "video" else "short"
                 offset = (day.toordinal() * 3 + SLOTS[slot]) % len(links)
                 order = [url for url in links[offset:] + links[:offset] if not already_posted(url, seen)]
+                unposted = len(order)
                 order = [url for url in order if url not in taken] + [url for url in order if url in taken]
                 chosen, last_error, spare = None, None, None
                 gated = demand is not None and kind in kinds
                 for theme in dict.fromkeys((theme_for(day, slot), "review", *(("compare", "decoder", "pairings") if gated else ()))):
-                    for url in order[:24]:
-                        if cache.get(url, True) is None:
-                            continue
+                    for url in worth_reading(order, cache):
                         try:
                             source = cache.get(url) or product_detail_at(page, url)
                             cache[url] = source
@@ -669,7 +698,8 @@ def select_commerce(day, *, slots=("short-morning", "video"), product_url_overri
                     chosen = spare
                     plan.setdefault("unsearched", []).append(kind)
                 if not chosen:
-                    raise ValueError(f"No sufficiently documented TenthCommerce product: {last_error or 'none fit'}")
+                    raise ValueError(f"No sufficiently documented TenthCommerce product: {last_error or 'none fit'} "
+                                     f"({len(links)} listed, {unposted} unposted, {sum(v is None for v in cache.values())} unusable)")
                 theme, source, cut = chosen
                 taken.add(source["url"])
                 plan[kind] = cut

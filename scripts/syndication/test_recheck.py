@@ -124,6 +124,23 @@ class RecoveryTests(unittest.TestCase):
 
     @patch.object(news.time, "sleep")
     @patch.object(news, "fetch")
+    def test_a_dropped_connection_is_read_again_and_never_ends_the_edition(self, fetch, sleep):
+        read = news.source_reader()
+        fetch.side_effect = [URLError(ConnectionResetError(104, "reset")), b"front page", ConnectionResetError(), b"story"]
+        self.assertEqual(read("https://globalnewsflix.com/sg/"), b"front page")
+        self.assertEqual(read("https://globalnewsflix.com/a/" + "c" * 16), b"story")
+        fetch.side_effect = URLError(ConnectionResetError(104, "reset"))
+        self.assertEqual(read("https://globalnewsflix.com/a/" + "d" * 16), b"")
+        with self.assertRaises(URLError):
+            read("https://globalnewsflix.com/ie/")
+        fetch.side_effect = URLError("certificate verify failed")
+        calls = fetch.call_count
+        with self.assertRaises(URLError):
+            read("https://globalnewsflix.com/a/" + "e" * 16)
+        self.assertEqual(fetch.call_count, calls + 1)
+
+    @patch.object(news.time, "sleep")
+    @patch.object(news, "fetch")
     def test_feed_unavailable_and_access_denied_remain_errors(self, fetch, sleep):
         read = news.source_reader()
         fetch.side_effect = TimeoutError

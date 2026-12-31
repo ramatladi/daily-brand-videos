@@ -248,17 +248,18 @@ def english_story(story):
 
 
 def source_reader():
-    """Reuse one snapshot within this edition. Retry slow reads, never bypass access errors."""
+    """Reuse one snapshot within this edition. Retry slow reads and dropped connections (Singapore lost
+    both items of 30 Dec 2026 to one reset connection), never bypass access errors."""
     @lru_cache(maxsize=96)
     def read(url):
         for attempt in range(2):
             try:
                 return fetch(url)
-            except (TimeoutError, URLError) as exc:
+            except (TimeoutError, ConnectionError, URLError) as exc:
                 if isinstance(exc, HTTPError):
                     if exc.code not in (408, 502, 503, 504):
                         raise
-                elif isinstance(exc, URLError) and not isinstance(exc.reason, TimeoutError):
+                elif isinstance(exc, URLError) and not isinstance(exc.reason, (TimeoutError, ConnectionError)):
                     raise
                 if attempt:
                     if not ARTICLE.fullmatch(urlsplit(url).path):

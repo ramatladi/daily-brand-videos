@@ -1,8 +1,9 @@
 import unittest
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from . import commerce
 from .commerce import (FEATURED, SLOTS, THEMES, decodable, extract_facts, product_url, review_plan, role_of,
                        theme_for, themed_cut, walk_of)
 from .editorial import verify_brand_editorial
@@ -24,6 +25,46 @@ RIVAL = {**source(B, "Dell Pro 14 Plus Notebook, Intel Core Ultra 7 268V, 32GB L
 PAIRS = [{"url": BAG, "title": "Dell Pro 14-16 Plus Ecoloop Backpack CP5626"},
          {"url": DOCK, "title": "Dell Pro Thunderbolt 5 Smart Dock SD25TB5"}]
 EXTRAS = {"review": {"pairings": PAIRS[:1]}, "compare": {"rival": RIVAL}, "pairings": {"pairings": PAIRS}, "decoder": {}}
+
+
+class ShelfTests(unittest.TestCase):
+    """30 Dec 2026: the evening Short found no product in nine seconds, and the log did not say why."""
+
+    def look(self, order, cache, unusable):
+        read = []
+        for url in commerce.worth_reading(order, cache):
+            read.append(url)
+            cache[url] = None if url in unusable else {"url": url}
+        return read
+
+    def test_listings_without_specifications_do_not_use_up_the_places(self):
+        order = [f"p{n}" for n in range(60)]
+        read = self.look(order, {}, set(order[:24]))
+        self.assertIn("p24", read)
+        self.assertEqual(48, len(read))
+
+    def test_the_search_still_ends(self):
+        order = [f"p{n}" for n in range(200)]
+        cache = {}
+        self.assertEqual(40, len(self.look(order, cache, set(order))))
+        self.assertEqual([], self.look(order, cache, set(order)))
+
+    def department(self, *answers):
+        page = MagicMock(url="https://tenthcommerce.com/d/desktops/")
+        page.goto.side_effect = answers
+        page.locator.return_value.evaluate_all.return_value = [A, "https://tenthcommerce.com/about/"]
+        with patch.object(commerce.time, "sleep"), patch("builtins.print") as said:
+            return commerce.department_links(page, "/d/desktops/"), page.goto.call_count, said
+
+    def test_a_department_that_fails_once_is_read_again(self):
+        links, calls, said = self.department(TimeoutError("slow"), None)
+        self.assertEqual(([A], 2), (links, calls))
+        said.assert_not_called()
+
+    def test_a_department_that_stays_closed_is_reported(self):
+        links, calls, said = self.department(TimeoutError("slow"), TimeoutError("slow"))
+        self.assertEqual(([], 2), (links, calls))
+        self.assertIn("::warning::TenthCommerce department /d/desktops/", said.call_args.args[0])
 
 
 class ThemeTests(unittest.TestCase):
