@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 from dataclasses import dataclass
 from datetime import date
 from html.parser import HTMLParser
@@ -78,6 +79,12 @@ VIDEO_ONLY_POOLS = {"mutualchapter": Path(__file__).with_name("pools") / "mutual
 # changes between several photos, and a country's story shows real places in that country, from Wikimedia Commons.
 PLACES = {"mutualchapter": Path(__file__).with_name("pools") / "mutualchapter-places.json"}
 COUNTRY_LINK = re.compile(r"^(?:https://mutualchapter\.com)?/dating/([a-z-]+)/[a-z-]+/$")
+# Glacier Models held the article's one cover for a whole video (Sello, 31 Dec 2026: several pictures always, free videos where they
+# fit). The cover still comes first; reviewed studio photos follow it, and both journal brands get short free clips in between.
+COVER_THEN_POOL = {"glaciermodels": Path(__file__).with_name("pools") / "glaciermodels-pexels.json"}
+CLIP_POOL = Path(__file__).with_name("pools") / "clips-pixabay.json"
+CLIP_HOST = "cdn.pixabay.com"
+CLIPS = 3   # in one video at most
 GALLERY = 7   # photos in one video at most; a Short uses the first few
 POOL_TOPICS = [
     (r"text|messag|app|profile|online|first message|bio|photo", ["texting", "profile", "profile2"]),
@@ -283,8 +290,15 @@ def read_journal(site, url, page, day):
     else:
         raise JournalImageUnavailable(f"No unambiguous article-specific image on {canonical}")
     alt, attribution = candidates[photo]
+    more = {}
+    if brand_key(site) in COVER_THEN_POOL:
+        pool = json.loads(COVER_THEN_POOL[brand_key(site)].read_text(encoding="utf-8"))["photos"]
+        more = {"gallery": [{"image": photo, "alt": alt, "attribution": attribution},
+                            *(pexels_photo(p) for p in turned(pool, canonical)[:GALLERY - 1])],
+                "clips": free_clips(brand_key(site), canonical)}
     return {
         **article,
+        **more,
         "image": photo,
         "image_alt": alt,
         "image_attribution": attribution,
@@ -320,6 +334,24 @@ def article_country(page):
     return next((slug for slug in dict.fromkeys(slugs) if slugs.count(slug) >= 3), None)
 
 
+def turned(photos, canonical):
+    """Every photo or clip once, in an order that belongs to this article."""
+    return sorted(photos, key=lambda photo: hashlib.sha256(f"{canonical}{photo['id']}".encode()).hexdigest())
+
+
+def free_clips(brand, canonical):
+    """Up to CLIPS reviewed free clips for each format."""
+    pool = turned(json.loads(CLIP_POOL.read_text(encoding="utf-8"))["brands"].get(brand, []), canonical)
+    chosen = {clip["id"] for kind in ("video", "short") for clip in [c for c in pool if kind in c["formats"]][:CLIPS]}
+    return [{"video": clip["url"], "formats": clip["formats"], "alt": clip["alt"],
+             "attribution": {"credit": f"{clip['photographer']} / Pixabay", "source": f"https://pixabay.com/videos/id-{clip['id']}/",
+                             "license": "https://pixabay.com/service/license-summary/"}} for clip in pool if clip["id"] in chosen]
+
+
+def clips_shown(clips, kind):
+    return [clip for clip in clips if kind in clip["formats"]][:CLIPS]
+
+
 def pooled_gallery(brand, canonical, page, synopsis):
     """The credited photos of one video, stable per article: people that suit the topic and, for a country's story, its places
     first and in between. A country without photos of its own shows people only, never another country's sights."""
@@ -327,12 +359,8 @@ def pooled_gallery(brand, canonical, page, synopsis):
     text = f"{page.title} {synopsis}".lower()
     tags = [t for pattern, ts in POOL_TOPICS if re.search(pattern, text) for t in ts]
 
-    def turned(photos, salt=""):
-        """Every photo once, in an order that belongs to this article."""
-        return sorted(photos, key=lambda photo: hashlib.sha256(f"{canonical}{salt}{photo['id']}".encode()).hexdigest())
-
     matching = [p for p in pool if p["tag"] in tags]
-    people = [pexels_photo(p) for p in turned(matching) + turned([p for p in pool if p not in matching])]
+    people = [pexels_photo(p) for p in turned(matching, canonical) + turned([p for p in pool if p not in matching], canonical)]
     country = article_country(page)
     places = json.loads(PLACES[brand].read_text(encoding="utf-8"))["countries"].get(country, []) if brand in PLACES else []
     places = [place_photo(p) for p in places]
@@ -358,11 +386,21 @@ def pooled_source(site, canonical, page, published):
         "image_attribution": first["attribution"],
         "image_origin": "video-only pool",
         "gallery": gallery,
+        # a country's story shows real places in that country, so a beach from anywhere would mislead there
+        "clips": [] if article_country(page) else free_clips(brand_key(site), canonical),
         "credit": first["attribution"]["credit"],
         "published": published.isoformat(),
         "synopsis": synopsis,
         "article_sha256": hashlib.sha256(json.dumps([page.title, synopsis, page.sections], ensure_ascii=False).encode()).hexdigest(),
     }
+
+
+def fetch_clip(url, path):
+    """Download one reviewed clip and make sure it is a whole video."""
+    if urlsplit(url).netloc != CLIP_HOST or not url.startswith("https://"):
+        raise ValueError(f"Not a reviewed clip address: {url}")
+    subprocess.run(["curl", "-sSLf", "--retry", "3", "-m", "240", "--proto", "=https", "-o", str(path), url], check=True)
+    subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width", str(path)], check=True, capture_output=True)
 
 
 def verified_image(url, reader):
@@ -408,9 +446,11 @@ def episode_plan(brand, source, page, focus="", whole=False):
     video, short = episode_cuts(brand, source, page.sections, focus, whole)
     attribution = source["image_attribution"]
     if source.get("gallery"):
-        credits = [photo["attribution"] for photo in source["gallery"]]
-        for cut in (video, short):   # one block, so the full script goes above it (scripts.v3.script_text)
-            cut["description"] += ("\n\n" + "\n".join(f"Photo: {credit['credit']}, {credit['source']}" for credit in credits)
+        for kind, cut in (("video", video), ("short", short)):   # one block, so the full script goes above it (scripts.v3.script_text)
+            shown = [("Photo", photo["attribution"]) for photo in source["gallery"] if photo["attribution"]]
+            shown += [("Video", clip["attribution"]) for clip in clips_shown(source.get("clips", []), kind)]
+            credits = [credit for _, credit in shown]
+            cut["description"] += ("\n\n" + "\n".join(f"{what}: {credit['credit']}, {credit['source']}" for what, credit in shown)
                                    + "\nLicenses: " + " ".join(dict.fromkeys(credit["license"] for credit in credits)))
     elif attribution:
         for cut in (video, short):
@@ -497,7 +537,16 @@ def capture_journal(plan, output, *, reader=fetch_public):
         extra_path = output / f"journal-photo-{number}.{extra['format']}"
         extra_path.write_bytes(data)
         gallery.append(str(extra_path))
-    return {"image": str(path), "gallery": gallery, "sha256": details["sha256"], "source_url": current["image"], "verified": True}
+    clips = []
+    for number, clip in enumerate(expected.get("clips", []), 1):   # nor may a missing clip
+        clip_path = output / f"journal-clip-{number}.mp4"
+        try:
+            fetch_clip(clip["video"], clip_path)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"::warning::Clip left out of the video: {error}")
+            continue
+        clips.append({"path": str(clip_path), "formats": clip["formats"]})
+    return {"image": str(path), "gallery": gallery, "clips": clips, "sha256": details["sha256"], "source_url": current["image"], "verified": True}
 
 
 def main():

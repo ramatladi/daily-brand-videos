@@ -67,13 +67,14 @@ def source_for(brand, day, offering, folder, *, used_urls=(), used_titles=(), sl
             captures[kind] = (Path(verified["footage"]), frames, Path(verified["stills"][0]))
             proof[kind] = verified
         return plan, captures, proof
-    from .journals import capture_journal, select_journal
+    from .journals import capture_journal, clips_shown, select_journal
 
     plan = select_journal(brand, day, article_url=offering or None, used_urls=used_urls, used_titles=used_titles, demand=demand)
     proof = capture_journal(plan, folder)
     image = Path(proof["image"])
     for kind in ("video", "short"):
         plan[kind]["photos"] = proof["gallery"]
+        plan[kind]["clips"] = [clip["path"] for clip in clips_shown(proof["clips"], kind)]
     return plan, {kind: (None, [None] * len(plan[kind]["beats"]), image) for kind in ("video", "short")}, proof
 
 

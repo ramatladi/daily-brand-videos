@@ -56,6 +56,21 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("whole whole", " ".join(views))
 
 
+class ClipTests(unittest.TestCase):
+    def test_a_clip_replaces_every_sixth_shot_and_is_shown_once(self):
+        clips = ["a.mp4", "b.mp4"]
+        with mock.patch.object(shots, "clip_seconds", return_value=10):
+            first = shots.with_clips(["still"] * 5, clips, 0, 6)
+            second = shots.with_clips(["still"] * 14, clips, 5, 6)
+        self.assertEqual([3], [i for i, s in enumerate(first) if s == "a.mp4"])
+        self.assertEqual([4], [i for i, s in enumerate(second) if s == "b.mp4"])
+        self.assertEqual([], clips)
+
+    def test_a_clip_shorter_than_its_shot_is_passed_over(self):
+        with mock.patch.object(shots, "clip_seconds", side_effect=[4, 10]):
+            self.assertEqual("long.mp4", shots.with_clips(["still"] * 4, ["short.mp4", "long.mp4"], 0, 6)[3])
+
+
 class GalleryTests(unittest.TestCase):
     def test_the_photo_changes_every_two_shots_and_a_beat_continues_where_the_last_one_stopped(self):
         with mock.patch.object(shots, "plan_shots", side_effect=lambda name, frame, count, tint: [f"{name}{n}" for n in range(count)]):

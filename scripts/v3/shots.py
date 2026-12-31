@@ -313,6 +313,26 @@ def gallery_shots(photos, frame, first, count, cache, tint=(17, 21, 33)):
     return stills
 
 
+def with_clips(stills, clips, first, seconds, every=6, start=3):
+    """Put a free video clip in place of every sixth still, from the fourth shot on. `clips` is used up in order; a clip shorter
+    than `seconds` (the shot with its fade) would freeze, so it is passed over."""
+    out = list(stills)
+    for index in range(len(out)):
+        if (first + index) % every != start:
+            continue
+        while clips:
+            clip = clips.pop(0)
+            if clip_seconds(clip) >= seconds:
+                out[index] = clip
+                break
+    return out
+
+
+def clip_seconds(path):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                                check=True, capture_output=True, text=True).stdout)
+
+
 def drift(index, seconds):
     """Pan expressions for crop x/y; the direction changes from shot to shot."""
     d = f"{max(seconds, 0.1):.3f}"
@@ -332,6 +352,11 @@ def encode_sequence(images, frame, wav, seconds, out, fps=25, overlay=None, crf=
     inputs, chains = [], []
     for index, image in enumerate(images):
         length = each + (FADE if index < count - 1 else 0)
+        if str(image).endswith(".mp4"):   # a video clip fills the frame and moves by itself
+            inputs += ["-t", f"{length:.3f}", "-i", str(image)]
+            chains.append(f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height},"
+                          f"setsar=1,fps={fps},format=yuv420p[s{index}]")
+            continue
         inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{length:.3f}", "-i", str(image)]
         x, y = drift(index, length)
         chains.append(f"[{index}:v]crop={width}:{height}:x='{x}':y='{y}',setsar=1,fps={fps},format=yuv420p[s{index}]")

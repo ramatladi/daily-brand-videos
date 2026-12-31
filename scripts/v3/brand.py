@@ -29,7 +29,7 @@ from scripts.edition_video.render import VOICE, speech_assets
 from scripts.v3 import captions as on_screen
 from scripts.v3.quality import item_faults
 from scripts.v3.script_text import with_script
-from scripts.v3.shots import PAN, encode_sequence, gallery_shots, plan_shots, shot_count, whole_on_backdrop
+from scripts.v3.shots import PAN, encode_sequence, gallery_shots, plan_shots, shot_count, whole_on_backdrop, with_clips
 
 SIZE = {"video": (3840, 2160), "short": (2160, 3840)}
 LIMIT = {"video": 300.0, "short": 179.0}
@@ -116,6 +116,7 @@ def render(kind, cut, capture, folder, voice):
     width, height = SIZE[kind]
     parts, total = [], 0.0
     gallery = [Image.open(path).convert("RGB") for path in cut.get("photos", [])]
+    clips = [Path(path) for path in cut.get("clips", [])]
     cut_already, shots_shown = {}, 0
     for index, (beat, interval) in enumerate(zip(cut["beats"], intervals, strict=True)):
         line = beat["narration"].strip()
@@ -136,12 +137,16 @@ def render(kind, cut, capture, folder, voice):
             if interval:   # a game screenshot: always whole, because a crop cuts through its labels and score
                 stills = [whole_on_backdrop(photo, tuple(round(v * PAN) // 2 * 2 for v in (width, height)), INK)] * count
             elif len(gallery) > 1:   # several photos, changing about every nine seconds (Sello, 28 Dec 2026)
-                stills = gallery_shots(gallery, (width, height), shots_shown, count, cut_already, INK)
+                stills = with_clips(gallery_shots(gallery, (width, height), shots_shown, count, cut_already, INK), clips, shots_shown,
+                                    duration / count + 1)
                 shots_shown += count
             else:
                 stills = plan_shots(photo, (width, height), count + index % 3, INK)[index % 3:][:count]
             images = []
             for number, still in enumerate(stills):
+                if isinstance(still, Path):   # a free video clip, played as it is
+                    images.append(still)
+                    continue
                 path = folder / f"{kind}-beat-{index}-shot{number}.jpg"
                 still.save(path, quality=93)
                 images.append(path)

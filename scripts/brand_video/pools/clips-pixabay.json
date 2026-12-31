@@ -1,0 +1,184 @@
+{
+ "source": "Pixabay (free to use, https://pixabay.com/service/license-summary/), 4K; each clip was looked at from start to end on 31 Dec 2026: adults only, no brand names. \"formats\": where the subject survives a full-frame crop.",
+ "brands": {
+  "glaciermodels": [
+   {
+    "id": 46948,
+    "formats": [
+     "video",
+     "short"
+    ],
+    "photographer": "8682001",
+    "seconds": 16,
+    "url": "https://cdn.pixabay.com/video/2020/08/12/46948-449623669_large.mp4",
+    "alt": "Model changing poses in a studio"
+   },
+   {
+    "id": 270065,
+    "formats": [
+     "video"
+    ],
+    "photographer": "u_8dz2kb64aq",
+    "seconds": 14,
+    "url": "https://cdn.pixabay.com/video/2025/04/06/270065_large.mp4",
+    "alt": "Makeup being applied before a shoot"
+   },
+   {
+    "id": 45283,
+    "formats": [
+     "video",
+     "short"
+    ],
+    "photographer": "Engin_Akyurt",
+    "seconds": 11,
+    "url": "https://cdn.pixabay.com/video/2020/07/22/45283-442643054_large.mp4",
+    "alt": "Natural headshot of a smiling woman"
+   },
+   {
+    "id": 140428,
+    "formats": [
+     "video"
+    ],
+    "photographer": "jadeallencook",
+    "seconds": 25,
+    "url": "https://cdn.pixabay.com/video/2022/11/25/140428-775192167_large.mp4",
+    "alt": "Photographer working outdoors"
+   },
+   {
+    "id": 184541,
+    "formats": [
+     "video"
+    ],
+    "photographer": "Amorn_mimi",
+    "seconds": 13,
+    "url": "https://cdn.pixabay.com/video/2023/10/11/184541-873554751_large.mp4",
+    "alt": "Woman in a hat posing on a garden bench"
+   },
+   {
+    "id": 266436,
+    "formats": [
+     "short"
+    ],
+    "photographer": "Paashuu",
+    "seconds": 14,
+    "url": "https://cdn.pixabay.com/video/2025/03/21/266436_large.mp4",
+    "alt": "Model turning in a long gown"
+   },
+   {
+    "id": 192667,
+    "formats": [
+     "video"
+    ],
+    "photographer": "Kmeel_com",
+    "seconds": 8,
+    "url": "https://cdn.pixabay.com/video/2023/12/10/192667-893427260_large.mp4",
+    "alt": "Silhouette of a model in a long dress at sunset"
+   },
+   {
+    "id": 36702,
+    "formats": [
+     "video"
+    ],
+    "photographer": "InsomneMedia",
+    "seconds": 8,
+    "url": "https://cdn.pixabay.com/video/2020/04/20/36702-412858334_large.mp4",
+    "alt": "Portrait of a man under coloured studio light"
+   }
+  ],
+  "mutualchapter": [
+   {
+    "id": 186707,
+    "formats": [
+     "video",
+     "short"
+    ],
+    "photographer": "ghasoub",
+    "seconds": 22,
+    "url": "https://cdn.pixabay.com/video/2023/10/27/186707-878842544_large.mp4",
+    "alt": "Couple holding hands"
+   },
+   {
+    "id": 381744,
+    "formats": [
+     "video",
+     "short"
+    ],
+    "photographer": "u_sjqg5g7byc",
+    "seconds": 16,
+    "url": "https://cdn.pixabay.com/video/2026/10/09/381744_large.mp4",
+    "alt": "Couple sitting together at sunset"
+   },
+   {
+    "id": 20454,
+    "formats": [
+     "video"
+    ],
+    "photographer": "ChristianBodhi",
+    "seconds": 28,
+    "url": "https://cdn.pixabay.com/video/2019/01/04/20454-309694522_large.mp4",
+    "alt": "Couple walking at sunset"
+   },
+   {
+    "id": 42189,
+    "formats": [
+     "video",
+     "short"
+    ],
+    "photographer": "JSteeve",
+    "seconds": 10,
+    "url": "https://cdn.pixabay.com/video/2020/06/16/42189-429661428_large.mp4",
+    "alt": "Couple talking side by side"
+   },
+   {
+    "id": 243647,
+    "formats": [
+     "video"
+    ],
+    "photographer": "xBriantcx",
+    "seconds": 16,
+    "url": "https://cdn.pixabay.com/video/2024/11/27/243647_large.mp4",
+    "alt": "Couple sharing a drink and talking"
+   },
+   {
+    "id": 17350,
+    "formats": [
+     "video"
+    ],
+    "photographer": "3688581",
+    "seconds": 19,
+    "url": "https://cdn.pixabay.com/video/2018/07/17/17350-280429297_large.mp4",
+    "alt": "Couple dancing in a square"
+   },
+   {
+    "id": 301635,
+    "formats": [
+     "short"
+    ],
+    "photographer": "xBriantcx",
+    "seconds": 11,
+    "url": "https://cdn.pixabay.com/video/2025/09/04/301635_large.mp4",
+    "alt": "Couple close together at dusk"
+   },
+   {
+    "id": 301631,
+    "formats": [
+     "short"
+    ],
+    "photographer": "xBriantcx",
+    "seconds": 16,
+    "url": "https://cdn.pixabay.com/video/2025/09/04/301631_large.mp4",
+    "alt": "Couple holding hands at dusk"
+   },
+   {
+    "id": 326106,
+    "formats": [
+     "short"
+    ],
+    "photographer": "xBriantcx",
+    "seconds": 18,
+    "url": "https://cdn.pixabay.com/video/2026/01/05/326106_large.mp4",
+    "alt": "Couple hugging by the water"
+   }
+  ]
+ }
+}

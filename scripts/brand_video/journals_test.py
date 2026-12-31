@@ -12,10 +12,21 @@ from .editorial import verify_brand_editorial
 from scripts.v3.quality import item_faults
 
 from .journals_editorial import episode_cuts
-from .journals import IMAGE_HOSTS, JournalImageUnavailable, PLACES, SITES, capture_journal, parse_page, select_journal
+from .journals import (CLIP_POOL, COVER_THEN_POOL, IMAGE_HOSTS, JournalImageUnavailable, PLACES, SITES, capture_journal, clips_shown, fetch_clip,
+                       parse_page, select_journal)
 
 
 DAY = date(2026, 12, 10)
+no_download = mock.patch("scripts.brand_video.journals.fetch_clip", side_effect=lambda url, path: path.write_bytes(b"clip"))
+
+
+def setUpModule():
+    no_download.start()
+
+
+def tearDownModule():
+    no_download.stop()
+
 SITE = SITES["mutualchapter"]
 ARTICLE = SITE.origin + "/dating-tips/when-to-say-i-love-you/"
 IMAGE = SITE.origin + "/articles/first-declaration-of-love.webp"
@@ -110,6 +121,55 @@ class JournalsTests(unittest.TestCase):
         updated = page().replace(b"honest conversation", b"open conversation")
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(JournalImageUnavailable):
             capture_journal(plan, directory, reader=lambda url, media=False: image_bytes() if media else updated)
+
+class PicturesTests(unittest.TestCase):
+    """Sello, 31 Dec 2026: several pictures in every video that uses a picture, and free videos where they fit."""
+
+    COVER = SITES["glaciermodels"].origin + "/covers/casting.webp"
+    URL = SITES["glaciermodels"].origin + "/journal/first-casting"
+
+    def glacier(self, url, *, media=False):
+        return image_bytes() if media else page(canonical=self.URL, visible_image=self.COVER, social_image=self.COVER)
+
+    def setUp(self):
+        cuts = lambda *_: tuple({"title": kind, "description": "A summary.", "framing": {"brand": "Glacier Models"}} for kind in ("video", "short"))
+        for patch in (mock.patch("scripts.brand_video.journals_editorial.episode_cuts", side_effect=cuts),):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_glacier_models_opens_on_its_own_cover_and_then_changes_picture(self):
+        source = select_journal("glaciermodels", DAY, article_url=self.URL, reader=self.glacier)["source"]
+        self.assertEqual(self.COVER, source["gallery"][0]["image"])
+        self.assertEqual(7, len({photo["image"] for photo in source["gallery"]}))
+
+    def test_the_description_credits_what_each_format_shows(self):
+        plan = select_journal("glaciermodels", DAY, article_url=self.URL, reader=self.glacier)
+        for kind in ("video", "short"):
+            shown = clips_shown(plan["source"]["clips"], kind)
+            self.assertTrue(0 < len(shown) <= 3)
+            for item in [*plan["source"]["gallery"][1:], *plan["source"]["clips"]]:
+                there = item["attribution"]["source"] in plan[kind]["description"]
+                self.assertEqual(there, "image" in item or item in shown)
+
+    def test_a_missing_clip_does_not_cost_the_video(self):
+        plan = select_journal("glaciermodels", DAY, article_url=self.URL, reader=self.glacier)
+        with tempfile.TemporaryDirectory() as folder, mock.patch("scripts.brand_video.journals.fetch_clip", side_effect=OSError("404")):
+            proof = capture_journal(plan, folder, reader=self.glacier)
+        self.assertEqual(([], 7), (proof["clips"], len(proof["gallery"])))
+
+    def test_every_pool_entry_is_credited_and_from_a_reviewed_host(self):
+        for photo in json.loads(COVER_THEN_POOL["glaciermodels"].read_text(encoding="utf-8"))["photos"]:
+            self.assertTrue(photo["photographer"] and photo["alt"])
+        for brand, clips in json.loads(CLIP_POOL.read_text(encoding="utf-8"))["brands"].items():
+            for kind in ("video", "short"):
+                self.assertGreaterEqual(sum(kind in clip["formats"] for clip in clips), 3, brand)
+            for clip in clips:
+                self.assertTrue(clip["photographer"] and clip["url"].startswith("https://cdn.pixabay.com/video/"))
+
+    def test_only_the_reviewed_host_is_downloaded_from(self):
+        with self.assertRaises(ValueError):
+            fetch_clip("https://example.com/a.mp4", Path("x"))
+
 
 class NothingLeftTests(unittest.TestCase):
     """Glacier Models, 25 Dec 2026: the log named one article without a photo and not that the rest was posted or unsearched."""
@@ -218,6 +278,7 @@ class VideoOnlyPoolTests(unittest.TestCase):
         reader = lambda url, media=False: image_bytes() if media else self.country_page()
         plan = select_journal("mutualchapter", DAY, article_url=ARTICLE, reader=reader)
         gallery = plan["source"]["gallery"]
+        self.assertEqual([], plan["source"]["clips"])   # a sunset from anywhere is not that country
         hosts = ["wikimedia" in photo["image"] for photo in gallery]
         self.assertEqual([True, False, True, False, True, False, True], hosts)
         self.assertEqual(len(gallery), len({photo["image"] for photo in gallery}))
