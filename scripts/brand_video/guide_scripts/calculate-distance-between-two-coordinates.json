@@ -1,0 +1,157 @@
+{
+ "London to Paris, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/distance-bearing-calculator"
+  ],
+  [
+   "London is at",
+   "fill",
+   "from",
+   "51.5, -0.13"
+  ],
+  [
+   "Paris is at",
+   "fill",
+   "to",
+   "48.86, 2.35"
+  ],
+  [
+   "The distance is",
+   "run"
+  ],
+  [
+   "about 343",
+   "result",
+   "342.898 km"
+  ]
+ ],
+ "Check it with a quick sum": [
+  [
+   "",
+   "tool",
+   "/tools/distance-bearing-calculator"
+  ],
+  [
+   "From 0, 0",
+   "fill",
+   "from",
+   "0, 0"
+  ],
+  [
+   "three degrees up",
+   "fill",
+   "to",
+   "3, 4"
+  ],
+  [
+   "and 5 times",
+   "run"
+  ],
+  [
+   "The calculator gives",
+   "result",
+   "555.099 km"
+  ]
+ ],
+ "Further north, longitude shrinks": [
+  [
+   "",
+   "tool",
+   "/tools/distance-bearing-calculator"
+  ],
+  [
+   "Lines of longitude",
+   "fill",
+   "from",
+   "60, 10"
+  ],
+  [
+   "so the gap",
+   "fill",
+   "to",
+   "60, 11"
+  ],
+  [
+   "one degree across",
+   "run"
+  ],
+  [
+   "only about 56",
+   "result",
+   "55.799 km"
+  ]
+ ],
+ "The minus sign that hides": [
+  [
+   "",
+   "tool",
+   "/tools/distance-bearing-calculator"
+  ],
+  [
+   "New York is",
+   "fill",
+   "to",
+   "40.71, -74.01"
+  ],
+  [
+   "From Paris that",
+   "fill",
+   "from",
+   "48.86, 2.35"
+  ],
+  [
+   "is 5,853 kilometres",
+   "run"
+  ],
+  [
+   "is 5,853 kilometres",
+   "result",
+   "5,853.101 km"
+  ],
+  [
+   "Leave out the",
+   "fill",
+   "to",
+   "40.71, 74.01"
+  ],
+  [
+   "yet the answer",
+   "run"
+  ],
+  [
+   "is 5,530",
+   "result",
+   "5,530.080 km"
+  ]
+ ],
+ "Why two websites disagree": [
+  [
+   "",
+   "tool",
+   "/tools/distance-bearing-calculator"
+  ],
+  [
+   "Many use the",
+   "fill",
+   "from",
+   "51.5, -0.13"
+  ],
+  [
+   "treats the Earth",
+   "fill",
+   "to",
+   "48.86, 2.35"
+  ],
+  [
+   "For London and",
+   "run"
+  ],
+  [
+   "the gap is",
+   "result",
+   "342.531 km"
+  ]
+ ]
+}

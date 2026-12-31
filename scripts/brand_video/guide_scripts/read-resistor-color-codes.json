@@ -1,0 +1,267 @@
+{
+ "Four bands, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/resistor-color-code"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "decode"
+  ],
+  [
+   "",
+   "pick",
+   "bands",
+   "4"
+  ],
+  [
+   "Take a resistor",
+   "pick",
+   "b1",
+   "red"
+  ],
+  [
+   "red, brown and",
+   "pick",
+   "b2",
+   "red"
+  ],
+  [
+   "Hold it with",
+   "pick",
+   "tol",
+   "gold"
+  ],
+  [
+   "The third band",
+   "pick",
+   "mult",
+   "brown"
+  ],
+  [
+   "which makes 220",
+   "run"
+  ],
+  [
+   "which makes 220",
+   "result",
+   "220 Ω"
+  ],
+  [
+   "The colour code",
+   "result",
+   "209 Ω to 231 Ω"
+  ]
+ ],
+ "Remember the ten colours": [
+  [
+   "",
+   "tool",
+   "/tools/resistor-color-code"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "decode"
+  ],
+  [
+   "",
+   "pick",
+   "bands",
+   "4"
+  ],
+  [
+   "",
+   "pick",
+   "tol",
+   "gold"
+  ],
+  [
+   "So orange",
+   "pick",
+   "b1",
+   "orange"
+  ],
+  [
+   "orange, orange is",
+   "pick",
+   "b2",
+   "orange"
+  ],
+  [
+   "followed by three",
+   "pick",
+   "mult",
+   "orange"
+  ],
+  [
+   "That is 33,000",
+   "run"
+  ],
+  [
+   "which the tool",
+   "result",
+   "33 kΩ"
+  ]
+ ],
+ "Five bands add a digit": [
+  [
+   "",
+   "tool",
+   "/tools/resistor-color-code"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "decode"
+  ],
+  [
+   "",
+   "pick",
+   "bands",
+   "5"
+  ],
+  [
+   "Brown, black",
+   "pick",
+   "b1",
+   "brown"
+  ],
+  [
+   "black, black, brown",
+   "pick",
+   "b2",
+   "black"
+  ],
+  [
+   "black, brown, brown",
+   "pick",
+   "b3",
+   "black"
+  ],
+  [
+   "the fourth band",
+   "pick",
+   "mult",
+   "brown"
+  ],
+  [
+   "adds one zero",
+   "pick",
+   "tol",
+   "brown"
+  ],
+  [
+   "That makes 1,000",
+   "run"
+  ],
+  [
+   "That makes 1,000",
+   "result",
+   "1 kΩ"
+  ]
+ ],
+ "When both ends look alike": [
+  [
+   "",
+   "tool",
+   "/tools/resistor-color-code"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "decode"
+  ],
+  [
+   "",
+   "pick",
+   "bands",
+   "5"
+  ],
+  [
+   "That last resistor",
+   "pick",
+   "b1",
+   "brown"
+  ],
+  [
+   "starts and ends",
+   "pick",
+   "b2",
+   "brown"
+  ],
+  [
+   "so it is easy",
+   "pick",
+   "b3",
+   "black"
+  ],
+  [
+   "to read backwards",
+   "pick",
+   "mult",
+   "black"
+  ],
+  [
+   "From the wrong",
+   "pick",
+   "tol",
+   "brown"
+  ],
+  [
+   "you get 110",
+   "run"
+  ],
+  [
+   "you get 110",
+   "result",
+   "110 Ω"
+  ]
+ ],
+ "Find the stripes for a value": [
+  [
+   "",
+   "tool",
+   "/tools/resistor-color-code"
+  ],
+  [
+   "",
+   "pick",
+   "bands",
+   "4"
+  ],
+  [
+   "Choose value",
+   "pick",
+   "mode",
+   "encode"
+  ],
+  [
+   "and type 330",
+   "fill",
+   "value",
+   "330"
+  ],
+  [
+   "The answer is",
+   "pick",
+   "tolenc",
+   "gold"
+  ],
+  [
+   "orange, orange, brown",
+   "run"
+  ],
+  [
+   "with gold at",
+   "result",
+   "Orange – Orange – Brown – Gold"
+  ]
+ ]
+}
