@@ -17,6 +17,12 @@ SOURCE_TOPICS = {"mutualchapter": "Dating advice", "glaciermodels": "Modeling ad
 JOURNAL_HUBS = {"mutualchapter": "https://mutualchapter.com/dating-tips/", "glaciermodels": "https://glaciermodels.com/journal",
                 "nunagaming": "https://nunagaming.com/articles/", "frontier36": "https://frontier36.com/guides",
                 "contifield": "https://contifield.com/guides"}
+
+
+class NotCovered(ValueError):
+    """The article's own text does not answer this search."""
+
+
 NOUNS = {"nunagaming": "guide", "frontier36": "guide", "contifield": "guide"}   # what each site calls its pieces
 
 
@@ -150,7 +156,7 @@ def episode_cuts(brand, source, sections, focus="", whole=False):
     wanted = subject(focus or source["title"])
     covered = [len(wanted & subject(f"{heading} {' '.join(lines)}")) for heading, lines in clean_sections]
     if focus and max(covered) < max(1, len(wanted) / 2):
-        raise ValueError(f"No section of the article covers {focus!r}")
+        raise NotCovered(f"No section of the article covers {focus!r}")
     heading, lines = clean_sections[covered.index(max(covered))]
     if re.match(r"how to\b", focus, re.I):   # a how-to starts with doing it, not with whichever section repeats the words most
         heading, lines = next(((name, told) for name, told in clean_sections if HOW_TO.search(name)), (heading, lines))

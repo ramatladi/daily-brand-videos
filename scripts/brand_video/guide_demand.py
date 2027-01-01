@@ -6,16 +6,18 @@ Search suggestions are only reachable from GitHub, so run it with the "Guide che
 """
 
 import sys
+from datetime import date
 
 from .demand import Demand, queries
-from .journals import GUIDES, discover, fetch_public, parse_page
+from .journals import GUIDES, SITES, covered_plan, discover, fetch_public, parse_page, read_journal, real_searches
 
 ABOUT = "in excel google sheets online on calculator by hand formula example step from to for a the and between"
 
 
 def stock(brand, *, demand=None, reader=fetch_public):
-    """Print which of a site's guides answer a real search, newest first; returns how many do."""
-    site, found = GUIDES[brand], 0
+    """Print which of a site's guides or journal articles answer a real search, newest first; returns how many do. A journal
+    article must also pass what the picker checks next (its own photo, a section that covers the search), or the reason is shown."""
+    site, found = (GUIDES.get(brand) or SITES[brand]), 0
     demand = demand or Demand(brand=site.title)
     links = discover(site, reader)
     for url in links:
@@ -24,7 +26,14 @@ def stock(brand, *, demand=None, reader=fetch_public):
         except (OSError, ValueError) as error:
             print(f"STOCK ??? | {url} | {error}")
             continue
-        search = demand(page.title, " ".join(page.sections))
+        offered = real_searches(demand, page.title, " ".join(page.sections))
+        search = next(offered, None)
+        if search and brand in SITES:
+            try:
+                search = covered_plan(brand, read_journal(site, url, page, date.today()), page, search, offered)[1]
+            except (OSError, ValueError) as error:
+                print(f"STOCK no  | {url} | {page.title} | {search}: {error}")
+                continue
         found += bool(search)
         print(f"STOCK {'YES' if search else 'no '} | {url} | {page.title} | {search or '-'}")
     print(f"STOCK_TOTAL {brand}: {found} of {len(links)} guides answer a real search")

@@ -467,6 +467,29 @@ def episode_plan(brand, source, page, focus="", whole=False):
     }
 
 
+def real_searches(demand, title, about):
+    """The searches a title answers, best first; a plain function offers at most one."""
+    if searches := getattr(demand, "searches", None):
+        return searches(title, about)
+    return iter([search] if (search := demand(title, about)) else [])
+
+
+def covered_plan(brand, source, page, search, others):
+    """The plan for the first real search that the article's own text covers, with that search. "Hearing no" and "steady gaze"
+    came first for two Glacier Models articles, no section covered them, and the other searches were never tried (31 Dec 2026)."""
+    from .journals_editorial import NotCovered
+
+    try:
+        return episode_plan(brand, source, page, search or ""), search
+    except NotCovered as first:
+        for other in others:
+            try:
+                return episode_plan(brand, source, page, other), other
+            except NotCovered:
+                continue
+        raise first
+
+
 def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=(), demand=None, reader=fetch_public):
     """Select an unused published story that answers a real search (demand.py); hold the pair if article art is absent."""
     from scripts.v3.history import normal_title
@@ -484,13 +507,14 @@ def select_journal(brand, day, *, article_url=None, used_urls=(), used_titles=()
     for url in fresh:
         try:
             page = parse_page(reader(url))
-            search = demand(page.title, " ".join(page.sections)) if demand else None
+            offered = real_searches(demand, page.title, " ".join(page.sections)) if demand else iter(())
+            search = next(offered, None)
             if demand and not search:
                 unsearched += 1
                 continue
             source = read_journal(site, url, page, day)
             _, source["image_details"] = verified_image(source["image"], reader)
-            plan = episode_plan(brand, source, page, search or "")
+            plan, search = covered_plan(brand, source, page, search, offered)
             if search:
                 lead_with(plan, search, plan["video"]["framing"]["brand"])
                 if any(normal_title(plan[kind]["title"]) in used_titles for kind in ("video", "short")):

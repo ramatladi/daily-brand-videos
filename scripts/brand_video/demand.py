@@ -102,10 +102,15 @@ class Demand:
         return self.cache[query]
 
     def __call__(self, title, about=""):
+        return next(self.searches(title, about), None)
+
+    def searches(self, title, about=""):
+        """Every real search the title answers, the best one first. Each passes the same test; a later one is only needed when
+        the article's text does not cover the first (Glacier Models, 31 Dec 2026)."""
         covered = subject(f"{title} {about}", self.brand)
         asked = set(tokens(title))
         limits = {word for word in asked if word in LIMITS}   # "Public holidays this week" does not answer "public holidays in 2026"
-        games = "gaming" in self.brand
+        games, found = "gaming" in self.brand, []
         if games:
             covered |= {stem(word) for word in GAMES}
         for clause in clauses(title):
@@ -122,10 +127,12 @@ class Demand:
                         continue
                     if (len(words & wanted) >= max(2, COVER * len(wanted)) and words <= covered
                             and not self.brand & said):
-                        self.passed.append((title, real))
-                        return real
-        self.refused.append(title)
-        return None
+                        if real not in found:
+                            found.append(real)
+                            self.passed.append((title, real))
+                            yield real
+        if not found:
+            self.refused.append(title)
 
     def report(self, limit=8):
         return (f"no real search for {len(self.refused)} candidate title(s): "
