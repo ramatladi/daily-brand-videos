@@ -18,7 +18,7 @@ on:
         description: List every guide of this site and whether it answers a real search
         default: ''
         type: choice
-        options: ['', nunagaming, frontier36, contifield]
+        options: ['', nunagaming, frontier36, contifield, glaciermodels, mutualchapter]
         required: false
 
 permissions:

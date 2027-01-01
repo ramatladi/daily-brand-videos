@@ -507,23 +507,39 @@ def storefront_links(page):
 DEVICE_DEPARTMENTS = ("/d/laptops-tablets/", "/d/desktops/")
 
 
+DEPARTMENT_PAGES = 5   # 48 products a page; the largest device department had 149 products on 1 Jan 2027
+
+
 def department_links(page, path):
-    """One department's product links. A page that fails once is read again; a department that stays closed is reported,
-    because without it only a few products are left to choose from (evening Short of 30 Dec 2026: none fitted)."""
+    """One department's product links, from every page of it. Only the first page was read until the evening Short of 31 Dec 2026
+    found nothing: 48 of 149 laptops, most of them posted already. A page that fails once is read again; one that stays closed
+    is reported, because without it only a few products are left to choose from (evening Short of 30 Dec 2026)."""
+    found, address = [], path
+    for number in range(1, DEPARTMENT_PAGES + 1):
+        links, more = department_page(page, address)
+        found.extend(links)
+        address = f"{path}?page={number + 1}"
+        if address not in more:
+            break
+    return list(dict.fromkeys(found))
+
+
+def department_page(page, path):
+    """(product links, every link) of one page of a department, or nothing when it stays closed."""
     for attempt in range(2):
         try:
             page.goto(SITE + path, wait_until="domcontentloaded", timeout=22_000)
             if urlsplit(page.url).netloc != "tenthcommerce.com":
                 raise ValueError("the page redirected away from the store")
             page.locator("main a[href*='/p/']").first.wait_for(state="attached", timeout=12_000)
-            return [url for href in page.locator("main a[href]").evaluate_all("links => links.map(link => link.href)")
-                    if (url := product_url(href))]
+            hrefs = page.locator("main a[href]").evaluate_all("links => links.map(link => link.href)")
+            return [url for href in hrefs if (url := product_url(href))], {href.removeprefix(SITE) for href in hrefs}
         except Exception as error:
             problem = f"{type(error).__name__}: {one_line(str(error))[:200]}"
             if not attempt:
                 time.sleep(5)
     print(f"::warning::TenthCommerce department {path} could not be read twice. {problem}")
-    return []
+    return [], set()
 
 
 def device_links(page):

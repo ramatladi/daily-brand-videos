@@ -66,6 +66,16 @@ class ShelfTests(unittest.TestCase):
         self.assertEqual(([], 2), (links, calls))
         self.assertIn("::warning::TenthCommerce department /d/desktops/", said.call_args.args[0])
 
+    def test_every_page_of_a_department_is_read(self):
+        pages = {"/d/desktops/": [A, commerce.SITE + "/d/desktops/?page=2"],
+                 "/d/desktops/?page=2": [A.replace("/p/", "/p/second-"), commerce.SITE + "/d/desktops/?page=1"]}
+        page = MagicMock(url="https://tenthcommerce.com/d/desktops/")
+        opened = []
+        page.goto.side_effect = lambda url, **_: opened.append(url.removeprefix(commerce.SITE))
+        page.locator.return_value.evaluate_all.side_effect = lambda _: pages[opened[-1]]
+        self.assertEqual([A, A.replace("/p/", "/p/second-")], commerce.department_links(page, "/d/desktops/"))
+        self.assertEqual(list(pages), opened)
+
 
 class ThemeTests(unittest.TestCase):
     def test_each_day_has_three_different_themes_and_every_theme_rotates_through_every_slot(self):
