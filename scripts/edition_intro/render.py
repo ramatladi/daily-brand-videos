@@ -238,7 +238,7 @@ def main():
     parser.add_argument("edition", choices=EDITIONS)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
 
     country = EDITIONS[args.edition]
     output = args.output.resolve()

@@ -1,0 +1,1048 @@
+# How names, foreign words and special abbreviations are said. One per line: written form <TAB> sounds.
+# Sounds use the voice's own symbols: A=ay(day) I=eye O=oh W=ow(now) Y=oy ʤ=j ʧ=ch ʃ=sh ʒ=zh ɹ=r ɡ=g ŋ=ng ɑ=ah æ=cat ɛ=bed ɪ=bit i=bee u=boo ʊ=book ʌ=cup ə=weak ɜɹ=her
+# ˈ goes before the vowel of the stressed syllable, ˌ before a lighter one. Capitals and accents are ignored when matching,
+# except in a line that starts with = (then the written form must match exactly). Names keep the form English newsreaders use.
+# --- leaders and public names
+Macron	mækɹˈɔn
+Emmanuel Macron	ɪmˌænjuˈɛl mækɹˈɔn
+von der Leyen	vɑn dɛɹ lˈIən
+Ursula von der Leyen	ˈʊɹsələ vɑn dɛɹ lˈIən
+Scholz	ʃˈɔlts
+Merz	mˈɛɹts
+Friedrich	fɹˈidɹɪk
+Zelensky	zəlˈɛnski
+Zelenskyy	zəlˈɛnski
+Zelenskiy	zəlˈɛnski
+Volodymyr	vˌɑlədˈɪmɪɹ
+Lavrov	lˈɑvɹɔf
+Erdogan	ˈɛɹdəwˌɑn
+Recep Tayyip	ɹˈɛʤɛp tˈIip
+Netanyahu	nˌɛtənjˈɑhu
+Benjamin Netanyahu	bˈɛnʤəmɪn nˌɛtənjˈɑhu
+Xi Jinping	ʃˈi ʤˌɪnpˈɪŋ
+=Xi	ʃˈi
+Li Qiang	lˈi ʧjˈɑŋ
+Wang Yi	wˈɑŋ jˈi
+Xinhua	ʃˌɪnhwˈɑ
+Modi	mˈOdi
+Narendra	nəɹˈɛndɹə
+Lula da Silva	lˈulə də sˈɪlvə
+Lula	lˈulə
+Bolsonaro	bˌOlsənˈɑɹO
+Milei	mɪlˈA
+Javier Milei	hˌɑviˈɛɹ mɪlˈA
+Sheinbaum	ʃˈAnbWm
+Maduro	mədˈʊɹO
+Keir	kˈɪɹ
+Starmer	stˈɑɹməɹ
+Meloni	məlˈOni
+Giorgia	ʤˈɔɹʤə
+Orban	ˈɔɹbɑn
+Viktor	vˈɪktəɹ
+Mitsotakis	mˌɪtsOtˈɑkɪs
+Albanese	ˌælbənˈizi
+Luxon	lˈʌksən
+Carney	kˈɑɹni
+Poilievre	pˌɔliˈɛv
+Legault	ləɡˈO
+Ishiba	ɪʃˈibə
+Takaichi	tˌɑkɑˈiʧi
+Khamenei	hˌɑmənˈA
+Pezeshkian	pˌɛzɛʃkiˈɑn
+Araghchi	əɹˈɑkʧi
+Hezbollah	hˌɛzbəlˈɑ
+Houthi	hˈuθi
+Houthis	hˈuθiz
+Hamas	həmˈɑs
+Likud	likˈud
+Knesset	kənˈɛsɛt
+Gvir	ɡvˈɪɹ
+Abbas	əbˈɑs
+Sisi	sˈisi
+Bin Salman	bɪn sælmˈɑn
+Shehbaz Sharif	ʃɛbˈɑz ʃəɹˈif
+Jaishankar	ʤˌIʃˈʌŋkəɹ
+Kohli	kˈOli
+Lai Ching-te	lˈI ʧˌɪŋ dˈʌ
+Kim Jong Un	kˈɪm ʤˌɔŋ ˈun
+Lee Jae-myung	lˈi ʤˌA mjˈʌŋ
+Støre	stˈɜɹə
+Frederiksen	fɹˈɛdɹɪksən
+Kristersson	kɹˈɪstəɹsən
+Rutte	ɹˈʌtə
+Wilders	vˈɪldəɹz
+Le Pen	lə pˈɛn
+Bardella	bɑɹdˈɛlə
+Lecornu	ləkɔɹnˈu
+Retailleau	ɹətIˈO
+Mélenchon	mˌAlɑnʃˈɔn
+Sánchez	sˈɑnʧɛz
+Lagarde	ləɡˈɑɹd
+Guterres	ɡutˈɛɹəs
+Ghebreyesus	ɡˌɛbɹəjˈAsəs
+Tedros	tˈAdɹOs
+Kallas	kˈɑləs
+# --- South Africa and the rest of Africa
+Ramaphosa	ɹˌɑməpˈOsə
+Cyril	sˈɪɹəl
+Mbeki	əmbˈɛki
+Thabo	tˈɑbO
+Zuma	zˈumə
+Jacob Zuma	ʤˈAkəb zˈumə
+Malema	məlˈɛmə
+Mashatile	mˌɑʃətˈilA
+Steenhuisen	stˈinhˌAsən
+Mantashe	mæntˈɑʃA
+Motsoaledi	mˌɔtswɑlˈɛdi
+Godongwana	ɡˌOdɔŋɡwˈɑnə
+Mchunu	əmʧˈunu
+Mkhwanazi	əmkwɑnˈɑzi
+Kganyago	kənjˈɑhO
+Lesetja	lɛsˈɛʧə
+Motsepe	mOtsˈɛpA
+Patrice	pətɹˈis
+Naledi	nəlˈɛdi
+Pandor	pændˈɔɹ
+Lamola	ləmˈOlə
+Masemola	mˌæsəmˈOlə
+Groenewald	ɡɹˈunəvælt
+Zille	zˈɪlə
+Buthelezi	bˌutəlˈAzi
+Hlophe	ʃlˈOpA
+Madlanga	mədlˈæŋɡə
+Sibiya	sɪbˈijə
+Dlamini	dləmˈini
+Ndlovu	əndlˈOvu
+Nkosi	əŋkˈOsi
+Mkhize	əmkˈizA
+Khumalo	kumˈɑlO
+Mokoena	mˌOkwˈAnə
+Mahlangu	məʃlˈɑŋɡu
+Sithole	sɪtˈOlA
+Molefe	mOlˈɛfA
+Mthembu	əmtˈɛmbu
+Zwane	zwˈɑnA
+Ngubane	əŋɡubˈɑnA
+Nkabinde	əŋkəbˈɪndA
+Mphela	əmpˈɛlə
+Ramatladi	ɹˌɑmətlˈɑdi
+Sello	sˈɛlO
+Mandela	mændˈɛlə
+Nelson Mandela	nˈɛlsən mændˈɛlə
+Madiba	mədˈibə
+Tutu	tˈutu
+Siya Kolisi	sˈijə kOlˈisi
+Kolisi	kOlˈisi
+Rassie Erasmus	ɹˈæsi əɹˈæzməs
+Rabada	ɹəbˈɑdə
+Kagiso	kəhˈisO
+Bavuma	bəvˈumə
+Temba	tˈɛmbə
+Eben Etzebeth	ˈAbən ˈɛtsəbˌɛt
+Bafana Bafana	bəfˈɑnə bəfˈɑnə
+Bafana	bəfˈɑnə
+Banyana Banyana	bənjˈɑnə bənjˈɑnə
+Banyana	bənjˈɑnə
+Hugo Broos	hjˈuɡO bɹˈOs
+Kaizer	kˈIzəɹ
+Mamelodi	mˌæməlˈOdi
+Percy Tau	pˈɜɹsi tˈW
+Gauteng	hWtˈɛŋ
+Tshwane	tswˈɑnA
+Gqeberha	kɛbˈɛhə
+eThekwini	ˌɛtɛkwˈini
+KwaZulu-Natal	kwɑzˌulu nətˈæl
+KwaZulu	kwɑzˈulu
+Mpumalanga	əmpˌumɑlˈɑŋɡə
+Limpopo	lɪmpˈOpO
+Mthatha	əmtˈɑtə
+Nkandla	əŋkˈɑndlə
+Umhlanga	ʊmʃlˈɑŋə
+Hluhluwe	ʃluʃlˈuwA
+Emalahleni	ˌɛmələʃlˈAni
+Ekurhuleni	ˌɛkuɹulˈAni
+Mangaung	mˌɑŋɡˈWʊŋ
+Mbombela	əmbɔmbˈɛlə
+Polokwane	pˌOlOkwˈɑnA
+Khayelitsha	kˌIəlˈiʧə
+Soweto	səwˈɛtO
+Bloemfontein	blˈumfɔntˌAn
+Stellenbosch	stˈɛlənbˌɔʃ
+Pietermaritzburg	pˌitəɹmˈæɹɪtsbɜɹɡ
+Rustenburg	ɹˈʌstənbɜɹɡ
+Centurion	sɛnʧˈʊɹiən
+Sandton	sˈæntən
+Randburg	ɹˈændbɜɹɡ
+Roodepoort	ɹˈudəpˌʊɹt
+Krugersdorp	kɹˈuɡəɹzdˌɔɹp
+Midrand	mˈɪdɹænd
+Joburg	ʤˈObɜɹɡ
+Johannesburg	ʤOhˈænəsbɜɹɡ
+Jozi	ʤˈOzi
+Paarl	pˈɑɹl
+Franschhoek	fɹˈɑnʃhʊk
+Knysna	nˈIznə
+George Mpanza	ʤˈɔɹʤ əmpˈænzə
+Xhosa	kˈOsə
+isiXhosa	ˌɪsikˈOsə
+isiZulu	ˌɪsizˈulu
+Sesotho	səsˈutu
+Sotho	sˈutu
+Setswana	sɛtswˈɑnə
+Tswana	tswˈɑnə
+Sepedi	səpˈɛdi
+Ndebele	əndəbˈAlA
+Tshivenda	ʧˌivˈɛndə
+Xitsonga	ʃɪtsˈɔŋɡə
+Tsonga	tsˈɔŋɡə
+Ubuntu	ubˈuntu
+ubuntu	ubˈuntu
+braai	bɹˈI
+bakkie	bˈʌki
+biltong	bˈɪltɔŋ
+boerewors	bˈuɹəvˌɔɹs
+indaba	ɪndˈɑbə
+lekgotla	lɛhˈOtlə
+stokvel	stˈɔkfɛl
+amapiano	ˌɑməpiˈɑnO
+rooibos	ɹˈYbɔs
+spaza	spˈɑzə
+tsotsi	tsˈɔtsi
+Eskom	ˈɛskɔm
+Absa	ˈæbsə
+Capitec	kˈæpɪtˌɛk
+Naspers	nˈæspəɹz
+Shoprite	ʃˈɑpɹˌIt
+Takealot	tˈAkəlˌɑt
+Pick n Pay	pˌɪk ən pˈA
+Vodacom	vˈOdəkˌɑm
+Telkom	tˈɛlkɑm
+Transnet	tɹˈænsnɛt
+News24	nˈuz twˌɛnti fˈɔɹ
+Daily Maverick	dˈAli mˈævəɹɪk
+Lesotho	ləsˈutu
+Basotho	bəsˈutu
+Eswatini	ˌɛswɑtˈini
+Botswana	bɑtswˈɑnə
+Zimbabwe	zɪmbˈɑbwA
+Harare	həɹˈɑɹA
+Bulawayo	bˌuləwˈIO
+Mnangagwa	mənəŋɡˈɑɡwə
+Hichilema	hˌiʧilˈAmə
+Lusaka	lusˈɑkə
+Maputo	məpˈutO
+Windhoek	vˈɪnthʊk
+Gaborone	hˌɑbəɹˈOnA
+Maseru	məzˈɛɹu
+Mbabane	əmbəbˈɑnA
+Lagos	lˈAɡɑs
+Abuja	əbˈuʤə
+Tinubu	tɪnˈubu
+Nairobi	nIɹˈObi
+Ruto	ɹˈutO
+Kigali	kɪɡˈɑli
+Kagame	kəɡˈɑmA
+Museveni	mˌusɛvˈɛni
+Kampala	kɑmpˈɑlə
+Addis Ababa	ˌædɪs ˈæbəbə
+Accra	əkɹˈɑ
+Mahama	məhˈɑmə
+Mogadishu	mˌOɡədˈiʃu
+Kinshasa	kɪnʃˈɑsə
+Goma	ɡˈOmə
+Tshisekedi	ʧˌisɛkˈɛdi
+Dakar	dəkˈɑɹ
+Abidjan	ˌæbɪʤˈɑn
+Cote d'Ivoire	kˌOt divwˈɑɹ
+Niamey	niˈɑmA
+Ouagadougou	wˌɑɡədˈuɡu
+Yoruba	jˈɔɹəbə
+Igbo	ˈiɡbO
+Hausa	hˈWsə
+Hakimi	hɑkˈimi
+Salah	sˈɑlə
+Osimhen	ˈOsɪmən
+# --- Germany, Austria, Switzerland
+Bundesliga	bˈʊndəslˌiɡə
+Bundestag	bˈʊndəstˌɑɡ
+Bundesrat	bˈʊndəsɹˌɑt
+Bundeswehr	bˈʊndəsvˌɛɹ
+Bayern	bˈIəɹn
+Bayern Munich	bˈIəɹn mjˈunɪk
+München	mˈunʃən
+Köln	kˈɜɹln
+Düsseldorf	dˈʊsəldɔɹf
+Duesseldorf	dˈʊsəldɔɹf
+Dortmund	dˈɔɹtmʊnd
+Mönchengladbach	mˌʊnʃənɡlˈɑdbɑk
+Leverkusen	lˈAvəɹkˌuzən
+Leipzig	lˈIpsɪɡ
+Nürnberg	nˈʊɹnbɜɹɡ
+Hannover	hˈænOvəɹ
+Karlsruhe	kˈɑɹlzɹˌuə
+Thüringen	tˈʊɹɪŋən
+Nordrhein-Westfalen	nˌɔɹtɹIn vɛstfˈɑlən
+Zürich	zˈʊɹɪk
+Zurich	zˈʊɹɪk
+St. Gallen	sAnt ɡˈɑlən
+Saint Gallen	sAnt ɡˈɑlən
+Lausanne	lOzˈæn
+Bern	bˈɜɹn
+Basel	bˈɑzəl
+Davos	dɑvˈOs
+Graz	ɡɹˈɑts
+Linz	lˈɪnts
+Salzburg	sˈɔltsbɜɹɡ
+Innsbruck	ˈɪnzbɹʊk
+Tyrol	tɪɹˈOl
+Kitzbühel	kˈɪtsbjuəl
+Volkswagen	vˈOlkswˌæɡən
+Porsche	pˈɔɹʃə
+Audi	ˈWdi
+Siemens	sˈimənz
+Bosch	bˈɔʃ
+Braun	bɹˈWn
+Lufthansa	lˈʊfthˌænzə
+Wiener Schnitzel	vˈinəɹ ʃnˈɪtsəl
+Oktoberfest	ɑktˈObəɹfˌɛst
+Autobahn	ˈɔtəbˌɑn
+Schadenfreude	ʃˈɑdənfɹˌYdə
+Zeitgeist	zˈItɡIst
+Kindergarten	kˈɪndəɹɡˌɑɹtən
+Müller	mjˈuləɹ
+Goethe	ɡˈɜɹtə
+Nietzsche	nˈiʧə
+Bach	bˈɑk
+Wagner	vˈɑɡnəɹ
+Klopp	klˈɑp
+Musiala	mˌuziˈɑlə
+Wirtz	vˈɪɹts
+Havertz	hˈævəɹts
+# --- France, Belgium, Luxembourg, Monaco, Quebec
+Élysée	AlizˈA
+Champs-Élysées	ʃˌɑnz AlizˈA
+Le Monde	lə mˈɔnd
+Le Figaro	lə fˌiɡəɹˈO
+Mbappé	əmbɑpˈA
+Kylian	kˈɪliən
+Dembélé	dˌɛmbəlˈA
+Griezmann	ɡɹˈizmən
+Zidane	zɪdˈɑn
+Deschamps	dAʃˈɑm
+Lyon	liˈɔn
+Marseille	mɑɹsˈA
+Bordeaux	bɔɹdˈO
+Cannes	kˈæn
+Toulouse	tulˈuz
+Nantes	nˈɑnt
+Grenoble	ɡɹənˈObəl
+Versailles	vəɹsˈI
+Louvre	lˈuvɹə
+Notre-Dame	nˌOtɹə dˈɑm
+Provence	pɹOvˈɑns
+Côte d'Azur	kˌOt dəzˈʊɹ
+Roland Garros	ɹOlˌɑn ɡɑɹˈɔs
+Ligue 1	lˌiɡ wˈʌn
+Ligue one	lˌiɡ wˈʌn
+Renault	ɹənˈO
+Peugeot	pˌʊʒˈO
+Citroën	sˈɪtɹOən
+Airbus	ˈɛɹbʌs
+Hermès	ɛɹmˈɛz
+L'Oréal	lˌɔɹiˈæl
+Louis Vuitton	lˈui vitˈɑn
+Givenchy	ʒˌivɑnʃˈi
+Dior	diˈɔɹ
+Chanel	ʃənˈɛl
+Lancôme	lˌænkˈOm
+La Roche-Posay	lɑ ɹˌOʃ pOzˈA
+Moët	mOˈɛt
+Lacroix	ləkɹwˈɑ
+Carrefour	kˈæɹəfˌɔɹ
+Michelin	mˈɪʃəlɪn
+Bruxelles	bɹusˈɛl
+Liège	liˈɛʒ
+Ghent	ɡˈɛnt
+Bruges	bɹˈuʒ
+Monégasque	mˌɑnəɡˈæsk
+Monte Carlo	mˌɑnti kˈɑɹlO
+Montréal	mˌʌntɹiˈɔl
+Québec	kəbˈɛk
+Québécois	kˌAbɛkwˈɑ
+Trois-Rivières	tɹwˌɑ ɹɪvjˈɛɹ
+Esch-sur-Alzette	ˈɛʃ sʊɹ ælzˈɛt
+François	fɹɑnswˈɑ
+Benoît	bənwˈɑ
+Jean-Luc	ʒˌɑn lˈuk
+Jacques	ʒˈɑk
+crème brûlée	kɹˌɛm bɹulˈA
+crème fraîche	kɹˌɛm fɹˈɛʃ
+croissant	kɹəsˈɑnt
+déjà vu	dˌAʒɑ vˈu
+coup d'état	kˌu dAtˈɑ
+coup d'etat	kˌu dAtˈɑ
+coup	kˈu
+café	kæfˈA
+résumé	ɹˈɛzəmˌA
+fiancé	fˌiɑnsˈA
+fiancée	fˌiɑnsˈA
+cliché	kliʃˈA
+façade	fəsˈɑd
+naïve	nɑˈiv
+raison d'être	ɹˌAzOn dˈɛtɹə
+laissez-faire	lˌɛsA fˈɛɹ
+en route	ˌɑn ɹˈut
+RSVP	ˌɑɹɛsvipˈi
+à la carte	ˌɑ lə kˈɑɹt
+# --- Spain and Latin America
+Atlético	ætlˈɛtɪkO
+Real Madrid	ɹAˌɑl mədɹˈɪd
+Real Betis	ɹAˌɑl bˈɛtɪs
+Real Sociedad	ɹAˌɑl sˌOsiədˈæd
+La Liga	lɑ lˈiɡə
+LaLiga	lɑ lˈiɡə
+Sevilla	səvˈijə
+Alcaraz	ˌælkəɹˈɑz
+Carlos Alcaraz	kˈɑɹlOs ˌælkəɹˈɑz
+Lamine Yamal	ləmˈin jəmˈɑl
+Jalisco	həlˈiskO
+Oaxaca	wəhˈɑkə
+Guadalajara	ɡwˌɑdələhˈɑɹə
+Tijuana	tˌiəwˈɑnə
+Juárez	wˈɑɹɛz
+Michoacán	mˌiʧOəkˈɑn
+Bogotá	bˌOɡətˈɑ
+Medellín	mˌɛdəjˈin
+Buenos Aires	bwˌAnəs ˈɛɹiz
+Chile	ʧˈɪli
+Caracas	kəɹˈɑkəs
+Quito	kˈitO
+Peña Nieto	pˌAnjə njˈAtO
+Javier	hˌɑviˈɛɹ
+José	hOzˈA
+Jorge	hˈɔɹhA
+Juan	wˈɑn
+Jesús	hAsˈus
+Joaquín	wɑkˈin
+Guillermo	ɡiˈɛɹmO
+Xavi	ʧˈɑvi
+Gabriel García Márquez	ɡˌɑbɹiˈɛl ɡɑɹsˈiə mˈɑɹkɛz
+García Márquez	ɡɑɹsˈiə mˈɑɹkɛz
+Allende	ɑjˈɛndA
+jalapeño	hˌɑləpˈAnjO
+jalapeños	hˌɑləpˈAnjOz
+quesadilla	kˌAsədˈijə
+tortilla	tɔɹtˈijə
+guacamole	ɡwˌɑkəmˈOli
+paella	pɑˈAjə
+churros	ʧˈʊɹOz
+piñata	pinjˈɑtə
+quinceañera	kˌinsAənjˈɛɹə
+El Niño	ɛl nˈinjO
+La Niña	lɑ nˈinjə
+señor	sAnjˈɔɹ
+mañana	mənjˈɑnə
+# --- Portugal and Brazil
+São Paulo	sˌW pˈWlO
+Sao Paulo	sˌW pˈWlO
+São Tomé	sˌW təmˈA
+João	ʒuˈW
+Rio de Janeiro	ɹˌiO dA ʒənˈɛɹO
+Brasília	bɹəzˈɪljə
+Neymar	nAmˈɑɹ
+Vinícius	vɪnˈɪsiəs
+Vinícius Júnior	vɪnˈɪsiəs ʤˈunjəɹ
+Cristiano Ronaldo	kɹˌɪstiˈɑnO ɹənˈɑldO
+Petrobras	pˌɛtɹObɹˈɑs
+açaí	ˌɑsɑˈi
+Luanda	luˈɑndə
+# --- Italy
+Juventus	juvˈɛntəs
+Serie A	sˌɛɹiə ˈɑ
+Milan	mɪlˈɑn
+Cagliari	kˈɑljəɹi
+Sinner	sˈɪnəɹ
+Jannik	jˈænɪk
+Gucci	ɡˈuʧi
+Versace	vəɹsˈɑʧA
+Bulgari	bˈʊlɡəɹi
+Lamborghini	lˌæmbəɹɡˈini
+Ferrari	fəɹˈɑɹi
+Dolce & Gabbana	dˌOlʧA ənd ɡəbˈɑnə
+bruschetta	bɹuskˈɛtə
+gnocchi	njˈɔki
+prosciutto	pɹOʃˈutO
+espresso	ɛspɹˈɛsO
+Mafia	mˈɑfiə
+# --- Netherlands
+Feyenoord	fˈInɔɹt
+=Ajax	ˈIæks
+Eindhoven	ˈIndhˌOvən
+Utrecht	jˈutɹɛkt
+Schiphol	skˈɪpəl
+Nijmegen	nˈImAɡən
+Den Haag	dɛn hˈɑɡ
+Gouda	ɡˈudə
+Van Gogh	væn ɡˈO
+Verstappen	vəɹstˈɑpən
+Max Verstappen	mˈæks vəɹstˈɑpən
+Van Dijk	væn dˈIk
+De Jong	də jˈɔŋ
+De Bruyne	də bɹˈYnə
+Jetten	jˈɛtən
+Philips	fˈɪlɪps
+# --- Nordic countries and Iceland
+Haaland	hˈɔlənd
+Erling	ˈɜɹlɪŋ
+Ødegaard	ˈOdəɡˌɑɹd
+Odegaard	ˈOdəɡˌɑɹd
+Malmö	mˈælmO
+Gothenburg	ɡˈɑθənbɜɹɡ
+Göteborg	jˌɜɹtəbˈɔɹ
+Örebro	ˌɜɹəbɹˈu
+Aarhus	ˈɔɹhus
+Århus	ˈɔɹhus
+Odense	ˈOdənsə
+Tromsø	tɹˈɔmsO
+Tromso	tɹˈɔmsO
+Stavanger	stəvˈæŋəɹ
+Storting	stˈɔɹtɪŋ
+Folketing	fˈOlkətɪŋ
+Riksdag	ɹˈɪksdɑɡ
+Ikea	Ikˈiə
+IKEA	Ikˈiə
+Volvo	vˈɑlvO
+Maersk	mˈɛɹsk
+Mærsk	mˈɛɹsk
+Novo Nordisk	nˌOvO nˈɔɹdɪsk
+hygge	hjˈuɡə
+Reykjavik	ɹˈAkjəvˌɪk
+Reykjavík	ɹˈAkjəvˌɪk
+Keflavik	kˈɛfləvˌɪk
+Keflavík	kˈɛfləvˌɪk
+Reykjanes	ɹˈAkjənˌɛs
+Grindavik	ɡɹˈɪndəvˌɪk
+Grindavík	ɡɹˈɪndəvˌɪk
+Akureyri	ˈɑkəɹˌAɹi
+Althing	ˈælθɪŋ
+Althingi	ˈɑlθɪŋɡi
+Eyjafjallajökull	ˈAjəfjˌɑtləjˌOkʊtəl
+Vatnajökull	vˈɑtnəjˌOkʊtəl
+Björk	bjˈɜɹk
+# --- Ireland, Britain
+Taoiseach	tˈiʃək
+Tánaiste	tˈɔnɪʃtə
+Dáil	dˈɔl
+Dáil Éireann	dˌɔl ˈɛɹən
+Oireachtas	ˈɛɹəktəs
+Garda	ɡˈɑɹdə
+Gardaí	ɡɑɹdˈi
+Gardai	ɡɑɹdˈi
+An Garda Síochána	ən ɡˈɑɹdə ʃˌiəkˈɔnə
+Sinn Féin	ʃˌɪn fˈAn
+Fianna Fáil	fˌiənə fˈɔl
+Fine Gael	fˌinə ɡˈAl
+Micheál Martin	mˈihɔl mˈɑɹtᵊn
+Micheál	mˈihɔl
+Seán	ʃˈɔn
+Siobhán	ʃəvˈɔn
+Siobhan	ʃəvˈɔn
+Niamh	nˈiv
+Saoirse	sˈɜɹʃə
+Aoife	ˈifə
+Caoimhe	kˈivə
+Ciarán	kˈiɹən
+Dún Laoghaire	dˌʌn lˈɪɹi
+RTÉ	ˌɑɹtiˈi
+Gaeltacht	ɡˈAltəkt
+Leicester	lˈɛstəɹ
+Leicestershire	lˈɛstəɹʃəɹ
+Worcester	wˈʊstəɹ
+Worcestershire	wˈʊstəɹʃəɹ
+Gloucester	ɡlˈɔstəɹ
+Gloucestershire	ɡlˈɔstəɹʃəɹ
+Edinburgh	ˈɛdənbɹə
+Birmingham, England	bˈɜɹmɪŋəm ˈɪŋɡlənd
+Norwich	nˈɔɹɪʧ
+Warwick	wˈɔɹɪk
+Greenwich	ɡɹˈɛnɪʧ
+Southwark	sˈʌðəɹk
+Reading FC	ɹˈɛdɪŋ ˌɛfsˈi
+Cholmondeley	ʧˈʌmli
+Magdalen	mˈɔdlɪn
+Cymru	kˈʌmɹi
+Llanelli	lænˈɛθli
+Hogmanay	hˌɑɡmənˈA
+# --- Australia, New Zealand
+Melbourne	mˈɛlbəɹn
+Brisbane	bɹˈɪzbən
+Canberra	kˈænbɹə
+Māori	mˈWɹi
+Maori	mˈWɹi
+Aotearoa	ˌWtɛəɹˈOə
+Whangārei	fˌɑŋəɹˈA
+Whangarei	fˌɑŋəɹˈA
+Whakatāne	fˌɑkətˈɑnA
+Whakatane	fˌɑkətˈɑnA
+Whakaari	fɑkˈɑɹi
+Taupō	tˈWpɔ
+Taupo	tˈWpO
+Tauranga	tˈWɹɑŋə
+Rotorua	ɹˌOtəɹˈuə
+Waikato	wˈIkɑtO
+Waitangi	wˈItɑŋi
+Otago	OtˈɑɡO
+Te Papa	tɛ pˈɑpɑ
+Te Pāti Māori	tɛ pˈɑti mˈWɹi
+haka	hˈɑkə
+iwi	ˈiwi
+whānau	fˈɑnW
+Pākehā	pˈɑkɛhɑ
+kia ora	kˌiə ˈɔɹə
+Matariki	mˌɑtəɹˈiki
+# --- Middle East and the Gulf
+Abu Dhabi	ˌɑbu dˈɑbi
+Sharjah	ʃˈɑɹʤə
+Ras Al Khaimah	ɹˌɑs æl kˈImə
+Etihad	ˈɛtihɑd
+Emirati	ˌɛmɪɹˈɑti
+Sheikh	ʃˈAk
+Sheikha	ʃˈAkə
+Emir	əmˈɪɹ
+Burj Khalifa	bˌɜɹʤ kəlˈifə
+Burj Al Arab	bˌɜɹʤ æl ˈæɹəb
+Riyadh	ɹijˈɑd
+Jeddah	ʤˈɛdə
+Doha	dˈOhɑ
+Qatar	kətˈɑɹ
+Kuwait	kəwˈAt
+Oman	Omˈɑn
+Tehran	tˌɛɹˈɑn
+Gaza	ɡˈɑzə
+Rafah	ɹˈɑfə
+Khan Younis	kˌɑn jˈunɪs
+Haifa	hˈIfə
+Tel Aviv	tˌɛl əvˈiv
+Al Jazeera	ˌæl ʤəzˈɪɹə
+Aramco	əɹˈæmkO
+Eid	ˈid
+Eid al-Fitr	ˌid æl fˈɪtəɹ
+Eid al-Adha	ˌid æl ˈɑdhə
+Ramadan	ɹˈɑmədˌɑn
+halal	həlˈɑl
+Shawarma	ʃəwˈɑɹmə
+hummus	hˈʊməs
+Hanukkah	hˈɑnəkə
+Chanukah	hˈɑnəkə
+chutzpah	hˈʊtspə
+# --- Ukraine, Russia, central and eastern Europe
+Kyiv	kˈiv
+Kharkiv	hˈɑɹkɪv
+Kherson	hɛɹsˈɔn
+Odesa	Odˈɛsə
+Lviv	ləvˈiv
+Dnipro	dənˈipɹO
+Zaporizhzhia	zˌɑpəɹˈiʒə
+Donetsk	dənjˈɛtsk
+Luhansk	luhˈɑnsk
+Łódź	wˈuʤ
+Kraków	kɹˈɑkW
+Gdańsk	ɡədˈænsk
+Wrocław	vɹˈɔtswɑf
+Lech Wałęsa	lˌɛk vəwˈɛnsə
+Lewandowski	lˌɛvəndˈɔfski
+Świątek	ʃvjˈɔntɛk
+Swiatek	ʃvjˈɔntɛk
+Djokovic	ʤˈOkəvɪʧ
+Djokovich	ʤˈOkəvɪʧ
+Novak	nˈOvæk
+Jokić	jˈOkɪʧ
+Jokic	jˈOkɪʧ
+Dončić	dˈɑnʧɪʧ
+Doncic	dˈɑnʧɪʧ
+Modrić	mˈOdɹɪʧ
+Vučić	vˈuʧɪʧ
+Škoda	skˈOdə
+Antetokounmpo	ˌɑntɛtəkˈumpO
+Giannis	jˈɑnɪs
+Thessaloniki	θˌɛsəlɑnˈiki
+Türkiye	tˈʊɹkijA
+İstanbul	ˌɪstænbˈʊl
+# --- Asia
+Shenzhen	ʃˌɛnʤˈɛn
+Guangzhou	ɡwˈɑŋʤˌO
+Guangdong	ɡwˈɑŋdˈʊŋ
+Chongqing	ʧˈʊŋʧˈɪŋ
+Xinjiang	ʃˌɪnʤiˈɑŋ
+Tianjin	tjˌɛnʤˈɪn
+Hangzhou	hˈɑŋʤˌO
+Sichuan	sˌɪʧwˈɑn
+Qingdao	ʧˌɪŋdˈW
+Beijing	bˌAʤˈɪŋ
+Xiaomi	ʃˈWmi
+Huawei	hwˈɑwA
+Xpeng	ˈɛkspˌɛŋ
+Tencent	tˈɛnsˌɛnt
+Shein	ʃˈiɪn
+Temu	tˈimu
+Zhang	ʤˈɑŋ
+Zhou	ʤˈO
+Zhao	ʤˈW
+Zhu	ʤˈu
+Qin	ʧˈɪn
+Qing	ʧˈɪŋ
+Xu	ʃˈu
+Cao	tsˈW
+qipao	ʧipˈW
+Tai Chi	tˌI ʧˈi
+Kowloon	kWlˈun
+Tung Chung	tˌʊŋ ʧˈʊŋ
+Changi	ʧˈɑŋi
+Tuas	tuˈɑs
+Phuket	pukˈɛt
+Chiang Mai	ʧiˌɑŋ mˈI
+Koh Samui	kˌO səmˈui
+Phi Phi	pˌi pˈi
+Pattaya	pˌætəjˈɑ
+Nguyen	wˈɪn
+Nguyễn	wˈɪn
+pho	fˈʌ
+phở	fˈʌ
+bánh mì	bˌɑn mˈi
+banh mi	bˌɑn mˈi
+Hanoi	hænˈY
+Kuala Lumpur	kwˌɑlə lʊmpˈʊɹ
+Mumbai	mʊmbˈI
+Delhi	dˈɛli
+Bengaluru	bˌɛŋɡəlˈʊɹu
+Kolkata	kOlkˈɑtə
+Chennai	ʧˈɛnI
+Diwali	dɪwˈɑli
+Seoul	sˈOl
+Hyundai	hˈʌndA
+Samsung	sˈæmsʌŋ
+Jeju	ʤˈAʤu
+Pyongyang	pjˌʌŋjˈæŋ
+Nikkei	nˈikA
+Uniqlo	jˈuniklˌO
+karaoke	kˌæɹiˈOki
+sake bar	sˈɑki bˈɑɹ
+Shinkansen	ʃˈɪnkænsɛn
+anime	ˈænɪmˌA
+manga	mˈæŋɡə
+emoji	ɪmˈOʤi
+kimchi	kˈɪmʧi
+# --- skincare
+Dermalogica	dˌɜɹməlˈɑʤɪkə
+niacinamide	nˌIəsˈɪnəmˌId
+hyaluronic	hˌIəluɹˈɑnɪk
+salicylic	sˌæləsˈɪlɪk
+glycolic	ɡlIkˈɑlɪk
+azelaic	ˌæzəlˈAɪk
+mandelic	mændˈɛlɪk
+ascorbic	əskˈɔɹbɪk
+retinol	ɹˈɛtənˌɔl
+retinal	ɹˌɛtənˈæl
+retinoid	ɹˈɛtənˌYd
+bakuchiol	bəkˈuʧiˌɔl
+ceramide	sˈɛɹəmˌId
+ceramides	sˈɛɹəmˌIdz
+squalane	skwˈAlAn
+panthenol	pˈænθənˌɔl
+allantoin	əlˈæntOɪn
+tocopherol	təkˈɑfəɹˌɔl
+benzoyl	bˈɛnzOˌɪl
+peroxide	pəɹˈɑksˌId
+Centella asiatica	sɛntˈɛlə ˌAʒiˈætɪkə
+Centella	sɛntˈɛlə
+jojoba	həhˈObə
+shea	ʃˈA
+aloe vera	ˈælO vˈɛɹə
+rosacea	ɹOzˈAʃə
+exfoliant	ɛksfˈOliənt
+exfoliants	ɛksfˈOliənts
+Microfoliant	mˌIkɹOfˈOliənt
+PreCleanse	pɹˈiklˌɛnz
+Glowplus	ɡlˈO plˌʌs
+polyphenol	pˌɑlifˈinɔl
+collagen	kˈɑləʤən
+adapalene	ədˈæpəlˌin
+# --- science and technology
+Betelgeuse	bˈitəlʤˌus
+Uranus	jˈʊɹənəs
+Euler	ˈYləɹ
+Schrödinger	ʃɹˈOdɪŋəɹ
+Huygens	hˈIɡənz
+Fermat	fɛɹmˈɑ
+Poincaré	pwˌæŋkəɹˈA
+Chandrasekhar	ʧˌʌndɹəʃˈAkəɹ
+ʻOumuamua	Omˌuəmˈuə
+Oumuamua	Omˌuəmˈuə
+Chicxulub	ʧˈikʃulˌub
+Archaeopteryx	ˌɑɹkiˈɑptəɹɪks
+Azure	ˈæʒəɹ
+Nvidia	ɛnvˈɪdiə
+Asus	Asˈus
+Acer	ˈAsəɹ
+Lenovo	lənˈOvO
+Qualcomm	kwˈɑlkɑm
+Ryzen	ɹˈIzən
+Linux	lˈɪnəks
+Kubernetes	kˌubəɹnˈɛtiz
+nginx	ˌɛnʤən ˈɛks
+MySQL	mˌI ˌɛskjuˈɛl
+PostgreSQL	pˌOstɡɹɛs kjuˈɛl
+NumPy	nˈʌmpˌI
+PyTorch	pˈItˌɔɹʧ
+OAuth	ˈO ˌɔθ
+Wi-Fi	wˈIfˌI
+WiFi	wˈIfˌI
+WhatsApp	wˈʌtsˌæp
+GIF	ɡˈɪf
+JPEG	ʤˈApˌɛɡ
+SQL	sˈikwəl
+GUI	ɡˈui
+YAML	jˈæməl
+SAML	sˈæməl
+JSON	ʤˈAsən
+ASCII	ˈæski
+BIOS	bˈIOs
+CAPTCHA	kˈæpʧə
+SaaS	sˈæs
+PaaS	pˈæs
+IaaS	ˈIæs
+DevSecOps	dˌɛvsˈɛkˌɑps
+DevOps	dˈɛvˌɑps
+OLED	ˈOlˌɛd
+QLED	kjˈulˌɛd
+AMOLED	ˈæmOlˌɛd
+CISO	sˈisO
+CISA	sˈisə
+CISM	sˈɪzəm
+SIEM	sˈim
+SOAR	sˈɔɹ
+OWASP	ˈOwɑsp
+NIST	nˈɪst
+MITRE	mˈItəɹ
+HIPAA	hˈɪpə
+FIDO	fˈIdO
+ITIL	ˈItəl
+COBIT	kˈObɪt
+VLAN	vˈilˌæn
+Entra	ˈɛntɹə
+ChatGPT	ʧˈæt ʤˌipitˈi
+OpenAI	ˈOpən ˌAˈI
+Claude	klˈɔd
+DeepSeek	dˈipsˌik
+iOS	ˌIˌOˈɛs
+macOS	mˌæk ˌOˈɛs
+PhD	pˌiAʧdˈi
+AC/DC	ˌAsidˈisi
+R&B	ˌɑɹ ən bˈi
+Q&A	kjˌu ənd ˈA
+AT&T	ˌA tˌi ən tˈi
+H&M	ˌAʧ ənd ˈɛm
+M&S	ˌɛm ənd ˈɛs
+B&Q	bˌi ənd kjˈu
+S&P	ˌɛs ənd pˈi
+P&L	pˌi ənd ˈɛl
+K-pop	kˈA pˌɑp
+SpaceX	spˌAs ˈɛks
+# --- abbreviations said as words
+NASA	nˈæsə
+NATO	nˈAtO
+ESA	ˈisə
+JAXA	ʤˈæksə
+NOAA	nˈOə
+CERN	sˈɜɹn
+UNESCO	junˈɛskO
+UNICEF	jˈunɪsˌɛf
+UNAIDS	jˌuˌɛnˈAdz
+OPEC	ˈOpˌɛk
+ASEAN	ˈɑsiˌɑn
+AUKUS	ˈɔkəs
+BRICS	bɹˈɪks
+ECOWAS	ˈɛkOwˌɑs
+SADC	sˈædək
+NEPAD	nˈɛpˌæd
+Interpol	ˈɪntəɹpˌɔl
+AIDS	ˈAdz
+SARS	sˈɑɹz
+MERS	mˈɜɹz
+COVID	kˈOvɪd
+CRISPR	kɹˈɪspəɹ
+FIFA	fˈifə
+UEFA	juˈAfə
+CONCACAF	kˈɔŋkəkˌæf
+CAF	kˈæf
+AFCON	ˈæfkɑn
+NASCAR	nˈæskˌɑɹ
+NAFTA	nˈæftə
+GAAP	ɡˈæp
+EBITDA	ˈibɪtdˌɑ
+FEMA	fˈimə
+DOGE	dˈOʤ
+POTUS	pˈOtəs
+SCOTUS	skˈOtəs
+OSHA	ˈOʃə
+SWAT	swˈɑt
+STEM	stˈɛm
+FOMO	fˈOmO
+COSATU	kOsˈɑtu
+NUMSA	nˈʌmsə
+NEHAWU	nəhˈɑwu
+POPIA	pˈOpiə
+POPI	pˈOpi
+SASSA	sˈɑsə
+NSFAS	ənsfˈæs
+SANRAL	sˈænɹæl
+PRASA	pɹˈɑsə
+SETA	sˈitə
+COGTA	kˈɔɡtə
+SITA	sˈitə
+ICASA	Ikˈɑsə
+NERSA	nˈɜɹsə
+CODESA	kOdˈɛsə
+NEDLAC	nˈɛdlæk
+SAICA	sˈIkə
+COP	kˈɑp
+AWOL	ˈAwˌɔl
+PIN	pˈɪn
+SIM	sˈɪm
+RAM	ɹˈæm
+ROM	ɹˈɑm
+LAN	lˈæn
+ZIP	zˈɪp
+SCUBA	skˈubə
+RADAR	ɹˈAdɑɹ
+LIDAR	lˈIdɑɹ
+AMOC	ˈAmˌɑk
+LGBTQ	ˌɛlʤibitikjˈu
+NAACP	ˌɛn dˌʌbəl ˈA sˌipˈi
+NCAA	ˌɛn sˌi dˌʌbəl ˈA
+AAA	tɹˌɪpəl ˈA
+WWE	dˌʌbəlju dˌʌbəlju ˈi
+WWII	wˌɜɹld wˌɔɹ tˈu
+WWI	wˌɜɹld wˌɔɹ wˈʌn
+# --- Sello's own names
+Covalenta	kˌOvəlˈɛntə
+Etinesia	ˌɛtɪnˈiʒə
+Rycefield	ɹˈIsfˌild
+Contifield	kˈɑntifˌild
+Nuna	nˈunə
+Newsflix	nˈuzflˌɪks
+Veritas	vˈɛɹɪtˌɑs
+Nebula	nˈɛbjələ
+TenthCommerce	tˈɛnθ kˈɑmɜɹs
+MutualChapter	mjˈuʧuəl ʧˈæptəɹ
+Birdstrike	bˈɜɹdstɹˌIk
+Sofdemia	sɔfdˈimiə
+Airbnb	ˌɛɹbˌiənbˈi
+# --- first names and surnames in the stories
+Luis	luˈis
+Rosa	ɹˈOzə
+Lupe	lˈupA
+Marisol	mˌɑɹisˈɔl
+Jada	ʤˈAdə
+Mae	mˈA
+Darlene	dɑɹlˈin
+Marlene	mɑɹlˈin
+Nadine	nədˈin
+Doreen	dɔɹˈin
+Lamont	ləmˈɑnt
+Simone	sɪmˈOn
+Janelle	ʤənˈɛl
+Jerome	ʤəɹˈOm
+Clara	klˈɛɹə
+Tara	tˈæɹə
+Vera	vˈɛɹə
+Kiki	kˈiki
+Laszlo	lˈæzlO
+Ortega	ɔɹtˈAɡə
+Alvarez	ˈælvəɹˌɛz
+Kowalski	kəwˈɑlski
+Okafor	Okˈɑfɔɹ
+Halvorsen	hˈælvɔɹsən
+Irene	Iɹˈin
+Arne	ˈɑɹnə
+Aki	ˈɑki
+Utsu	ˈutsu
+Pruitt	pɹˈuɪt
+Javi	hˈɑvi
+Luz	lˈuz
+Lucia	lusˈiə
+Noor	nˈʊɹ
+Eleanor	ˈɛlənˌɔɹ
+Evelyn	ˈɛvəlɪn
+Yolanda	jOlˈɑndə
+Marjorie	mˈɑɹʤəɹi
+Teresa	təɹˈisə
+Marie	məɹˈi
+Reyes	ɹˈAɛz
+Marco Reyes	mˈɑɹkO ɹˈAɛz
+Kelsey	kˈɛlsi
+Alma	ˈælmə
+Tamika	təmˈikə
+Hattie	hˈæti
+Inez	Inˈɛz
+Ty	tˈI
+Oscar Wilde	ˈɑskəɹ wˈIld
+Wilde	wˈIld
+Lao Tzu	lˌW dzˈu
+Sun Tzu	sˌun dzˈu
+Cervantes	səɹvˈɑntɛz
+Marcus Aurelius	mˈɑɹkəs ɔɹˈiliəs
+Kierkegaard	kˈɪɹkəɡˌɑɹd
+Publilius Syrus	pʌblˈɪliəs sˈIɹəs
+Senqu	sˈɛŋku
+# --- more technology, work and skincare words
+backend	bˈækˌɛnd
+frontend	fɹˈʌntˌɛnd
+onsite	ˌɔnsˈIt
+Palo Alto	pˌælO ˈæltO
+Scala	skˈɑlə
+Redis	ɹˈɛdɪs
+Postgres	pˈOstɡɹɛs
+Jira	ʤˈiɹə
+Zscaler	zˈiskˌAləɹ
+Klaviyo	klˈAviO
+Hadoop	hədˈup
+multi	mˈʌlti
+phytic	fˈItɪk
+phyto	fˈItO
+phytoactives	fˌItOˈæktɪvz
+bisabolol	bɪsˈæbəlˌɔl
+hexylresorcinol	hˌɛksəlɹəzˈɔɹsɪnˌɔl
+tranexamic	tɹˌænɛksˈæmɪk
+avobenzone	ˌævObˈɛnzOn
+octisalate	ˌɑktɪsˈælAt
+octocrylene	ˌɑktOkɹˈIlin
+binchotan	bˈɪnʧOtˌæn
+argan	ˈɑɹɡən
+skincare	skˈɪnkˌɛɹ
+catalogue	kˈætəlˌɔɡ
+catalogues	kˈætəlˌɔɡz
+brr	bɹˈɜɹ
+# --- more news names
+FTSE	fˈʊtsi
+ADNOC	ˈædnɑk
+ÖVP	ˌOvipˈi
+FPÖ	ˌɛfpiˈO
+ÖFB	ˌOɛfbˈi
+Mette	mˈɛtə
+Tweede Kamer	tvˈAdə kˈɑməɹ
+Johan Sverdrup	jˈOhɑn svˈɛɹdɹəp
+Equinor	ˈɛkwɪnˌɔɹ
+kroner	kɹˈOnəɹ
+Waititi	wItˈiti
+Rawiri	ɹɑwˈiɹi
+Nhlanhla	ənʃlˈɑnʃlə
+Klitschko	klˈɪʧkO
+Bukele	bukˈAlA
+Araujo	əɹˈWʒO
+Nkosazana	əŋkˌOsəzˈɑnə
+LegCo	lˈɛʤkO
+Nuuk	nˈuk
+Greta Thunberg	ɡɹˈAtə tˈunbɜɹɡ
+Auckland	ˈɔklənd
+Hyrox	hˈIɹɑks

@@ -352,7 +352,7 @@ def main():
         story, reviewed = select_issue(args.edition, reviewed=reviewed, article_id=args.resume_article_id)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
     import soundfile
     model = Kokoro(*speech_assets(Path("voice-assets")))
 

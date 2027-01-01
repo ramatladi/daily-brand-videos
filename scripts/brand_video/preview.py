@@ -229,7 +229,7 @@ def main():
     parser.add_argument("--offering", default="")
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
     import soundfile
 
     now = datetime.now(TIMEZONE)

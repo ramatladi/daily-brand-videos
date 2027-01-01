@@ -629,13 +629,14 @@ def main():
                         help="Approved English script (non-English editions); repeatable")
     parser.add_argument("--replace", type=Path, help="Re-render the stories of one earlier upload (scripts.v3.replace)")
     args = parser.parse_args()
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
 
     now = datetime.now(TIMEZONE)
     folder = args.output.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
     model = Kokoro(*speech_assets(Path("voice-assets")))
+    model.home = None if args.edition == "WW" else args.edition   # whose names are likely: an unlisted German name is read as German in DE
     used = json.loads(args.used.read_text()) if args.used and args.used.exists() else None
     if args.replace:
         swap = json.loads(args.replace.read_text())

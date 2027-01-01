@@ -256,7 +256,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--day", type=date.fromisoformat, default=None)
     args = parser.parse_args()
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
 
     day = args.day or datetime.now(TIMEZONE).date()
     week = week_number(day)

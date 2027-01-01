@@ -227,7 +227,7 @@ def main():
     swap = json.loads(args.replace.read_text()) if args.replace else None
     if swap:   # the same article, the same kind; nothing else is rendered
         args.offering, args.kinds = swap["urls"][0], swap["kind"]
-    from kokoro_onnx import Kokoro
+    from scripts.speech import Kokoro   # says years, money, acronyms and names as people do
 
     now = datetime.now(TIMEZONE)
     folder = args.output.resolve()
