@@ -167,6 +167,16 @@ class RotationSkipsPostedTest(unittest.TestCase):
             "searchbox": Mock(fill=shown.append), "link": Mock(wait_for=lambda **_: self.assertEqual(["Towers of Hanoi"], shown), label=name)}[role]
         self.assertEqual("Play Towers of Hanoi", shelf_link(page, "Towers of Hanoi").label)
 
+    def test_nuna_puzzles_record_every_scene_their_plan_needs(self):
+        """Neither puzzle was ever posted: the plan's last line needs a "verification" scene that the recording never made."""
+        import inspect
+
+        from . import nuna_extra
+        for name, capture in nuna_extra.CAPTURES.items():
+            code = inspect.getsource(nuna_extra._open_puzzle) + inspect.getsource(capture)
+            needed = {beat["evidence"] for made in CATALOG[name][2] for beat in made["beats"]}
+            self.assertEqual([], [scene for scene in needed if f'proof.frame("{scene}"' not in code])
+
     def test_new_nuna_puzzles_pass_the_editorial_check_and_solve(self):
         from .editorial import verify_brand_editorial
         from .nuna_extra import FERRY_PLAN, hanoi_moves, parse_pegs

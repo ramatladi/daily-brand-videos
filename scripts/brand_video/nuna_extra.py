@@ -99,6 +99,8 @@ def towers_of_hanoi(page, proof, _day):
             page.keyboard.press(str(target))
             page.wait_for_timeout(620)
         score, detail = _confirm_win(dialog, title)
+    with proof.frame("verification", board, dwell=2500):   # the win screen, for the video's last line
+        pass
     final = parse_pegs(_status(dialog))
     if not final or final[2] != list(range(disks, 0, -1)):
         raise DemoError(f"{title} tower did not end on peg 3: {final}")
@@ -121,6 +123,8 @@ def wolf_goat_cabbage(page, proof, _day):
             page.keyboard.press("Space")
             page.wait_for_timeout(1100)
         score, detail = _confirm_win(dialog, title)
+    with proof.frame("verification", board, dwell=2500):   # the win screen, for the video's last line
+        pass
     final = _status(dialog)
     if final.count("on far bank") != 4:
         raise DemoError(f"{title} did not end with everyone on the far bank: {final}")
