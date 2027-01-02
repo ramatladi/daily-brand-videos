@@ -1,0 +1,250 @@
+{
+ "A warm metal block, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/specific-heat-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "c"
+  ],
+  [
+   "",
+   "pick",
+   "heatUnit",
+   "J"
+  ],
+  [
+   "A 200 gram",
+   "fill",
+   "mass",
+   "200"
+  ],
+  [
+   "takes in 1,800",
+   "fill",
+   "heat",
+   "1800"
+  ],
+  [
+   "goes from 20",
+   "fill",
+   "initial",
+   "20.0"
+  ],
+  [
+   "to 30 degrees",
+   "fill",
+   "final",
+   "30.0"
+  ],
+  [
+   "1,800 divided by",
+   "run"
+  ],
+  [
+   "is 0.9",
+   "result",
+   "0.900 J/(g·K)"
+  ]
+ ],
+ "Which metal is it?": [
+  [
+   "",
+   "tool",
+   "/tools/specific-heat-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "final"
+  ],
+  [
+   "Copper is far",
+   "pick",
+   "material",
+   "copper"
+  ],
+  [
+   "Give a copper",
+   "fill",
+   "mass",
+   "200"
+  ],
+  [
+   "the same 1,800",
+   "fill",
+   "heat",
+   "1800"
+  ],
+  [
+   "joules and it",
+   "fill",
+   "initial",
+   "20.0"
+  ],
+  [
+   "it reaches 43",
+   "run"
+  ],
+  [
+   "it reaches 43",
+   "result",
+   "43.4"
+  ]
+ ],
+ "Why some books say 900": [
+  [
+   "",
+   "tool",
+   "/tools/specific-heat-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "c"
+  ],
+  [
+   "",
+   "fill",
+   "heat",
+   "1800"
+  ],
+  [
+   "",
+   "fill",
+   "mass",
+   "200"
+  ],
+  [
+   "A table may",
+   "fill",
+   "initial",
+   "20.0"
+  ],
+  [
+   "Nothing is wrong",
+   "fill",
+   "final",
+   "30.0"
+  ],
+  [
+   "The large number",
+   "pick",
+   "cUnit",
+   "Jkg"
+  ],
+  [
+   "there are 1,000",
+   "run"
+  ],
+  [
+   "there are 1,000",
+   "result",
+   "900 J/(kg·K)"
+  ]
+ ],
+ "Work out the heat instead": [
+  [
+   "",
+   "tool",
+   "/tools/specific-heat-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "q"
+  ],
+  [
+   "The same three",
+   "pick",
+   "material",
+   "water"
+  ],
+  [
+   "A kilogram of",
+   "fill",
+   "mass",
+   "1000"
+  ],
+  [
+   "going from 20",
+   "fill",
+   "initial",
+   "20.0"
+  ],
+  [
+   "to 80 degrees",
+   "fill",
+   "final",
+   "80.0"
+  ],
+  [
+   "That is about",
+   "run"
+  ],
+  [
+   "or 251 kilojoules",
+   "result",
+   "251 kJ"
+  ]
+ ],
+ "Use water to measure the heat": [
+  [
+   "",
+   "tool",
+   "/tools/specific-heat-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "c"
+  ],
+  [
+   "",
+   "pick",
+   "cUnit",
+   "Jg"
+  ],
+  [
+   "Drop 100 grams",
+   "fill",
+   "mass",
+   "100"
+  ],
+  [
+   "at 100 degrees",
+   "fill",
+   "final",
+   "100.0"
+  ],
+  [
+   "settle at 24",
+   "fill",
+   "initial",
+   "24.0"
+  ],
+  [
+   "which is 3,344",
+   "fill",
+   "heat",
+   "3344"
+  ],
+  [
+   "so its capacity",
+   "run"
+  ],
+  [
+   "is 0.44",
+   "result",
+   "0.440 J/(g·K)"
+  ]
+ ]
+}

@@ -1,0 +1,225 @@
+{
+ "Baking soda in water, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/molarity-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "concentration"
+  ],
+  [
+   "",
+   "pick",
+   "massUnit",
+   "g"
+  ],
+  [
+   "",
+   "pick",
+   "volumeUnit",
+   "mL"
+  ],
+  [
+   "",
+   "pick",
+   "concentrationUnit",
+   "M"
+  ],
+  [
+   "You dissolve 8.4",
+   "fill",
+   "substance",
+   "NaHCO3"
+  ],
+  [
+   "grams of baking soda and",
+   "fill",
+   "mass",
+   "8.40"
+  ],
+  [
+   "top the water",
+   "fill",
+   "volume",
+   "500"
+  ],
+  [
+   "gives a molarity",
+   "run"
+  ],
+  [
+   "gives a molarity",
+   "result",
+   "0.200 M"
+  ]
+ ],
+ "The water goes in last": [
+  [
+   "",
+   "tool",
+   "/tools/molarity-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "concentration"
+  ],
+  [
+   "",
+   "fill",
+   "substance",
+   "NaHCO3"
+  ],
+  [
+   "Dissolve the powder",
+   "fill",
+   "mass",
+   "8.40"
+  ],
+  [
+   "At 550 millilitres",
+   "fill",
+   "volume",
+   "550"
+  ],
+  [
+   "gives only 0.182",
+   "run"
+  ],
+  [
+   "gives only 0.182",
+   "result",
+   "0.182 M"
+  ]
+ ],
+ "How much should you weigh?": [
+  [
+   "",
+   "tool",
+   "/tools/molarity-calculator"
+  ],
+  [
+   "Often you know",
+   "pick",
+   "solve",
+   "mass"
+  ],
+  [
+   "One mole of table",
+   "fill",
+   "substance",
+   "NaCl"
+  ],
+  [
+   "For a quarter of",
+   "fill",
+   "volume",
+   "250"
+  ],
+  [
+   "multiply 0.1 times",
+   "fill",
+   "concentration",
+   "0.100"
+  ],
+  [
+   "That is 1.46",
+   "run"
+  ],
+  [
+   "That is 1.46",
+   "result",
+   "1.46 g"
+  ]
+ ],
+ "Crystals can bring their own water": [
+  [
+   "",
+   "tool",
+   "/tools/molarity-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "mass"
+  ],
+  [
+   "one mole of the crystals",
+   "fill",
+   "substance",
+   "Na2CO3·10H2O"
+  ],
+  [
+   "For half a",
+   "fill",
+   "volume",
+   "500"
+  ],
+  [
+   "litre at 0.1",
+   "fill",
+   "concentration",
+   "0.100"
+  ],
+  [
+   "that means 14.3",
+   "run"
+  ],
+  [
+   "that means 14.3",
+   "result",
+   "14.3 g"
+  ]
+ ],
+ "Other ways to write the answer": [
+  [
+   "",
+   "tool",
+   "/tools/molarity-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "solve",
+   "concentration"
+  ],
+  [
+   "",
+   "fill",
+   "substance",
+   "NaHCO3"
+  ],
+  [
+   "Small strengths are",
+   "fill",
+   "mass",
+   "8.40"
+  ],
+  [
+   "and 1,000 millimolar",
+   "fill",
+   "volume",
+   "500"
+  ],
+  [
+   "So 0.2 molar",
+   "run"
+  ],
+  [
+   "also 200 millimolar",
+   "result",
+   "mmol/L (mM) 200"
+  ],
+  [
+   "is 16.8",
+   "result",
+   "g/L 16.8"
+  ]
+ ]
+}
