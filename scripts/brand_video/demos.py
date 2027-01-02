@@ -16,7 +16,7 @@ import wave
 
 from .contifield_extra import EXTRA_CAPTURES
 from .frontier36_extra import CAPTURES as FRONTIER36_CAPTURES
-from .nuna_extra import CAPTURES as NUNA_CAPTURES
+from .nuna_extra import CAPTURES as NUNA_CAPTURES, shelf_link
 from .demos_catalog import ROTATION, select_demo
 
 
@@ -232,9 +232,7 @@ ORBIT_WINDOW = """canvas => {
 def play_game(page, proof, *, title, sensor):
     from playwright.sync_api import expect
 
-    player_link = page.get_by_role("link", name=f"Play {title}", exact=True)
-    expect(player_link).to_be_visible()
-    player_link.click()
+    shelf_link(page, title).click()
     dialog = page.get_by_role("dialog", name=title, exact=True)
     expect(dialog.get_by_text("FREE PLAY", exact=True)).to_be_visible()
     board = dialog.get_by_role("img", name=re.compile(rf"^{re.escape(title)} game board", re.I))

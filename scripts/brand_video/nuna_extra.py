@@ -31,12 +31,18 @@ def parse_pegs(description):
     return pegs
 
 
+def shelf_link(page, title):
+    """The game's own link on the shelf. The shelf opens with 20 of its 112 games (seen 2 Jan 2027), so look the game up by name."""
+    page.get_by_role("searchbox", name="Find a game", exact=True).fill(title)
+    link = page.get_by_role("link", name=f"Play {title}", exact=True)
+    link.wait_for(state="visible", timeout=10_000)
+    return link
+
+
 def _open_puzzle(page, proof, title):
     from playwright.sync_api import expect
 
-    player_link = page.get_by_role("link", name=f"Play {title}", exact=True)
-    expect(player_link).to_be_visible()
-    player_link.click()
+    shelf_link(page, title).click()
     dialog = page.get_by_role("dialog", name=title, exact=True)
     expect(dialog.get_by_text("FREE PLAY", exact=True)).to_be_visible()
     board = dialog.locator("#game-canvas")

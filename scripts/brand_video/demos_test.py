@@ -159,6 +159,14 @@ class RotationSkipsPostedTest(unittest.TestCase):
             for made in CATALOG[name][2]:
                 self.assertEqual([], title_faults(made["title"]))
 
+    def test_a_game_is_looked_up_before_it_is_opened(self):
+        """2 Jan 2027: the shelf shows 20 of 112 games, so the puzzles' links were not on the page and no demo could be recorded."""
+        from .nuna_extra import shelf_link
+        page, shown = Mock(), []
+        page.get_by_role.side_effect = lambda role, name, exact: {
+            "searchbox": Mock(fill=shown.append), "link": Mock(wait_for=lambda **_: self.assertEqual(["Towers of Hanoi"], shown), label=name)}[role]
+        self.assertEqual("Play Towers of Hanoi", shelf_link(page, "Towers of Hanoi").label)
+
     def test_new_nuna_puzzles_pass_the_editorial_check_and_solve(self):
         from .editorial import verify_brand_editorial
         from .nuna_extra import FERRY_PLAN, hanoi_moves, parse_pegs
