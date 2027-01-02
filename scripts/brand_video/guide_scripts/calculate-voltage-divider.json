@@ -1,0 +1,236 @@
+{
+ "From 9 volts to 3, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/voltage-divider-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "vout"
+  ],
+  [
+   "",
+   "fill",
+   "load",
+   ""
+  ],
+  [
+   "The supply is",
+   "fill",
+   "vin",
+   "9"
+  ],
+  [
+   "The top resistor",
+   "fill",
+   "r1",
+   "2000"
+  ],
+  [
+   "the bottom one",
+   "fill",
+   "r2",
+   "1000"
+  ],
+  [
+   "is 3 volts",
+   "run"
+  ],
+  [
+   "is 3 volts",
+   "result",
+   "Output voltage 3 V"
+  ]
+ ],
+ "Swap them and the answer changes": [
+  [
+   "",
+   "tool",
+   "/tools/voltage-divider-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "vout"
+  ],
+  [
+   "",
+   "fill",
+   "load",
+   ""
+  ],
+  [
+   "",
+   "fill",
+   "vin",
+   "9"
+  ],
+  [
+   "Put the 2,000",
+   "fill",
+   "r2",
+   "2000"
+  ],
+  [
+   "the 1,000 on",
+   "fill",
+   "r1",
+   "1000"
+  ],
+  [
+   "so the output",
+   "run"
+  ],
+  [
+   "is 6 volts",
+   "result",
+   "Output voltage 6 V"
+  ]
+ ],
+ "Bring a 5 volt signal down to 3.3": [
+  [
+   "",
+   "tool",
+   "/tools/voltage-divider-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "vout"
+  ],
+  [
+   "",
+   "fill",
+   "load",
+   ""
+  ],
+  [
+   "sends 5",
+   "fill",
+   "vin",
+   "5"
+  ],
+  [
+   "With 1,800",
+   "fill",
+   "r1",
+   "1800"
+  ],
+  [
+   "3,300 below",
+   "fill",
+   "r2",
+   "3300"
+  ],
+  [
+   "arrives at about",
+   "run"
+  ],
+  [
+   "arrives at about",
+   "result",
+   "Output voltage 3.23529 V"
+  ]
+ ],
+ "What a load does to it": [
+  [
+   "",
+   "tool",
+   "/tools/voltage-divider-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "vout"
+  ],
+  [
+   "Two 1,000",
+   "fill",
+   "r1",
+   "1000"
+  ],
+  [
+   "ohm resistors split",
+   "fill",
+   "r2",
+   "1000"
+  ],
+  [
+   "split 12 volts",
+   "fill",
+   "vin",
+   "12"
+  ],
+  [
+   "Attach a part",
+   "fill",
+   "load",
+   "1000"
+  ],
+  [
+   "The output sinks",
+   "run"
+  ],
+  [
+   "The output sinks",
+   "result",
+   "Output voltage 4 V"
+  ],
+  [
+   "both figures",
+   "result",
+   "6 V without the load"
+  ]
+ ],
+ "Pick the missing resistor": [
+  [
+   "",
+   "tool",
+   "/tools/voltage-divider-calculator"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "r2"
+  ],
+  [
+   "Say you have",
+   "fill",
+   "vin",
+   "12"
+  ],
+  [
+   "a 10,000 ohm",
+   "fill",
+   "r1",
+   "10000"
+  ],
+  [
+   "you need 4",
+   "fill",
+   "vout",
+   "4"
+  ],
+  [
+   "So the bottom",
+   "run"
+  ],
+  [
+   "5,000 ohms",
+   "result",
+   "R2 (bottom) 5 kΩ"
+  ],
+  [
+   "the nearest common",
+   "result",
+   "5.1 kΩ"
+  ]
+ ]
+}

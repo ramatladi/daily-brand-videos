@@ -1,0 +1,114 @@
+{
+ "Cape Town, step by step": [
+  [
+   "",
+   "tool",
+   "/tools/coordinate-converter"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "latlon"
+  ],
+  [
+   "Cape Town is at",
+   "fill",
+   "latlon",
+   "33 55 30 S, 18 25 30 E"
+  ],
+  [
+   "so write",
+   "run"
+  ],
+  [
+   "so write",
+   "result",
+   "-33.9250000, 18.4250000"
+  ]
+ ],
+ "The dot that lands you in the wrong town": [
+  [
+   "",
+   "tool",
+   "/tools/coordinate-converter"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "latlon"
+  ],
+  [
+   "Type -33.553",
+   "fill",
+   "latlon",
+   "-33.553, 18.425"
+  ],
+  [
+   "read it back",
+   "run"
+  ],
+  [
+   "The tool shows",
+   "result",
+   "33°33′10.800″ S"
+  ]
+ ],
+ "When there are only two parts": [
+  [
+   "",
+   "tool",
+   "/tools/coordinate-converter"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "latlon"
+  ],
+  [
+   "such as 33",
+   "fill",
+   "latlon",
+   "33 55.5 S, 18 25.5 E"
+  ],
+  [
+   "One division is",
+   "run"
+  ],
+  [
+   "is 0.925 again",
+   "result",
+   "-33.9250000, 18.4250000"
+  ]
+ ],
+ "Going back the other way": [
+  [
+   "",
+   "tool",
+   "/tools/coordinate-converter"
+  ],
+  [
+   "",
+   "pick",
+   "mode",
+   "latlon"
+  ],
+  [
+   "is near 51.505",
+   "fill",
+   "latlon",
+   "51.505, -0.075"
+  ],
+  [
+   "So the latitude",
+   "run"
+  ],
+  [
+   "51 degrees, 30",
+   "result",
+   "51°30′18.000″ N"
+  ]
+ ]
+}
