@@ -125,10 +125,12 @@ CAPTURES = {"towers-of-hanoi": towers_of_hanoi, "wolf-goat-cabbage": wolf_goat_c
 
 
 def catalog(cut):
+    # The titles open with what people type: as "How to solve Towers of Hanoi in the fewest moves" and "The goat is the key"
+    # neither puzzle answered a real search (demand.py), so both stayed unposted while the channel was empty (25 Dec 2026 to 1 Jan 2027).
     return {
         "towers-of-hanoi": (
             "Towers of Hanoi", "https://nunagaming.com/games/towers-of-hanoi/", (
-                cut("How to solve Towers of Hanoi in the fewest moves | Nuna Gaming",
+                cut("Tower of Hanoi Game: 4 Disks Solved in 15 Moves | Nuna Gaming",
                     "Watch a real Towers of Hanoi game on Nuna Gaming solved in the fewest possible moves, and learn the simple pattern behind it.",
                     ["Towers of Hanoi solution", "how to solve Towers of Hanoi", "Nuna Gaming", "free puzzle game"],
                     ("tool", "This is Towers of Hanoi on Nuna Gaming. The whole tower starts on peg one, and the goal is to move it to peg three."),
@@ -136,7 +138,7 @@ def catalog(cut):
                     ("result", "The trick is to think small. To move the whole tower, first move everything above the biggest disk out of the way, move the biggest disk, then rebuild the smaller tower on top of it."),
                     ("result", "Repeat that idea at every size and the tower crosses in the fewest possible moves: fifteen moves for four disks."),
                     ("verification", "The game shows Challenge complete and a score, so every move here followed the rules.")),
-                cut("Towers of Hanoi in the fewest moves | Nuna Gaming",
+                cut("Tower of Hanoi Puzzle: The Trick to the Fewest Moves | Nuna Gaming",
                     "A real Towers of Hanoi solution on Nuna Gaming, played move by move.",
                     ["Towers of Hanoi", "Nuna Gaming puzzle"],
                     ("input", "In Towers of Hanoi on Nuna Gaming, press a peg's number to lift its top disk, then the peg where it goes."),
@@ -144,7 +146,7 @@ def catalog(cut):
             )),
         "wolf-goat-cabbage": (
             "Wolf Goat Cabbage", "https://nunagaming.com/games/wolf-goat-cabbage/", (
-                cut("Wolf, goat and cabbage river puzzle solved | Nuna Gaming",
+                cut("Wolf Goat Cabbage Puzzle: Solved in Seven Crossings | Nuna Gaming",
                     "Watch the classic wolf, goat and cabbage river crossing solved for real on Nuna Gaming, and see why the goat is the key.",
                     ["wolf goat cabbage puzzle", "river crossing puzzle solution", "Nuna Gaming", "logic puzzle game"],
                     ("tool", "This is Wolf Goat Cabbage on Nuna Gaming. The farmer must ferry a wolf, a goat and a cabbage across the river, one passenger at a time."),
@@ -152,7 +154,7 @@ def catalog(cut):
                     ("result", "The danger is what stays behind. The wolf eats the goat and the goat eats the cabbage whenever the farmer is on the other bank."),
                     ("result", "So the goat goes first, and later it rides back once so the wolf and the cabbage are never left with it. Seven crossings bring everyone over."),
                     ("verification", "The game shows Challenge complete, with all three safe on the far bank.")),
-                cut("The goat is the key | Wolf Goat Cabbage on Nuna Gaming",
+                cut("Wolf Goat Cabbage Game: Why the Goat Goes First | Nuna Gaming",
                     "A real solution to the wolf, goat and cabbage river crossing puzzle on Nuna Gaming.",
                     ["wolf goat cabbage", "Nuna Gaming logic puzzle"],
                     ("input", "Pick a passenger by number in Wolf Goat Cabbage on Nuna Gaming, then press Space to cross."),

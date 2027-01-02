@@ -10,7 +10,7 @@ from PIL import Image
 
 from .contifield_extra import EXTRA_CAPTURES
 from .demos import DemoError, run_offering, wav_evidence
-from .demos_catalog import ROTATION, select_demo
+from .demos_catalog import CATALOG, ROTATION, select_demo
 from .editorial import verify_brand_editorial
 from .preview import SAFE_AREA, framing_card, render_cut
 from scripts.edition_video.publish import MEDIA_DURATION_LIMITS
@@ -141,6 +141,23 @@ class RotationSkipsPostedTest(unittest.TestCase):
         self.assertEqual(len(_srt_cues(SRT_SOURCE)), 3)
         vtt = "WEBVTT\n\n" + SRT_SOURCE.replace(",", ".")
         self.assertEqual(_srt_cues(vtt, vtt=True), _srt_cues(SRT_SOURCE))
+
+    def test_nuna_puzzle_titles_answer_real_searches(self):
+        """27 Dec 2026 to 1 Jan 2027: both solved puzzles were ready, but their titles matched nothing people type."""
+        from scripts.v3.quality import title_faults
+
+        from .demand import Demand
+        from .fresh import searched
+        # what YouTube's search box offered on 2 Jan 2027 (Guide check workflow)
+        offered = {"tower of hanoi": ["tower of hanoi game", "tower of hanoi game tutorial", "tower of hanoi puzzle", "tower of hanoi contest"],
+                   "wolf goat cabbage": ["wolf goat cabbage riddle", "wolf goat cabbage puzzle", "wolf goat cabbage game", "wolf goat cabbage"]}
+        demand = Demand(lambda query: offered.get(query, []), brand="Nuna Gaming")
+        puzzles = ["towers-of-hanoi", "wolf-goat-cabbage"]
+        self.assertEqual(puzzles, searched(puzzles, ("short", "video"), demand))
+        self.assertIsNone(demand("The goat is the key | Wolf Goat Cabbage on Nuna Gaming"))
+        for name in puzzles:
+            for made in CATALOG[name][2]:
+                self.assertEqual([], title_faults(made["title"]))
 
     def test_new_nuna_puzzles_pass_the_editorial_check_and_solve(self):
         from .editorial import verify_brand_editorial
